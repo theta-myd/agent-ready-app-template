@@ -25,8 +25,9 @@ function createTempRepoCopy(): string {
 	const tempRoot = realpathSync(mkdtempSync(join(tmpdir(), 'lean-cloud-init-test-')));
 	const copyEntries = [
 		'package.json',
+		'AGENTS.md',
 		'compose.yaml',
-		'compose',
+		'docker',
 		'buf.yaml',
 		'buf.gen.yaml',
 		'proto',
@@ -184,18 +185,26 @@ describe('scripts/init end-to-end repository transformations', () => {
 				const compose = readFileSync(join(tempRoot, 'compose.yaml'), 'utf8');
 				expect(compose).toContain('postgres:18-alpine');
 				expect(compose).toContain('postgres-data:/var/lib/postgresql');
+				expect(compose).toContain('./docker/postgres/init.sql');
 				expect(compose).not.toContain('firestore-emulator');
 				expect(compose).not.toContain('profiles:');
 
-				// Infra promoted & renamed
-				expect(existsSync(join(tempRoot, 'web-app/infra/gcp/cloud_sql.tf'))).toBe(true);
-				expect(existsSync(join(tempRoot, 'web-app/infra/gcp/light'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/infra/gcp/standard'))).toBe(false);
+				// Infra promoted directly under web-app/infra/ & renamed
+				expect(existsSync(join(tempRoot, 'web-app/infra/cloud_sql.tf'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'web-app/infra/gcp'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'web-app/infra/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'web-app/infra/azure'))).toBe(false);
 				expect(
-					readFileSync(join(tempRoot, 'web-app/infra/gcp/terraform.tfvars.example'), 'utf8')
+					readFileSync(join(tempRoot, 'web-app/infra/terraform.tfvars.example'), 'utf8')
 				).toContain('service_name = "demo-std-app"');
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);
+
+				// Upstream feedback doc & managed AGENTS.md section added
+				expect(existsSync(join(tempRoot, '.agents/upstream-template-feedback.md'))).toBe(true);
+				const agentsMd = readFileSync(join(tempRoot, 'AGENTS.md'), 'utf8');
+				expect(agentsMd).toContain('BEGIN AGENT-READY-APP-TEMPLATE MANAGED');
+				expect(agentsMd).toContain('.agents/upstream-template-feedback.md');
 
 				// Desktop & Rust API renamed
 				const tauriConf = JSON.parse(
@@ -258,7 +267,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(existsSync(join(tempRoot, 'web-app/app/tests/server/standard'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'web-app/api'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'proto'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'compose'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'docker'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/rust-api-ci.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(true);
@@ -275,10 +284,12 @@ describe('scripts/init end-to-end repository transformations', () => {
 					expect(src).not.toContain('/standard/');
 				}
 
-				// Infra promoted
-				expect(existsSync(join(tempRoot, 'web-app/infra/gcp/firestore.tf'))).toBe(true);
-				expect(existsSync(join(tempRoot, 'web-app/infra/gcp/light'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/infra/gcp/standard'))).toBe(false);
+				// Infra promoted directly under web-app/infra/
+				expect(existsSync(join(tempRoot, 'web-app/infra/firestore.tf'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'web-app/infra/gcp'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'web-app/infra/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'web-app/infra/azure'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.agents/upstream-template-feedback.md'))).toBe(true);
 
 				const appPkg = JSON.parse(
 					readFileSync(join(tempRoot, 'web-app/app/package.json'), 'utf8')

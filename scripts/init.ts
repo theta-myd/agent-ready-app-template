@@ -3,6 +3,11 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { dirname, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
+import {
+	UPSTREAM_FEEDBACK_DOC_PATH,
+	upstreamFeedbackDocContent,
+	upsertManagedAgentsSection
+} from './upstream-feedback.ts';
 
 export type ArchitectureVariant = 'light' | 'standard';
 export type CloudProvider = 'gcp';
@@ -361,7 +366,7 @@ function standardComposeYaml(): string {
 # Start:
 #   docker compose up -d
 #
-# Reset PostgreSQL volume (re-runs compose/postgres/init.sql):
+# Reset PostgreSQL volume (re-runs docker/postgres/init.sql):
 #   docker compose down -v
 #
 # Windows with wslc (no compose subcommand):
@@ -369,7 +374,7 @@ function standardComposeYaml(): string {
 #     -e POSTGRES_DB=app \\
 #     -e POSTGRES_USER=migrator \\
 #     -e POSTGRES_PASSWORD=local-dev-migrator-password \\
-#     -v "$PWD/compose/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro" \\
+#     -v "$PWD/docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro" \\
 #     postgres:18-alpine
 
 services:
@@ -385,7 +390,7 @@ services:
     volumes:
       # PostgreSQL 18+ official image stores PGDATA under /var/lib/postgresql/18/docker
       - postgres-data:/var/lib/postgresql
-      - ./compose/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U migrator -d app"]
       interval: 5s
@@ -397,19 +402,23 @@ volumes:
 `;
 }
 
-function singleTerraformValidateWorkflow(variant: ArchitectureVariant): string {
-	const label = variant === 'standard' ? 'Standard' : 'Light';
+function singleTerraformValidateWorkflow(
+	cloud: CloudProvider,
+	variant: ArchitectureVariant
+): string {
+	const cloudLabel = cloud.toUpperCase();
+	const variantLabel = variant === 'standard' ? 'Standard' : 'Light';
 	return `name: Terraform Validate
 
 on:
   push:
     branches: ["main"]
     paths:
-      - "web-app/infra/gcp/**"
+      - "web-app/infra/**"
       - ".github/workflows/terraform-validate.yml"
   pull_request:
     paths:
-      - "web-app/infra/gcp/**"
+      - "web-app/infra/**"
       - ".github/workflows/terraform-validate.yml"
   workflow_dispatch:
 
@@ -418,11 +427,11 @@ permissions:
 
 jobs:
   validate:
-    name: Format & Validate (GCP / ${label})
+    name: Format & Validate (${cloudLabel} / ${variantLabel})
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: web-app/infra/gcp
+        working-directory: web-app/infra
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -454,28 +463,25 @@ function updateJsonFile(filePath: string, mutator: (data: Record<string, unknown
 	writeFileSync(filePath, `${JSON.stringify(parsed, null, indent)}\n`, 'utf8');
 }
 
-function promoteInfraDirectory(gcpRoot: string, selectedVariant: ArchitectureVariant): void {
-	const selectedDir = join(gcpRoot, selectedVariant);
-	const otherDir = join(gcpRoot, selectedVariant === 'light' ? 'standard' : 'light');
+const KNOWN_CLOUD_DIRS = ['aws', 'azure', 'gcp'] as const;
 
-	if (existsSync(otherDir)) {
-		rmSync(otherDir, { recursive: true, force: true });
-	}
+function promoteInfraDirectory(
+	infraRoot: string,
+	selectedCloud: CloudProvider,
+	selectedVariant: ArchitectureVariant
+): void {
+	const selectedDir = join(infraRoot, selectedCloud, selectedVariant);
 	if (!existsSync(selectedDir)) {
 		return;
 	}
 
-	const indexReadme = join(gcpRoot, 'README.md');
-	if (existsSync(indexReadme)) {
-		rmSync(indexReadme, { force: true });
-	}
-
-	for (const entry of readdirSync(selectedDir)) {
+	const entries = readdirSync(selectedDir);
+	for (const entry of entries) {
 		if (entry === '.terraform' || entry === '.terraform.lock.hcl') {
 			continue;
 		}
 		const src = join(selectedDir, entry);
-		const dest = join(gcpRoot, entry);
+		const dest = join(infraRoot, entry);
 		const st = statSync(src);
 		if (st.isDirectory()) {
 			cpSync(src, dest, { recursive: true });
@@ -483,14 +489,20 @@ function promoteInfraDirectory(gcpRoot: string, selectedVariant: ArchitectureVar
 			let content = readFileSync(src, 'utf8');
 			if (entry === 'README.md') {
 				content = content
-					.replaceAll('../../../../docs/', '../../../docs/')
-					.replaceAll(`web-app/infra/gcp/${selectedVariant}`, 'web-app/infra/gcp');
+					.replaceAll('../../../../docs/', '../../docs/')
+					.replaceAll(`web-app/infra/${selectedCloud}/${selectedVariant}`, 'web-app/infra')
+					.replaceAll(`web-app/infra/${selectedCloud}`, 'web-app/infra');
 			}
 			writeFileSync(dest, content, 'utf8');
 		}
 	}
 
-	rmSync(selectedDir, { recursive: true, force: true });
+	for (const cloudDir of KNOWN_CLOUD_DIRS) {
+		const target = join(infraRoot, cloudDir);
+		if (existsSync(target)) {
+			rmSync(target, { recursive: true, force: true });
+		}
+	}
 }
 
 export function buildInitPlan(options: InitOptions): PlannedAction[] {
@@ -519,7 +531,9 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 	const envExamplePath = join(root, 'web-app/app/.env.example');
 	const composePath = join(root, 'compose.yaml');
 	const tfValidatePath = join(root, '.github/workflows/terraform-validate.yml');
-	const gcpInfraRoot = join(root, 'web-app/infra/gcp');
+	const dependabotPath = join(root, '.github/dependabot.yml');
+	const infraRoot = join(root, 'web-app/infra');
+	const selectedInfraSource = join(infraRoot, options.cloud, options.variant);
 
 	if (options.variant === 'standard') {
 		// 1. Prune Light-only BFF code & tests (no direct Firestore CRUD from BFF!)
@@ -575,12 +589,12 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			writeTextFile(composePath, standardComposeYaml())
 		);
 
-		if (existsSync(join(gcpInfraRoot, 'standard'))) {
+		if (existsSync(selectedInfraSource)) {
 			actions.push({
 				kind: 'promote',
-				path: 'web-app/infra/gcp',
-				detail: 'Promote web-app/infra/gcp/standard/ -> web-app/infra/gcp/ and remove light/',
-				execute: () => promoteInfraDirectory(gcpInfraRoot, 'standard')
+				path: 'web-app/infra',
+				detail: `Promote web-app/infra/${options.cloud}/standard/ -> web-app/infra/ and remove provider subdirectories`,
+				execute: () => promoteInfraDirectory(infraRoot, options.cloud, 'standard')
 			});
 		}
 
@@ -590,12 +604,14 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		if (existsSync(stdDeployPath)) {
 			addWrite(
 				'.github/workflows/deploy-gcp-standard.yml',
-				'Update promoted Terraform README path',
+				'Update promoted Terraform README path to web-app/infra/README.md',
 				() => {
 					const src = readFileSync(stdDeployPath, 'utf8');
 					writeFileSync(
 						stdDeployPath,
-						src.replaceAll('web-app/infra/gcp/standard/README.md', 'web-app/infra/gcp/README.md'),
+						src
+							.replaceAll('web-app/infra/gcp/standard/README.md', 'web-app/infra/README.md')
+							.replaceAll('web-app/infra/gcp/README.md', 'web-app/infra/README.md'),
 						'utf8'
 					);
 				}
@@ -604,8 +620,8 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 
 		addWrite(
 			'.github/workflows/terraform-validate.yml',
-			'Simplify Terraform CI workflow to validate web-app/infra/gcp',
-			() => writeTextFile(tfValidatePath, singleTerraformValidateWorkflow('standard'))
+			'Simplify Terraform CI workflow to validate web-app/infra',
+			() => writeTextFile(tfValidatePath, singleTerraformValidateWorkflow(options.cloud, 'standard'))
 		);
 	} else {
 		// Light variant
@@ -667,7 +683,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		addWrite('compose.yaml', 'Keep Firestore Emulator only in Compose stack', () =>
 			writeTextFile(composePath, lightComposeYaml())
 		);
-		addDelete('compose', 'Remove PostgreSQL init scripts');
+		addDelete('docker', 'Remove PostgreSQL init scripts');
 
 		if (!options.keepApi) {
 			addDelete('web-app/api', 'Remove Standard Rust Connect RPC API');
@@ -677,12 +693,12 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addDelete('.github/workflows/rust-api-ci.yml', 'Remove Rust API CI workflow');
 		}
 
-		if (existsSync(join(gcpInfraRoot, 'light'))) {
+		if (existsSync(selectedInfraSource)) {
 			actions.push({
 				kind: 'promote',
-				path: 'web-app/infra/gcp',
-				detail: 'Promote web-app/infra/gcp/light/ -> web-app/infra/gcp/ and remove standard/',
-				execute: () => promoteInfraDirectory(gcpInfraRoot, 'light')
+				path: 'web-app/infra',
+				detail: `Promote web-app/infra/${options.cloud}/light/ -> web-app/infra/ and remove provider subdirectories`,
+				execute: () => promoteInfraDirectory(infraRoot, options.cloud, 'light')
 			});
 		}
 
@@ -690,12 +706,64 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			'.github/workflows/deploy-gcp-standard.yml',
 			'Remove Standard-only GCP deploy workflow'
 		);
+
+		const lightDeployPath = join(root, '.github/workflows/deploy-gcp.yml');
+		if (existsSync(lightDeployPath)) {
+			addWrite(
+				'.github/workflows/deploy-gcp.yml',
+				'Update promoted Terraform README path to web-app/infra/README.md',
+				() => {
+					const src = readFileSync(lightDeployPath, 'utf8');
+					writeFileSync(
+						lightDeployPath,
+						src
+							.replaceAll('web-app/infra/gcp/light/README.md', 'web-app/infra/README.md')
+							.replaceAll('web-app/infra/gcp/README.md', 'web-app/infra/README.md'),
+						'utf8'
+					);
+				}
+			);
+		}
+
 		addWrite(
 			'.github/workflows/terraform-validate.yml',
-			'Simplify Terraform CI workflow to validate web-app/infra/gcp',
-			() => writeTextFile(tfValidatePath, singleTerraformValidateWorkflow('light'))
+			'Simplify Terraform CI workflow to validate web-app/infra',
+			() => writeTextFile(tfValidatePath, singleTerraformValidateWorkflow(options.cloud, 'light'))
 		);
 	}
+
+	if (existsSync(dependabotPath)) {
+		addWrite(
+			'.github/dependabot.yml',
+			'Update Terraform Dependabot directory to /web-app/infra',
+			() => {
+				const src = readFileSync(dependabotPath, 'utf8');
+				writeFileSync(
+					dependabotPath,
+					src.replaceAll('directory: "/web-app/infra/gcp"', 'directory: "/web-app/infra"'),
+					'utf8'
+				);
+			}
+		);
+	}
+
+	// Upstream feedback rule doc + managed AGENTS.md section
+	const feedbackDocFullPath = join(root, UPSTREAM_FEEDBACK_DOC_PATH);
+	addWrite(
+		UPSTREAM_FEEDBACK_DOC_PATH,
+		'Add upstream template feedback rules for agent-ready-app-template',
+		() => writeTextFile(feedbackDocFullPath, upstreamFeedbackDocContent())
+	);
+
+	const agentsMdPath = join(root, 'AGENTS.md');
+	addWrite(
+		'AGENTS.md',
+		'Add/update managed upstream template feedback section',
+		() => {
+			const existing = existsSync(agentsMdPath) ? readFileSync(agentsMdPath, 'utf8') : null;
+			writeTextFile(agentsMdPath, upsertManagedAgentsSection(existing));
+		}
+	);
 
 	// Optional application rename (--name=<slug>)
 	if (options.name) {
@@ -824,12 +892,12 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			);
 		}
 
-		// Infra files (operate on promoted web-app/infra/gcp/)
+		// Infra files (operate on promoted web-app/infra/)
 		addWrite(
-			'web-app/infra/gcp/terraform.tfvars.example',
+			'web-app/infra/terraform.tfvars.example',
 			`Set default service_name to "${slug}"`,
 			() => {
-				const tfvarsPath = join(gcpInfraRoot, 'terraform.tfvars.example');
+				const tfvarsPath = join(infraRoot, 'terraform.tfvars.example');
 				if (existsSync(tfvarsPath)) {
 					const src = readFileSync(tfvarsPath, 'utf8');
 					writeFileSync(
@@ -841,8 +909,8 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			}
 		);
 
-		addWrite('web-app/infra/gcp/variables.tf', `Set service_name default to "${slug}"`, () => {
-			const varsPath = join(gcpInfraRoot, 'variables.tf');
+		addWrite('web-app/infra/variables.tf', `Set service_name default to "${slug}"`, () => {
+			const varsPath = join(infraRoot, 'variables.tf');
 			if (existsSync(varsPath)) {
 				const src = readFileSync(varsPath, 'utf8');
 				writeFileSync(

@@ -11,6 +11,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseScaffoldArgs, runScaffold, validateTarget } from './scaffold.ts';
+import {
+	MANAGED_BLOCK_END,
+	MANAGED_BLOCK_START,
+	UPSTREAM_FEEDBACK_DOC_PATH,
+	upsertManagedAgentsSection
+} from './upstream-feedback.ts';
 
 const REPO_ROOT = resolve(import.meta.dir, '..');
 
@@ -58,10 +64,34 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		expect(validateTarget('both')).toBe('both');
 		expect(() => validateTarget('mobile')).toThrow();
 	});
+
+	it('upserts managed AGENTS.md block idempotently without clobbering user content', () => {
+		const created = upsertManagedAgentsSection(null);
+		expect(created).toContain('# Agent Guidelines');
+		expect(created).toContain(MANAGED_BLOCK_START);
+		expect(created).toContain(UPSTREAM_FEEDBACK_DOC_PATH);
+
+		const existing = '# My Repo Rules\n\n- Keep things simple.\n';
+		const appended = upsertManagedAgentsSection(existing);
+		expect(appended).toContain('# My Repo Rules');
+		expect(appended).toContain('- Keep things simple.');
+		expect(appended).toContain(MANAGED_BLOCK_START);
+
+		// Re-running produces the exact same output (idempotent)
+		expect(upsertManagedAgentsSection(appended)).toBe(appended);
+
+		// Replacing an outdated managed section preserves surrounding text
+		const outdated = `# Header\n\n${MANAGED_BLOCK_START}\nold content\n${MANAGED_BLOCK_END}\n\n## Footer\n`;
+		const refreshed = upsertManagedAgentsSection(outdated);
+		expect(refreshed).toContain('# Header');
+		expect(refreshed).toContain('## Footer');
+		expect(refreshed).not.toContain('old content');
+		expect(refreshed).toContain(UPSTREAM_FEEDBACK_DOC_PATH);
+	});
 });
 
 describe('scripts/scaffold end-to-end placement into existing repositories', () => {
-	it('scaffolds web-app only (light) without desktop or CI/docs by default', () => {
+	it('scaffolds web-app only (light) with promoted web-app/infra/ root and mandatory feedback rules', () => {
 		const destDir = createEmptyTargetDir();
 		try {
 			writeFileSync(join(destDir, 'README.md'), '# Existing Project\n', 'utf8');
@@ -87,20 +117,29 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			// Existing project file untouched
 			expect(readFileSync(join(destDir, 'README.md'), 'utf8')).toBe('# Existing Project\n');
 
-			// web-app (Light) + compose.yaml placed
+			// web-app (Light) + compose.yaml placed; infra promoted directly to web-app/infra/
 			expect(existsSync(join(destDir, 'web-app/app/package.json'))).toBe(true);
 			expect(existsSync(join(destDir, 'web-app/app/.env.example'))).toBe(true);
 			expect(existsSync(join(destDir, 'web-app/app/src/lib/server/light'))).toBe(true);
 			expect(existsSync(join(destDir, 'web-app/app/src/lib/server/standard'))).toBe(false);
 			expect(existsSync(join(destDir, 'web-app/api'))).toBe(false);
-			expect(existsSync(join(destDir, 'web-app/infra/gcp/firestore.tf'))).toBe(true);
-			expect(existsSync(join(destDir, 'web-app/infra/gcp/light'))).toBe(false);
+			expect(existsSync(join(destDir, 'web-app/infra/firestore.tf'))).toBe(true);
+			expect(existsSync(join(destDir, 'web-app/infra/gcp'))).toBe(false);
+			expect(existsSync(join(destDir, 'web-app/infra/aws'))).toBe(false);
+			expect(existsSync(join(destDir, 'web-app/infra/azure'))).toBe(false);
 			expect(existsSync(join(destDir, 'compose.yaml'))).toBe(true);
+			expect(existsSync(join(destDir, 'docker'))).toBe(false);
 
-			// desktop, CI, docs NOT placed
+			// Mandatory upstream feedback doc + AGENTS.md managed section always placed
+			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_DOC_PATH))).toBe(true);
+			const agentsMd = readFileSync(join(destDir, 'AGENTS.md'), 'utf8');
+			expect(agentsMd).toContain(MANAGED_BLOCK_START);
+			expect(agentsMd).toContain(UPSTREAM_FEEDBACK_DOC_PATH);
+
+			// desktop, CI, extra docs NOT placed
 			expect(existsSync(join(destDir, 'desktop'))).toBe(false);
 			expect(existsSync(join(destDir, '.github'))).toBe(false);
-			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(false);
+			expect(existsSync(join(destDir, 'GEMINI.md'))).toBe(false);
 			expect(existsSync(join(destDir, 'docs'))).toBe(false);
 
 			const appPkg = JSON.parse(
@@ -112,9 +151,11 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 		}
 	});
 
-	it('scaffolds desktop only and renames Rust entrypoint and deep-link scheme consistently', () => {
+	it('scaffolds desktop only, renames Rust files, and appends managed block to existing AGENTS.md', () => {
 		const destDir = createEmptyTargetDir();
 		try {
+			writeFileSync(join(destDir, 'AGENTS.md'), '# Existing Repo Guidelines\n\nCustom rule.\n', 'utf8');
+
 			const result = runScaffold({
 				target: 'desktop',
 				variant: 'light',
@@ -131,11 +172,20 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			});
 
 			expect(result.created).toBeGreaterThan(0);
+			expect(result.updated).toBe(1);
 			expect(existsSync(join(destDir, 'desktop/package.json'))).toBe(true);
 			expect(existsSync(join(destDir, 'desktop/src-tauri/tauri.conf.json'))).toBe(true);
 			expect(existsSync(join(destDir, 'web-app'))).toBe(false);
 			expect(existsSync(join(destDir, 'compose.yaml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github'))).toBe(false);
+
+			// Existing AGENTS.md preserved + managed feedback section appended
+			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_DOC_PATH))).toBe(true);
+			const agentsMd = readFileSync(join(destDir, 'AGENTS.md'), 'utf8');
+			expect(agentsMd).toContain('# Existing Repo Guidelines');
+			expect(agentsMd).toContain('Custom rule.');
+			expect(agentsMd).toContain(MANAGED_BLOCK_START);
+			expect(agentsMd).toContain(UPSTREAM_FEEDBACK_DOC_PATH);
 
 			const tauriConf = JSON.parse(
 				readFileSync(join(destDir, 'desktop/src-tauri/tauri.conf.json'), 'utf8')
@@ -162,7 +212,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 		}
 	});
 
-	it('scaffolds both (standard) with --with-ci and --with-docs', () => {
+	it('scaffolds both (standard) with docker/postgres/init.sql, promoted infra, --with-ci, and --with-docs', () => {
 		const destDir = createEmptyTargetDir();
 		try {
 			const result = runScaffold({
@@ -183,13 +233,23 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(result.created).toBeGreaterThan(0);
 			expect(existsSync(join(destDir, 'web-app/app/src/lib/server/standard'))).toBe(true);
 			expect(existsSync(join(destDir, 'web-app/api/Cargo.toml'))).toBe(true);
+			expect(existsSync(join(destDir, 'web-app/infra/cloud_sql.tf'))).toBe(true);
+			expect(existsSync(join(destDir, 'web-app/infra/gcp'))).toBe(false);
+			expect(existsSync(join(destDir, 'web-app/infra/aws'))).toBe(false);
+			expect(existsSync(join(destDir, 'web-app/infra/azure'))).toBe(false);
 			expect(existsSync(join(destDir, 'proto/todo/v1/todo.proto'))).toBe(true);
-			expect(existsSync(join(destDir, 'compose/postgres/init.sql'))).toBe(true);
+			expect(existsSync(join(destDir, 'docker/postgres/init.sql'))).toBe(true);
+			expect(existsSync(join(destDir, 'compose'))).toBe(false);
 			expect(existsSync(join(destDir, 'desktop/src-tauri/Cargo.toml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp.yml'))).toBe(false);
+			expect(
+				readFileSync(join(destDir, '.github/workflows/terraform-validate.yml'), 'utf8')
+			).toContain('working-directory: web-app/infra');
 			expect(existsSync(join(destDir, '.gitleaks.toml'))).toBe(true);
+			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_DOC_PATH))).toBe(true);
 			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(true);
+			expect(readFileSync(join(destDir, 'AGENTS.md'), 'utf8')).toContain(MANAGED_BLOCK_START);
 			expect(existsSync(join(destDir, 'docs/adr/index.md'))).toBe(true);
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
@@ -293,6 +353,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			}
 			expect(res.stdout).toContain('Scaffold complete!');
 			expect(existsSync(join(destDir, 'desktop/src-tauri/tauri.conf.json'))).toBe(true);
+			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_DOC_PATH))).toBe(true);
+			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(true);
 			expect(existsSync(join(destDir, 'web-app'))).toBe(false);
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });

@@ -5,9 +5,11 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
-	statSync
+	statSync,
+	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -21,6 +23,7 @@ import {
 	type ArchitectureVariant,
 	type CloudProvider
 } from './init.ts';
+import { UPSTREAM_FEEDBACK_DOC_PATH, upsertManagedAgentsSection } from './upstream-feedback.ts';
 
 export type ScaffoldTarget = 'web-app' | 'desktop' | 'both';
 
@@ -55,15 +58,18 @@ export interface ParsedScaffoldArgs {
 }
 
 export interface PlannedCopyAction {
-	kind: 'create' | 'overwrite' | 'skip';
+	kind: 'create' | 'overwrite' | 'update' | 'skip';
 	relPath: string;
-	srcPath: string;
+	srcPath?: string;
+	content?: string;
+	detail?: string;
 	destPath: string;
 }
 
 export interface ScaffoldResult {
 	actions: PlannedCopyAction[];
 	created: number;
+	updated: number;
 	overwritten: number;
 	skipped: number;
 }
@@ -87,6 +93,8 @@ const HELP_TEXT = `Usage: bunx github:theta-mynd/agent-ready-app-template [optio
 
 Scaffold selected components (web-app, desktop, or both) from agent-ready-app-template
 into an existing or empty repository without overwriting existing files by default.
+Always places .agents/upstream-template-feedback.md and upserts a managed feedback
+section in AGENTS.md (preserving existing AGENTS.md content).
 
 Options:
   --target <web-app|desktop|both>  Components to scaffold (prompted interactively if omitted)
@@ -96,7 +104,7 @@ Options:
   --dir <path>                     Destination directory (default: current working directory)
   --keep-api                       With --variant=light, keep web-app/api/ and proto/ as reference examples
   --with-ci                        Also copy matching .github/workflows/* and .gitleaks.toml
-  --with-docs                      Also copy AGENTS.md, GEMINI.md, and docs/
+  --with-docs                      Also copy full AGENTS.md, GEMINI.md, and docs/
   --force                          Overwrite existing files instead of skipping conflicts
   --dry-run                        Preview planned file additions and conflicts without modifying anything
   -y, --yes                        Skip interactive confirmation prompt
@@ -212,7 +220,7 @@ function getStagingRootEntries(options: ScaffoldOptions): string[] {
 	if (options.target === 'web-app' || options.target === 'both') {
 		entries.add('web-app');
 		entries.add('compose.yaml');
-		entries.add('compose');
+		entries.add('docker');
 		entries.add('proto');
 		entries.add('buf.yaml');
 		entries.add('buf.gen.yaml');
@@ -220,6 +228,7 @@ function getStagingRootEntries(options: ScaffoldOptions): string[] {
 
 	if (options.withCi) {
 		entries.add('.github/workflows');
+		entries.add('.github/dependabot.yml');
 		entries.add('.gitleaks.toml');
 	}
 
@@ -235,6 +244,9 @@ function getStagingRootEntries(options: ScaffoldOptions): string[] {
 function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 	const entries = new Set<string>();
 
+	// Mandatory upstream feedback rules document
+	entries.add(UPSTREAM_FEEDBACK_DOC_PATH);
+
 	if (options.target === 'desktop' || options.target === 'both') {
 		entries.add('desktop');
 	}
@@ -243,7 +255,7 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 		entries.add('web-app');
 		entries.add('compose.yaml');
 		if (options.variant === 'standard') {
-			entries.add('compose');
+			entries.add('docker');
 			entries.add('proto');
 			entries.add('buf.yaml');
 			entries.add('buf.gen.yaml');
@@ -264,7 +276,7 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 	}
 
 	if (options.withDocs) {
-		entries.add('AGENTS.md');
+		// AGENTS.md is handled via managed section merging below
 		entries.add('GEMINI.md');
 		entries.add('docs');
 	}
@@ -333,6 +345,54 @@ function assertSafeDestination(templateRoot: string, destDir: string): void {
 	}
 }
 
+function planManagedAgentsAction(
+	stagingDir: string,
+	destRoot: string,
+	options: ScaffoldOptions
+): PlannedCopyAction | null {
+	const relPath = 'AGENTS.md';
+	const destPath = join(destRoot, relPath);
+	const stagedAgentsPath = join(stagingDir, relPath);
+	const destExists = existsSync(destPath);
+
+	if (!destExists) {
+		const content =
+			options.withDocs && existsSync(stagedAgentsPath)
+				? readFileSync(stagedAgentsPath, 'utf8')
+				: upsertManagedAgentsSection(null);
+		return {
+			kind: 'create',
+			relPath,
+			content,
+			detail: 'managed upstream template feedback section',
+			destPath
+		};
+	}
+
+	if (options.withDocs && options.force && existsSync(stagedAgentsPath)) {
+		return {
+			kind: 'overwrite',
+			relPath,
+			content: readFileSync(stagedAgentsPath, 'utf8'),
+			destPath
+		};
+	}
+
+	const existing = readFileSync(destPath, 'utf8');
+	const updated = upsertManagedAgentsSection(existing);
+	if (updated === existing) {
+		return null;
+	}
+
+	return {
+		kind: 'update',
+		relPath,
+		content: updated,
+		detail: 'upsert managed upstream template feedback section',
+		destPath
+	};
+}
+
 function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): PlannedCopyAction[] {
 	const destRoot = resolve(options.destDir);
 	const selectedEntries = getSelectedOutputEntries(options);
@@ -357,11 +417,17 @@ function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): 
 		actions.push({ kind, relPath, srcPath, destPath });
 	}
 
+	const agentsAction = planManagedAgentsAction(stagingDir, destRoot, options);
+	if (agentsAction) {
+		actions.push(agentsAction);
+	}
+
 	return actions;
 }
 
 function applyCopyActions(actions: PlannedCopyAction[]): ScaffoldResult {
 	let created = 0;
+	let updated = 0;
 	let overwritten = 0;
 	let skipped = 0;
 
@@ -371,27 +437,36 @@ function applyCopyActions(actions: PlannedCopyAction[]): ScaffoldResult {
 			continue;
 		}
 		mkdirSync(dirname(action.destPath), { recursive: true });
-		cpSync(action.srcPath, action.destPath, { force: true });
+		if (action.content !== undefined) {
+			writeFileSync(action.destPath, action.content, 'utf8');
+		} else if (action.srcPath !== undefined) {
+			cpSync(action.srcPath, action.destPath, { force: true });
+		}
+
 		if (action.kind === 'create') {
 			created += 1;
+		} else if (action.kind === 'update') {
+			updated += 1;
 		} else {
 			overwritten += 1;
 		}
 	}
 
-	return { actions, created, overwritten, skipped };
+	return { actions, created, updated, overwritten, skipped };
 }
 
 function summarizeActions(actions: PlannedCopyAction[]): ScaffoldResult {
 	let created = 0;
+	let updated = 0;
 	let overwritten = 0;
 	let skipped = 0;
 	for (const action of actions) {
 		if (action.kind === 'create') created += 1;
+		else if (action.kind === 'update') updated += 1;
 		else if (action.kind === 'overwrite') overwritten += 1;
 		else skipped += 1;
 	}
-	return { actions, created, overwritten, skipped };
+	return { actions, created, updated, overwritten, skipped };
 }
 
 export function runScaffold(options: ScaffoldOptions): ScaffoldResult {
@@ -496,7 +571,7 @@ async function promptMissingScaffoldOptions(
 
 			if (!withDocs) {
 				const docsAns = (
-					await rl.question('Also copy AGENTS.md, GEMINI.md, and docs/? [y/N]: ')
+					await rl.question('Also copy full AGENTS.md, GEMINI.md, and docs/? [y/N]: ')
 				)
 					.trim()
 					.toLowerCase();
@@ -551,7 +626,11 @@ function groupPreviewLines(actions: PlannedCopyAction[]): string[] {
 	}
 
 	for (const action of actions) {
-		if (action.kind === 'overwrite') {
+		if (action.kind === 'update') {
+			lines.push(
+				`  [UPDATE]    ${action.relPath}${action.detail ? ` (${action.detail})` : ''}`
+			);
+		} else if (action.kind === 'overwrite') {
 			lines.push(`  [OVERWRITE] ${action.relPath}`);
 		} else if (action.kind === 'skip') {
 			lines.push(`  [SKIP]      ${action.relPath} (already exists; pass --force to overwrite)`);
@@ -599,7 +678,7 @@ async function main(): Promise<void> {
 		}
 
 		console.log(
-			`\nSummary: ${summary.created} to create, ${summary.overwritten} to overwrite, ${summary.skipped} skipped (conflict).`
+			`\nSummary: ${summary.created} to create, ${summary.updated} to update, ${summary.overwritten} to overwrite, ${summary.skipped} skipped (conflict).`
 		);
 
 		if (options.dryRun) {
@@ -607,7 +686,7 @@ async function main(): Promise<void> {
 			return;
 		}
 
-		if (summary.created === 0 && summary.overwritten === 0) {
+		if (summary.created === 0 && summary.updated === 0 && summary.overwritten === 0) {
 			console.log('\nNothing to write (all target files already exist). Pass --force to overwrite.');
 			return;
 		}
@@ -633,7 +712,7 @@ async function main(): Promise<void> {
 		const result = applyCopyActions(actions);
 
 		console.log(
-			`\nScaffold complete! (${result.created} created, ${result.overwritten} overwritten, ${result.skipped} skipped)\n`
+			`\nScaffold complete! (${result.created} created, ${result.updated} updated, ${result.overwritten} overwritten, ${result.skipped} skipped)\n`
 		);
 		console.log('Next steps:');
 		let step = 1;

@@ -44,8 +44,10 @@ bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard
 ```
 
 Key behaviors for existing repositories:
+- **Focused `web-app/infra/`:** Only the selected cloud & variant (e.g., `gcp/light`) is promoted directly under `web-app/infra/` — unused `aws/`, `azure/`, and `gcp/` subdirectories are omitted.
 - **Safe conflict handling:** Existing files (such as `compose.yaml`) are skipped by default and listed in the summary; pass `--force` only if you want to overwrite them.
-- **Opt-in root extras:** `.github/workflows/*` + `.gitleaks.toml` (`--with-ci`) and `AGENTS.md` / `GEMINI.md` / `docs/` (`--with-docs`) are only copied when explicitly requested.
+- **Upstream feedback rules (always placed):** Places `.agents/upstream-template-feedback.md` and appends/updates a managed section in `AGENTS.md` (preserving existing `AGENTS.md` content) so agents can draft sanitized upstream issues for template defects after user approval.
+- **Opt-in root extras:** `.github/workflows/*` + `.gitleaks.toml` (`--with-ci`) and full `AGENTS.md` / `GEMINI.md` / `docs/` (`--with-docs`) are only copied when explicitly requested.
 - **Pin a version or branch:** Append `#vX.Y.Z` (or `#<branch>`) to `github:theta-mynd/agent-ready-app-template`.
 
 ### Option B: Create a New Repository from This Template (`bun run init`)
@@ -77,8 +79,9 @@ What `bun run init` does for each variant:
 | **Dependencies (`web-app/app/package.json`)** | Removes `pg`, `@types/pg`, `@connectrpc/*`, `@bufbuild/*` | Removes `@google-cloud/firestore` |
 | **Rust API & Proto** | Removes `web-app/api/`, `proto/`, `buf*.yaml`, `rust-api-ci.yml` (retained if `--keep-api`) | Kept |
 | **Local Compose (`compose.yaml`)** | Firestore Emulator only | PostgreSQL 18 default (`docker compose up -d`) |
-| **Terraform (`web-app/infra/gcp/`)** | Promotes `light/` → `web-app/infra/gcp/` | Promotes `standard/` → `web-app/infra/gcp/` |
-| **CI/CD (`.github/workflows/`)** | Removes `deploy-gcp-standard.yml`; simplifies `terraform-validate.yml` | Removes `deploy-gcp.yml`; simplifies `terraform-validate.yml` |
+| **Terraform (`web-app/infra/`)** | Promotes `gcp/light/` → `web-app/infra/` (drops `aws/`, `azure/`, `gcp/`) | Promotes `gcp/standard/` → `web-app/infra/` (drops `aws/`, `azure/`, `gcp/`) |
+| **CI/CD (`.github/workflows/`)** | Removes `deploy-gcp-standard.yml`; simplifies `terraform-validate.yml` (`web-app/infra`) | Removes `deploy-gcp.yml`; simplifies `terraform-validate.yml` (`web-app/infra`) |
+| **Upstream Feedback Rules** | Places `.agents/upstream-template-feedback.md` & upserts managed block in `AGENTS.md` | Same |
 | **Rename (`--name=<slug>`)** | Updates package names, Tauri `productName` / `identifier` / deep-link scheme, Terraform `service_name`, and deploy workflow defaults | Same + `web-app/api/Cargo.toml` crate name |
 
 > **Cloud extensibility:** In Standard mode, `web-app -> BFF -> Rust API -> PostgreSQL` is identical across GCP, AWS, and Azure (only the internal service-to-service IAM helper such as `standard/gcp-id-token.ts` differs). In Light mode, datastore & auth session choices vary by cloud (`light/gcp/firestore.ts` uses Stateless JWE Cookies + Firestore; future `light/aws/` can plug in PostgreSQL DB sessions + Aurora DSQL behind the same `BackendAdapter` interface).
@@ -125,7 +128,7 @@ agent-ready-app-template/
 │   ├── CONTRIBUTING.md
 │   ├── dependabot.yml
 │   └── release.yml
-├── compose/
+├── docker/
 │   └── postgres/              # Local PostgreSQL 18 init script (auth/app schemas & RLS roles)
 ├── docs/
 │   ├── adr/                   # OKF v0.3 Architecture Decision Records (English canonical)
@@ -136,7 +139,8 @@ agent-ready-app-template/
 │   ├── init.ts                # Template initializer (`bun run init`) for Light vs Standard
 │   ├── init.test.ts           # End-to-end tests for `bun run init` (`bun run test:init`)
 │   ├── scaffold.ts            # `bunx` scaffold CLI for existing repositories (web-app / desktop / both)
-│   └── scaffold.test.ts       # Tests for `scripts/scaffold.ts` (`bun run test:scaffold`)
+│   ├── scaffold.test.ts       # Tests for `scripts/scaffold.ts` (`bun run test:scaffold`)
+│   └── upstream-feedback.ts   # Shared `.agents/upstream-template-feedback.md` & managed `AGENTS.md` generator
 ├── web-app/
 │   ├── api/                   # Rust Connect RPC + Axum + sqlx + PostgreSQL 18 RLS API (Standard)
 │   ├── app/                   # Svelte 5 + SvelteKit 3 (adapter-bun) + shadcn-svelte + better-auth

@@ -11,10 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Existing-Repository Scaffold CLI (`scripts/scaffold.ts`, `bunx github:theta-mynd/agent-ready-app-template`):**
   - Zero-dependency CLI exposed via root `package.json` `bin` to place `web-app`, `desktop`, or `both` into an existing repository without npm publishing or cloning, with safe conflict skipping by default (`--force` to overwrite) and opt-in `--with-ci` / `--with-docs` flags.
+- **Upstream Template Feedback Rules (`scripts/upstream-feedback.ts`):**
+  - Both `bun run init` and `bunx` scaffolding now always place `.agents/upstream-template-feedback.md` and upsert a managed section in `AGENTS.md` (preserving existing `AGENTS.md` content) instructing agents to draft sanitized upstream Issues with user approval when encountering template-originated defects.
 
 ### Changed
 
 - Rebranded repository and default identifiers from `lean-cloud-app-template` (`lean-cloud-app`) to **`agent-ready-app-template`** (`agent-ready-app`) and refreshed the concept to focus on an agent-ready Light/Standard starter that helps AI coding agents avoid repetitive architecture boilerplate.
+- Promoted selected Terraform IaC directly into `web-app/infra/` (removing unused `aws/`, `azure/`, and `gcp/` provider subdirectories) in both `bun run init` and `bunx` scaffolding.
+- Renamed `compose/` directory to `docker/` (`docker/postgres/init.sql`) while keeping `compose.yaml` at the repository root to avoid name ambiguity.
 
 ### Fixed
 

@@ -44,8 +44,10 @@ bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard
 ```
 
 既存リポジトリ向けの主な挙動：
+- **`web-app/infra/` 直下へ必要構成のみ展開:** 選択したクラウド・構成（例: `gcp/light`）だけが `web-app/infra/` 直下に配置され、不要な `aws/`・`azure/`・`gcp/` ディレクトリは展開されません。
 - **安全な衝突ハンドリング:** `compose.yaml` などの既存ファイルがある場合はデフォルトで上書きせずスキップし一覧表示します（上書きしたい場合のみ `--force` を指定）。
-- **ルート周辺ファイルはオプトイン:** `.github/workflows/*`・`.gitleaks.toml`（`--with-ci`）や `AGENTS.md` / `GEMINI.md` / `docs/`（`--with-docs`）は明示指定したときだけコピーされます。
+- **上流フィードバックルールを必須配置:** `.agents/upstream-template-feedback.md` を配置し、`AGENTS.md` にマネージドエリアを追記・更新します（既存の `AGENTS.md` 内容は保持）。テンプレート由来の不具合・表記ミス発見時に、ユーザー承認のもと機密除外して上流 Issue を報告できます。
+- **ルート周辺ファイルはオプトイン:** `.github/workflows/*`・`.gitleaks.toml`（`--with-ci`）やフル版の `AGENTS.md` / `GEMINI.md` / `docs/`（`--with-docs`）は明示指定したときだけコピーされます。
 - **タグ / ブランチ固定:** `github:theta-mynd/agent-ready-app-template#vX.Y.Z`（または `#<branch>`）のようにバージョン指定も可能です。
 
 ### 方法 B：このテンプレートから新規リポジトリを作成する（`bun run init`）
@@ -77,8 +79,9 @@ bun run init -- --variant=light --keep-api --yes
 | **依存パッケージ (`web-app/app/package.json`)** | `pg`, `@types/pg`, `@connectrpc/*`, `@bufbuild/*` を削除 | `@google-cloud/firestore` を削除 |
 | **Rust API & Proto** | `web-app/api/`, `proto/`, `buf*.yaml`, `rust-api-ci.yml` を削除（`--keep-api` 指定時は残存） | 維持 |
 | **ローカル Compose (`compose.yaml`)** | Firestore Emulator のみ | PostgreSQL 18 をデフォルト化（`docker compose up -d` で起動） |
-| **Terraform (`web-app/infra/gcp/`)** | `light/` を `web-app/infra/gcp/` へ昇格 | `standard/` を `web-app/infra/gcp/` へ昇格 |
-| **CI/CD (`.github/workflows/`)** | `deploy-gcp-standard.yml` を削除し `terraform-validate.yml` を単一化 | `deploy-gcp.yml` を削除し `terraform-validate.yml` を単一化 |
+| **Terraform (`web-app/infra/`)** | `gcp/light/` を `web-app/infra/` 直下へ昇格（`aws/`・`azure/`・`gcp/` は削除） | `gcp/standard/` を `web-app/infra/` 直下へ昇格（`aws/`・`azure/`・`gcp/` は削除） |
+| **CI/CD (`.github/workflows/`)** | `deploy-gcp-standard.yml` を削除し `terraform-validate.yml` を `web-app/infra` 単一化 | `deploy-gcp.yml` を削除し `terraform-validate.yml` を `web-app/infra` 単一化 |
+| **上流フィードバックルール** | `.agents/upstream-template-feedback.md` を配置し `AGENTS.md` へマネージドエリア追記 | 同上 |
 | **リネーム (`--name=<slug>`)** | パッケージ名、Tauri の `productName` / `identifier` / Deep Link スキーム、Terraform `service_name`、デプロイ既定値を一括更新 | 左記に加え `web-app/api/Cargo.toml` のクレート名も更新 |
 
 > **マルチクラウド拡張性:** Standard 構成では `web-app -> BFF -> Rust API -> PostgreSQL` の構造は GCP / AWS / Azure いずれでも共通です（クラウド固有なのは `standard/gcp-id-token.ts` などのサービス間 IAM トークン取得のみ）。一方、Light 構成はクラウドごとの最適なマネージド構成に合わせて差し替えられます（GCP は `light/gcp/firestore.ts` の Stateless JWE Cookie + Firestore、将来の AWS では `light/aws/` として PostgreSQL DB セッション + Aurora DSQL を同じ `BackendAdapter` インターフェース配下に追加可能）。
@@ -125,7 +128,7 @@ agent-ready-app-template/
 │   ├── CONTRIBUTING.md
 │   ├── dependabot.yml
 │   └── release.yml
-├── compose/
+├── docker/
 │   └── postgres/              # ローカル PostgreSQL 18 初期化スクリプト（auth/app スキーマ & RLS ロール）
 ├── docs/
 │   ├── adr/                   # OKF v0.3 準拠 ADR（英語正本）
@@ -136,7 +139,8 @@ agent-ready-app-template/
 │   ├── init.ts                # 構成切替スクリプト（`bun run init`）
 │   ├── init.test.ts           # `bun run init` の E2E 検証テスト（`bun run test:init`）
 │   ├── scaffold.ts            # 既存リポジトリ向け `bunx` 配置 CLI（web-app / desktop / both）
-│   └── scaffold.test.ts       # `scripts/scaffold.ts` の検証テスト（`bun run test:scaffold`）
+│   ├── scaffold.test.ts       # `scripts/scaffold.ts` の検証テスト（`bun run test:scaffold`）
+│   └── upstream-feedback.ts   # `.agents/upstream-template-feedback.md` & `AGENTS.md` マネージドエリア生成
 ├── web-app/
 │   ├── api/                   # Rust Connect RPC + Axum + sqlx + PostgreSQL 18 RLS API（Standard）
 │   ├── app/                   # Svelte 5 + SvelteKit 3 (adapter-bun) + shadcn-svelte + better-auth

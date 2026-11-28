@@ -7,14 +7,14 @@ on:
       - "web-app/api/**"
       - "proto/**"
       - "buf.yaml"
-      - "compose/postgres/init.sql"
+      - "docker/postgres/init.sql"
       - ".github/workflows/rust-api-ci.yml"
   pull_request:
     paths:
       - "web-app/api/**"
       - "proto/**"
       - "buf.yaml"
-      - "compose/postgres/init.sql"
+      - "docker/postgres/init.sql"
       - ".github/workflows/rust-api-ci.yml"
   workflow_dispatch:
 
@@ -78,7 +78,7 @@ jobs:
         env:
           PGPASSWORD: local-dev-migrator-password
         run: |
-          psql -h 127.0.0.1 -p 5432 -U migrator -d app -v ON_ERROR_STOP=1 -f compose/postgres/init.sql
+          psql -h 127.0.0.1 -p 5432 -U migrator -d app -v ON_ERROR_STOP=1 -f docker/postgres/init.sql
 
       - name: Install Rust Stable Toolchain
         if: steps.check-api.outputs.exists == 'true'
