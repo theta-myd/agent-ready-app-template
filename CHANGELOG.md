@@ -7,9 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added root `.dockerignore` to keep root-context Docker builds (`apps/api/Dockerfile`) fast and prevent sending `node_modules/`, `target/`, `.git/`, or secret files to the Docker daemon.
+
 ### Changed
 
 - **BREAKING:** Flattened the monorepo layout to conventional directories (`apps/web`, `apps/api`, `apps/desktop`, `infra/`) and renamed `docs/jp/` to `docs/ja/` (ISO 639-1). Updated `bunx` scaffold CLI `--target` options to `web | desktop | both` and promoted selected Terraform IaC directly under `infra/`.
+- **BREAKING:** Renamed the desktop wrapper target URL environment variable from `LEAN_CLOUD_APP_URL` to `APP_URL`.
+- Organized local container instructions consistently into **macOS / Linux (`docker compose`)** and **Windows (`wslc` — WSL Containers)** across `compose.yaml`, `AGENTS.md`, `scripts/init.ts`, and Light-mode Firestore emulator messages.
+
+### Fixed
+
+- Updated `--name` renaming in `scripts/init.ts` to also synchronize `apps/api/Dockerfile`, `apps/api/Cargo.lock`, and `apps/desktop/src-tauri/Cargo.lock` so locked Docker/Cargo builds succeed after renaming.
 
 ### Planned
 

@@ -239,6 +239,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(result.created).toBeGreaterThan(0);
 			expect(existsSync(join(destDir, 'apps/web/src/lib/server/standard'))).toBe(true);
 			expect(existsSync(join(destDir, 'apps/api/Cargo.toml'))).toBe(true);
+			expect(existsSync(join(destDir, '.dockerignore'))).toBe(true);
 			expect(existsSync(join(destDir, 'infra/cloud_sql.tf'))).toBe(true);
 			expect(existsSync(join(destDir, 'infra/gcp'))).toBe(false);
 			expect(existsSync(join(destDir, 'infra/aws'))).toBe(false);

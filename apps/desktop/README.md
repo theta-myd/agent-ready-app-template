@@ -4,8 +4,8 @@ Tauri v2 desktop wrapper for [`apps/web`](../web/README.md) in the **Light** arc
 
 ## Overview
 
-- **Local Development:** Loads `http://localhost:5173` (overridable via `LEAN_CLOUD_APP_URL`).
-- **Production / Cloud Run:** Set `LEAN_CLOUD_APP_URL=https://<service>-<hash>.a.run.app` (at compile time or runtime) to wrap the deployed Cloud Run v2 service. If unset in a release build, the bundled [`public/index.html`](./public/index.html) setup page is displayed.
+- **Local Development:** Loads `http://localhost:5173` (overridable via `APP_URL`).
+- **Production / Cloud Run:** Set `APP_URL=https://<service>-<hash>.a.run.app` (at compile time or runtime) to wrap the deployed Cloud Run v2 service. If unset in a release build, the bundled [`public/index.html`](./public/index.html) setup page is displayed.
 - **OS Browser Google OAuth + Deep Link:** Google blocks OAuth inside embedded WebViews (`disallowed_useragent`). The Rust shell intercepts navigations to `accounts.google.com` / `oauth2.googleapis.com` via `on_navigation`, opens them in the OS default browser (`tauri-plugin-opener`), enforces single-instance focus (`tauri-plugin-single-instance`), and handles `agentreadyapp://` Deep Link callbacks (`tauri-plugin-deep-link`).
 
 ## Prerequisites
@@ -38,7 +38,7 @@ Tauri v2 desktop wrapper for [`apps/web`](../web/README.md) in the **Light** arc
 3. To point the desktop shell at a deployed Cloud Run URL instead of `http://localhost:5173`:
 
    ```bash
-   LEAN_CLOUD_APP_URL=https://<service>-<hash>.a.run.app bun run dev
+   APP_URL=https://<service>-<hash>.a.run.app bun run dev
    ```
 
 ## Deep Link & OAuth Flow
@@ -70,5 +70,5 @@ cargo test
 To build a release installer pointing to Cloud Run:
 
 ```bash
-LEAN_CLOUD_APP_URL=https://<service>-<hash>.a.run.app bun run build
+APP_URL=https://<service>-<hash>.a.run.app bun run build
 ```

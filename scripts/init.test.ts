@@ -22,7 +22,7 @@ import {
 const REPO_ROOT = resolve(import.meta.dir, '..');
 
 function createTempRepoCopy(): string {
-	const tempRoot = realpathSync(mkdtempSync(join(tmpdir(), 'lean-cloud-init-test-')));
+	const tempRoot = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-init-test-')));
 	const copyEntries = [
 		'package.json',
 		'AGENTS.md',
@@ -225,6 +225,15 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(tauriConf.plugins['deep-link'].desktop.schemes).toEqual(['demostdapp']);
 				expect(readFileSync(join(tempRoot, 'apps/api/Cargo.toml'), 'utf8')).toContain(
 					'name = "demo-std-app-api"'
+				);
+				expect(readFileSync(join(tempRoot, 'apps/api/Cargo.lock'), 'utf8')).toContain(
+					'name = "demo-std-app-api"'
+				);
+				expect(readFileSync(join(tempRoot, 'apps/api/Dockerfile'), 'utf8')).toContain(
+					'/app/demo-std-app-api'
+				);
+				expect(readFileSync(join(tempRoot, 'apps/desktop/src-tauri/Cargo.lock'), 'utf8')).toContain(
+					'name = "demo-std-app-desktop"'
 				);
 
 				// Real bun install (without @google-cloud/firestore) + check + unit tests + build

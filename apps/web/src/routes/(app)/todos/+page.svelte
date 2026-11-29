@@ -221,9 +221,9 @@
 					{:else}
 						<Alert.Title>Firestore not configured</Alert.Title>
 						<Alert.Description>
-							Set <code>FIRESTORE_EMULATOR_HOST=localhost:8080</code> (with
-							<code>wslc</code>) or <code>GOOGLE_CLOUD_PROJECT</code> in <code>.env</code> to persist
-							TODO items.
+							Set <code>FIRESTORE_EMULATOR_HOST=localhost:8080</code> (via
+							<code>docker compose up -d</code> on macOS/Linux or <code>wslc</code> on Windows) or
+							<code>GOOGLE_CLOUD_PROJECT</code> in <code>.env</code> to persist TODO items.
 						</Alert.Description>
 					{/if}
 				</Alert.Root>
