@@ -9,8 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Planned
 
-- AWS Light & Standard support with AWS CDK ([#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54))
 - Azure Light & Standard support with Azure Bicep ([#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55))
+
+## [0.4.0] - 2026-11-29
+
+Adds full, live-verified **AWS Light** (`<$10/month`, CloudFront + Lambda Web Functions + Aurora DSQL + Cognito) and **AWS Standard** (Well-Architected CloudFront VPC Origin + Internal ALB + ECS Fargate ARM64 + ECS Service Connect + Aurora PostgreSQL 18 Serverless v2 RLS + Cognito) architecture support with standalone TypeScript AWS CDK, multi-provider Better Auth, and `--cloud=aws` CLI integration ([#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54)).
+
+### Added
+
+- **AWS Architecture ADRs & Editable AWS4 Diagrams ([#88](https://github.com/theta-mynd/agent-ready-app-template/pull/88), [#94](https://github.com/theta-mynd/agent-ready-app-template/pull/94)):**
+  - Added OKF v0.3 ADRs (`ADR-0003` AWS Light & `ADR-0004` AWS Standard, promoted to `stable` / `accepted` after live verification in `ap-northeast-1` / `us-east-1`), synchronized Japanese mirrors (`docs/ja/adr/0003-*`, `0004-*`), and editable AWS4 diagrams (`docs/architecture/aws/{light,standard}-architecture.drawio(.svg)`).
+- **AWS Light CDK (`infra/aws/light/`) & Keyless OIDC Deploy ([#89](https://github.com/theta-mynd/agent-ready-app-template/pull/89), [#94](https://github.com/theta-mynd/agent-ready-app-template/pull/94)):**
+  - Standalone TypeScript AWS CDK (`Data`, `Edge`, `Auth`, `Web`, `Budget`, `GithubOidc`) with `cdk-nag` checks, CloudFront + OAC (`always-amz-auth`) + CloudFront Functions, configurable `wafMode` (`none` | `flat-rate-free` | `pay-as-you-go`), Lambda Web Functions (`nodejs24.x` ARM64), Aurora DSQL + one-off `db-job`, Cognito Managed Login v2 (Essentials, MFA required: TOTP + Passkey, adaptive Light/Dark `colorSchemeMode: "DYNAMIC"`), Secrets Manager / SSM cycle-free wiring, and `.github/workflows/deploy-aws-light.yml` + `aws-cdk-ci.yml`.
+- **AWS Standard CDK (`infra/aws/standard/`) & RDS CA Bundle ([#90](https://github.com/theta-mynd/agent-ready-app-template/pull/90), [#94](https://github.com/theta-mynd/agent-ready-app-template/pull/94)):**
+  - Standalone TypeScript AWS CDK (`Network`, `Data`, `Edge`, `Auth`, `Service`, `Budget`, `GithubOidc`) prioritizing AWS Well-Architected best practices: 3-tier VPC (excluding `apne1-az3`), NAT Gateway, free S3 Gateway Endpoint, CloudFront + `us-east-1` WAFv2 (`cookie`/`authorization` redacted) + VPC Origin + Internal ALB, ECS Fargate ARM64 (`readonlyRootFilesystem: true`) with ECS Service Connect (`$0`), Aurora PostgreSQL 18 Serverless v2 (`rds.force_ssl = 1`), one-off `db-bootstrap` (with dedicated `migrations` schema) & `api-migrate` tasks, pinned `rds-global-bundle.pem` in both Dockerfiles for `sslmode=verify-full`, and `.github/workflows/deploy-aws-standard.yml`.
+- **Multi-Provider Authentication & Desktop Support ([#91](https://github.com/theta-mynd/agent-ready-app-template/pull/91)):**
+  - Dynamic `/login` provider buttons for **Amazon Cognito Managed Login** and/or **Google OAuth 2.0** toggled purely via environment variables on both GCP and AWS, plus `ORIGIN` / `ADDRESS_HEADER` support and Tauri v2 Cognito Managed Login + Deep Link support.
+- **AWS Light Aurora DSQL Adapter & Lambda Web Functions Bundle ([#92](https://github.com/theta-mynd/agent-ready-app-template/pull/92), [#94](https://github.com/theta-mynd/agent-ready-app-template/pull/94)):**
+  - Added `apps/web/src/lib/server/light/aws/` (IAM token auth via `@aws-sdk/dsql-signer`, OCC `40001` retry, `verify-full` TLS), `apps/web/lambda/` runtime & `db-job` handlers, `SVELTEKIT_ADAPTER=node` switch, `bun run bundle:lambda` (`.lambda/app.zip`), and dynamic Aurora DSQL labels across `/todos`, overview `/`, and sidebar.
+- **Shared `shadcn-svelte` Error Page ([#94](https://github.com/theta-mynd/agent-ready-app-template/pull/94)):**
+  - Added `apps/web/src/routes/+error.svelte` styled with `shadcn-svelte` (`Card`, `Badge`, `Button`, Light/Dark mode ready) for 404, 401/403, and 5xx error pages.
+- **CLI & Local Compose `--cloud=aws` Support ([#93](https://github.com/theta-mynd/agent-ready-app-template/pull/93)):**
+  - Enabled `--cloud=aws` across `bun run init` (`scripts/init.ts`) and `bunx` scaffold CLI (`scripts/scaffold.ts`) with full 4-way `(gcp|aws) × (light|standard)` specialization, AWS CDK `infra/` promotion & `--name` renaming, `aws-light` PostgreSQL 18 profile in `compose.yaml`, synchronized `README.md` / `docs/ja/README.md`, and end-to-end matrix tests (`bun run test:init`, `bun run test:scaffold`).
 
 ## [0.3.0] - 2026-11-29
 
@@ -90,7 +110,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.1.0...v0.2.0
