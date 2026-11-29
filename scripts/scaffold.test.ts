@@ -147,10 +147,29 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(agentsMd).toContain(`\`${UPSTREAM_FEEDBACK_SKILL_NAME}\` skill`);
 			expect(agentsMd).toContain(UPSTREAM_FEEDBACK_SKILL_PATH);
 
+			// Per-app .gitignore travels with the scaffolded directories; the root .gitignore is never touched
+			const webIgnore = readFileSync(join(destDir, 'apps/web/.gitignore'), 'utf8');
+			for (const pattern of [
+				'node_modules/',
+				'.svelte-kit/',
+				'build/',
+				'.lambda/',
+				'src/lib/generated/',
+				'src/lib/paraglide/',
+				'.env',
+				'!.env.example',
+				'!certs/rds-global-bundle.pem'
+			]) {
+				expect(webIgnore.split('\n')).toContain(pattern);
+			}
+			expect(readFileSync(join(destDir, 'infra/.gitignore'), 'utf8')).toContain('*.tfstate');
+			expect(existsSync(join(destDir, '.gitignore'))).toBe(false);
+
 			// desktop, CI, extra docs NOT placed
 			expect(existsSync(join(destDir, 'apps/desktop'))).toBe(false);
 			expect(existsSync(join(destDir, '.github'))).toBe(false);
 			expect(existsSync(join(destDir, 'GEMINI.md'))).toBe(false);
+			expect(existsSync(join(destDir, 'CLAUDE.md'))).toBe(false);
 			expect(existsSync(join(destDir, 'docs'))).toBe(false);
 
 			const appPkg = JSON.parse(
@@ -195,6 +214,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			);
 			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-light.yml'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/.gitignore'))).toBe(true);
+			expect(readFileSync(join(destDir, 'infra/.gitignore'), 'utf8')).toContain('cdk.out/');
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp.yml'))).toBe(false);
@@ -363,6 +384,18 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(true);
 			expect(readFileSync(join(destDir, 'AGENTS.md'), 'utf8')).toContain(MANAGED_BLOCK_START);
 			expect(existsSync(join(destDir, 'docs/adr/index.md'))).toBe(true);
+			expect(existsSync(join(destDir, 'GEMINI.md'))).toBe(true);
+			expect(readFileSync(join(destDir, 'CLAUDE.md'), 'utf8').startsWith('@AGENTS.md\n')).toBe(true);
+			expect(readFileSync(join(destDir, 'apps/api/.gitignore'), 'utf8').split('\n')).toContain(
+				'target/'
+			);
+			expect(readFileSync(join(destDir, 'apps/api/.gitignore'), 'utf8').split('\n')).toContain(
+				'!certs/rds-global-bundle.pem'
+			);
+			expect(
+				readFileSync(join(destDir, 'apps/desktop/.gitignore'), 'utf8').split('\n')
+			).toContain('src-tauri/target/');
+			expect(readFileSync(join(destDir, 'infra/.gitignore'), 'utf8')).toContain('*.tfstate');
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}

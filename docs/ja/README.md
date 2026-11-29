@@ -15,7 +15,7 @@ AI コーディングエージェントにゼロからアプリを作らせる�
 **agent-ready-app-template** はこのムダをなくすために設計されています：
 
 1. **ボイラープレートを省き、機能開発にトークンを集中:** マルチプロバイダー認証（Google OAuth 2.0 / Amazon Cognito Managed Login を環境変数で `/login` に動的切替）、Allowlist 認可、セキュリティヘッダー（CSP/HSTS）、PostgreSQL RLS、distroless コンテナ / Lambda Web Functions、Terraform & AWS CDK IaC、鍵なし OIDC CI/CD まで検証済みの土台から開発を開始できます。
-2. **AI エージェント前提のガードレール設計:** `AGENTS.md` / `GEMINI.md`、OKF v0.3 準拠の ADR（`docs/adr/`）、バンドル済み Svelte 5 / `shadcn-svelte` スキル（`apps/web/.agents/skills/`）、層分離された BFF（`src/lib/server/`）により、エージェントが設計を崩さず安全に拡張・カスタマイズできます。
+2. **AI エージェント前提のガードレール設計:** `AGENTS.md` / `GEMINI.md` / `CLAUDE.md`、OKF v0.3 準拠の ADR（`docs/adr/`）、バンドル済み Svelte 5 / `shadcn-svelte` スキル（`apps/web/.agents/skills/`）、層分離された BFF（`src/lib/server/`）により、エージェントが設計を崩さず安全に拡張・カスタマイズできます。
 3. **クラウド（`gcp` / `aws`）と構成（`light` / `standard`）を選んで自由に改造:** まずは `bunx` または `bun run init` でクラウドと構成を確定し、不要なスキャフォールドを整理してから自由にカスタマイズできます。
 
 ---
@@ -48,9 +48,10 @@ bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard
 
 既存リポジトリ向けの主な挙動：
 - **`infra/` 直下へ必要構成のみ展開:** 選択したクラウド・構成（例: `gcp/light` や `aws/standard`）だけが `infra/` 直下に配置され、不要な `aws/`・`azure/`・`gcp/` ディレクトリは展開されません。
+- **アプリごとの `.gitignore`:** `apps/web/`・`apps/api/`・`apps/desktop/`・`infra/` はそれぞれ専用の `.gitignore`（依存パッケージ・ビルド成果物・生成コード・`.env*`）を持つため、既存のルート `.gitignore` は変更されません。
 - **安全な衝突ハンドリング:** `compose.yaml` などの既存ファイルがある場合はデフォルトで上書きせずスキップし一覧表示します（上書きしたい場合のみ `--force` を指定）。
 - **上流フィードバック用スキルを必須配置:** `arat-feedback` Agent Skill（`.agents/skills/arat-feedback/SKILL.md`）を配置し、`AGENTS.md` にマネージドエリアを追記・更新します（既存の `AGENTS.md` 内容は保持）。テンプレート由来の不具合・表記ミス発見時に、ユーザー承認のもと機密除外して上流 Issue を報告できます。
-- **ルート周辺ファイルはオプトイン:** `.github/workflows/*`・`.gitleaks.toml`（`--with-ci`）やフル版の `AGENTS.md` / `GEMINI.md` / `docs/`（`--with-docs`）は明示指定したときだけコピーされます。
+- **ルート周辺ファイルはオプトイン:** `.github/workflows/*`・`.gitleaks.toml`（`--with-ci`）やフル版の `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/`（`--with-docs`）は明示指定したときだけコピーされます。
 - **タグ / ブランチ固定:** `github:theta-mynd/agent-ready-app-template#vX.Y.Z`（または `#<branch>`）のようにバージョン指定も可能です。
 
 ### 方法 B：このテンプレートから新規リポジトリを作成する（`bun run init`）
@@ -190,6 +191,7 @@ agent-ready-app-template/
 │   └── upstream-feedback.ts   # `arat-feedback` スキル（`.agents/skills/arat-feedback/SKILL.md`）& `AGENTS.md` マネージドエリア生成
 ├── AGENTS.md                  # AI エージェント共通リポジトリルール・リリースポリシー
 ├── CHANGELOG.md               # 変更履歴（Keep a Changelog）
+├── CLAUDE.md                  # Claude Code 用ルール（AGENTS.md を読込）
 ├── GEMINI.md                  # Antigravity / Gemini 用ルール（AGENTS.md を読込）
 ├── compose.yaml               # ローカル用 Firestore Emulator（既定）、AWS Light PG 18（`aws-light`）、Standard PG 18（`standard`）
 ├── package.json               # ルート CLI bin（`bunx`）& スクリプト（`init`, `scaffold`, `test:init`, `test:scaffold`）

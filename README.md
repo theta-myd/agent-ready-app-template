@@ -15,7 +15,7 @@ Asking an AI coding agent to build an application from scratch often burns token
 **agent-ready-app-template** flips that workflow:
 
 1. **Skip boilerplate, spend tokens on features:** Start from a verified baseline that already solves multi-provider auth (Google OAuth 2.0 and Amazon Cognito Managed Login, env-toggled on `/login`), allowlist authorization, security headers (CSP/HSTS), PostgreSQL Row-Level Security, distroless containers / Lambda Web Functions, Terraform & AWS CDK IaC, and keyless OIDC CI/CD.
-2. **Built for AI coding agents from day one:** Ships with explicit guardrails (`AGENTS.md`, `GEMINI.md`), OKF v0.3 Architecture Decision Records (`docs/adr/`), bundled Svelte 5 / `shadcn-svelte` skills (`apps/web/.agents/skills/`), and a cleanly layered BFF (`src/lib/server/`) so agents can extend or customize safely without architectural drift.
+2. **Built for AI coding agents from day one:** Ships with explicit guardrails (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`), OKF v0.3 Architecture Decision Records (`docs/adr/`), bundled Svelte 5 / `shadcn-svelte` skills (`apps/web/.agents/skills/`), and a cleanly layered BFF (`src/lib/server/`) so agents can extend or customize safely without architectural drift.
 3. **Pick Cloud (`gcp` / `aws`) and Variant (`light` / `standard`), then customize freely:** Run `bunx` or `bun run init` to lock in your target cloud and variant, drop unused scaffolding, and customize freely from there.
 
 ---
@@ -48,9 +48,10 @@ bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard
 
 Key behaviors for existing repositories:
 - **Focused `infra/`:** Only the selected cloud & variant (e.g., `gcp/light` or `aws/standard`) is promoted directly under `infra/` — unused `aws/`, `azure/`, and `gcp/` subdirectories are omitted.
+- **Per-app `.gitignore`:** `apps/web/`, `apps/api/`, `apps/desktop/`, and `infra/` each carry their own `.gitignore` (dependencies, build output, generated code, `.env*`), so your root `.gitignore` is never modified.
 - **Safe conflict handling:** Existing files (such as `compose.yaml`) are skipped by default and listed in the summary; pass `--force` only if you want to overwrite them.
 - **Upstream feedback skill (always placed):** Places the `arat-feedback` Agent Skill (`.agents/skills/arat-feedback/SKILL.md`) and appends/updates a managed section in `AGENTS.md` (preserving existing `AGENTS.md` content) instructing agents to use it for sanitized upstream issues after user approval.
-- **Opt-in root extras:** `.github/workflows/*` + `.gitleaks.toml` (`--with-ci`) and full `AGENTS.md` / `GEMINI.md` / `docs/` (`--with-docs`) are only copied when explicitly requested.
+- **Opt-in root extras:** `.github/workflows/*` + `.gitleaks.toml` (`--with-ci`) and full `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/` (`--with-docs`) are only copied when explicitly requested.
 - **Pin a version or branch:** Append `#vX.Y.Z` (or `#<branch>`) to `github:theta-mynd/agent-ready-app-template`.
 
 ### Option B: Create a New Repository from This Template (`bun run init`)
@@ -190,6 +191,7 @@ agent-ready-app-template/
 │   └── upstream-feedback.ts   # Shared `arat-feedback` skill (`.agents/skills/arat-feedback/SKILL.md`) & managed `AGENTS.md` generator
 ├── AGENTS.md                  # Shared repository rules & release policy for AI agents
 ├── CHANGELOG.md               # Release history (Keep a Changelog)
+├── CLAUDE.md                  # Claude Code workspace rules (imports AGENTS.md)
 ├── GEMINI.md                  # Antigravity / Gemini workspace rules (includes AGENTS.md)
 ├── compose.yaml               # Local Firestore Emulator (default), AWS Light PG 18 (`aws-light`), & Standard PG 18 (`standard`)
 ├── package.json               # Root CLI bin (`bunx`) & scripts (`init`, `scaffold`, `test:init`, `test:scaffold`)

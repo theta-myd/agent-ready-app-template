@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# SvelteKit / Vite build output
+.svelte-kit/
+build/
+dist/
+.output/
+
+# AWS Light Lambda bundle (`bun run bundle:lambda`)
+.lambda/
+
+# Generated code (recreated by `scripts/` and the Paraglide Vite plugin)
+src/lib/generated/
+src/lib/paraglide/
+project.inlang/cache/
+
+# Playwright output
+test-results/
+playwright-report/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.pem
+# Public AWS RDS CA bundle shipped with the template (not a secret)
+!certs/rds-global-bundle.pem
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log

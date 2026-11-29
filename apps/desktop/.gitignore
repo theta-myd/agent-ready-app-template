@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Rust / Tauri build output & generated schemas
+src-tauri/target/
+src-tauri/gen/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log

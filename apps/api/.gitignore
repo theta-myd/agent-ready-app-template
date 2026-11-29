@@ -1,0 +1,18 @@
+# Rust build output
+target/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.pem
+# Public AWS RDS CA bundle shipped with the template (not a secret)
+!certs/rds-global-bundle.pem
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log
