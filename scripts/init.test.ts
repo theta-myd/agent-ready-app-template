@@ -200,11 +200,17 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);
 
-				// Upstream feedback doc & managed AGENTS.md section added
-				expect(existsSync(join(tempRoot, '.agents/upstream-template-feedback.md'))).toBe(true);
+				// Upstream feedback Agent Skill & managed AGENTS.md section added
+				expect(existsSync(join(tempRoot, '.agents/skills/arat-feedback/SKILL.md'))).toBe(true);
+				const skillMd = readFileSync(
+					join(tempRoot, '.agents/skills/arat-feedback/SKILL.md'),
+					'utf8'
+				);
+				expect(skillMd).toContain('name: arat-feedback');
 				const agentsMd = readFileSync(join(tempRoot, 'AGENTS.md'), 'utf8');
 				expect(agentsMd).toContain('BEGIN AGENT-READY-APP-TEMPLATE MANAGED');
-				expect(agentsMd).toContain('.agents/upstream-template-feedback.md');
+				expect(agentsMd).toContain('`arat-feedback` skill');
+				expect(agentsMd).toContain('.agents/skills/arat-feedback/SKILL.md');
 
 				// Desktop & Rust API renamed
 				const tauriConf = JSON.parse(
@@ -289,7 +295,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(existsSync(join(tempRoot, 'web-app/infra/gcp'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'web-app/infra/aws'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'web-app/infra/azure'))).toBe(false);
-				expect(existsSync(join(tempRoot, '.agents/upstream-template-feedback.md'))).toBe(true);
+				expect(existsSync(join(tempRoot, '.agents/skills/arat-feedback/SKILL.md'))).toBe(true);
 
 				const appPkg = JSON.parse(
 					readFileSync(join(tempRoot, 'web-app/app/package.json'), 'utf8')
