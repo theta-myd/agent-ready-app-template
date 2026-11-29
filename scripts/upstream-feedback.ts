@@ -2,41 +2,53 @@ export const UPSTREAM_REPO = 'theta-mynd/agent-ready-app-template';
 export const UPSTREAM_REPO_URL = `https://github.com/${UPSTREAM_REPO}`;
 export const UPSTREAM_ISSUES_URL = `${UPSTREAM_REPO_URL}/issues`;
 
-export const UPSTREAM_FEEDBACK_DOC_PATH = '.agents/upstream-template-feedback.md';
+export const UPSTREAM_FEEDBACK_SKILL_NAME = 'arat-feedback';
+export const UPSTREAM_FEEDBACK_SKILL_PATH = `.agents/skills/${UPSTREAM_FEEDBACK_SKILL_NAME}/SKILL.md`;
 export const MANAGED_BLOCK_START = '<!-- BEGIN AGENT-READY-APP-TEMPLATE MANAGED -->';
 export const MANAGED_BLOCK_END = '<!-- END AGENT-READY-APP-TEMPLATE MANAGED -->';
 
-export function upstreamFeedbackDocContent(): string {
-	return `# Upstream Template Feedback Rules (\`agent-ready-app-template\`)
+export function upstreamFeedbackSkillContent(): string {
+	return `---
+name: ${UPSTREAM_FEEDBACK_SKILL_NAME}
+description: Drafts and (with explicit user approval) files sanitized upstream GitHub Issues to ${UPSTREAM_REPO} when a template-originated bug, typo, broken link, IaC/CLI defect, or documentation issue is discovered in a repository derived from agent-ready-app-template.
+---
 
-This repository includes components derived from [\`${UPSTREAM_REPO}\`](${UPSTREAM_REPO_URL}).
+# ${UPSTREAM_FEEDBACK_SKILL_NAME}
 
-When working in this repository, if you discover a **template-originated defect**, report it upstream as a GitHub Issue so future projects and agents benefit from the fix.
+Report template-originated defects back to the upstream template repository [\`${UPSTREAM_REPO}\`](${UPSTREAM_REPO_URL}) safely so future projects and AI agents benefit from fixes.
 
-## What to Report Upstream
+## When to Use
 
-Report issues that originate from the template itself, such as:
+Use this skill when you encounter an issue that originates from \`agent-ready-app-template\` itself, such as:
 - Bugs in scaffolded BFF, Rust API, Tauri desktop wrapper, Terraform IaC, Docker/Compose, or CI workflows
-- Broken links, typos, outdated instructions, or inaccurate documentation from the template
-- Issues in \`bun run init\` or \`bunx github:${UPSTREAM_REPO}\` scaffolding behavior
+- Broken links, typos, outdated instructions, or inaccurate documentation copied from the template
+- Bugs or friction in \`bun run init\` or \`bunx github:${UPSTREAM_REPO}\` scaffolding behavior
 
-Do **not** report bugs caused by project-specific features or custom modifications made only in this downstream repository.
+Do **not** use this skill for bugs caused by project-specific features or custom modifications made only in this downstream repository.
 
 ## Mandatory Safety Guardrails
 
 1. **Require explicit human approval before filing:**
    - Never run \`gh issue create\` or submit an Issue to the public upstream repository automatically.
-   - Draft the proposed Issue title and body first, present it to the user, and only file it after explicit confirmation.
+   - Always present the drafted Issue title and body to the user first, and only file it after explicit confirmation.
 2. **Sanitize all downstream / private information:**
    - This repository may be private or contain proprietary / customer information.
    - Strip all secrets, credentials, internal hostnames/domains, project/customer names, and proprietary business logic before proposing an Issue.
    - Reduce code snippets and reproduction steps to minimal, template-only examples.
 3. **Check for duplicates first:**
-   - Search existing issues at ${UPSTREAM_ISSUES_URL} before proposing a new one.
+   - Search existing issues at ${UPSTREAM_ISSUES_URL} (e.g., \`gh issue list --repo ${UPSTREAM_REPO} --search "<keywords>"\`) before drafting a new one.
+
+## Workflow
+
+1. Confirm the defect originates from \`agent-ready-app-template\` rather than downstream customizations.
+2. Check existing upstream issues at ${UPSTREAM_ISSUES_URL} to avoid duplicates.
+3. Draft a sanitized Issue using the template below and show it to the user for approval.
+4. Only after the user approves, create the Issue (or provide the ready-to-paste markdown if \`gh\` is unavailable):
+   \`\`\`bash
+   gh issue create --repo ${UPSTREAM_REPO} --title "<title>" --body "<sanitized body>"
+   \`\`\`
 
 ## Recommended Issue Template
-
-When drafting an upstream Issue for \`${UPSTREAM_REPO}\`, include:
 
 - **Summary:** Concise description of the bug, typo, or broken behavior
 - **Template Context:** Component (\`web-app\` / \`desktop\` / \`infra\` / \`cli\` / \`docs\`), architecture variant (\`light\` / \`standard\`), and cloud (\`gcp\`)
@@ -51,7 +63,7 @@ export function managedAgentsSection(): string {
 ## Upstream Template Feedback (\`agent-ready-app-template\`)
 
 This repository includes components derived from [\`${UPSTREAM_REPO}\`](${UPSTREAM_REPO_URL}).
-If you find a template-originated bug, typo, broken link, or IaC/CLI issue while working in this repository, follow [${UPSTREAM_FEEDBACK_DOC_PATH}](./${UPSTREAM_FEEDBACK_DOC_PATH}) to draft and (with explicit user approval) report an upstream GitHub Issue.
+If you find a template-originated bug, typo, broken link, or IaC/CLI issue while working in this repository, use the \`${UPSTREAM_FEEDBACK_SKILL_NAME}\` skill ([${UPSTREAM_FEEDBACK_SKILL_PATH}](./${UPSTREAM_FEEDBACK_SKILL_PATH})) to draft and (with explicit user approval) report a sanitized upstream GitHub Issue.
 ${MANAGED_BLOCK_END}`;
 }
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Replaced `.agents/upstream-template-feedback.md` with the **`arat-feedback` Agent Skill** (`.agents/skills/arat-feedback/SKILL.md`) and updated the managed `AGENTS.md` section to instruct agents to use the `arat-feedback` skill (with a direct link to `SKILL.md`) when reporting template-originated issues.
+
 ### Planned
 
 - AWS Light & Standard support with AWS CDK ([#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54))

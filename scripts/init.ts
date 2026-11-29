@@ -4,8 +4,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import {
-	UPSTREAM_FEEDBACK_DOC_PATH,
-	upstreamFeedbackDocContent,
+	UPSTREAM_FEEDBACK_SKILL_NAME,
+	UPSTREAM_FEEDBACK_SKILL_PATH,
+	upstreamFeedbackSkillContent,
 	upsertManagedAgentsSection
 } from './upstream-feedback.ts';
 
@@ -747,12 +748,12 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		);
 	}
 
-	// Upstream feedback rule doc + managed AGENTS.md section
-	const feedbackDocFullPath = join(root, UPSTREAM_FEEDBACK_DOC_PATH);
+	// Upstream feedback Agent Skill + managed AGENTS.md section
+	const feedbackSkillFullPath = join(root, UPSTREAM_FEEDBACK_SKILL_PATH);
 	addWrite(
-		UPSTREAM_FEEDBACK_DOC_PATH,
-		'Add upstream template feedback rules for agent-ready-app-template',
-		() => writeTextFile(feedbackDocFullPath, upstreamFeedbackDocContent())
+		UPSTREAM_FEEDBACK_SKILL_PATH,
+		`Add ${UPSTREAM_FEEDBACK_SKILL_NAME} Agent Skill for upstream template feedback`,
+		() => writeTextFile(feedbackSkillFullPath, upstreamFeedbackSkillContent())
 	);
 
 	const agentsMdPath = join(root, 'AGENTS.md');

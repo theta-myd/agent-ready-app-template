@@ -14,7 +14,8 @@ import { parseScaffoldArgs, runScaffold, validateTarget } from './scaffold.ts';
 import {
 	MANAGED_BLOCK_END,
 	MANAGED_BLOCK_START,
-	UPSTREAM_FEEDBACK_DOC_PATH,
+	UPSTREAM_FEEDBACK_SKILL_NAME,
+	UPSTREAM_FEEDBACK_SKILL_PATH,
 	upsertManagedAgentsSection
 } from './upstream-feedback.ts';
 
@@ -69,7 +70,7 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		const created = upsertManagedAgentsSection(null);
 		expect(created).toContain('# Agent Guidelines');
 		expect(created).toContain(MANAGED_BLOCK_START);
-		expect(created).toContain(UPSTREAM_FEEDBACK_DOC_PATH);
+		expect(created).toContain(UPSTREAM_FEEDBACK_SKILL_PATH);
 
 		const existing = '# My Repo Rules\n\n- Keep things simple.\n';
 		const appended = upsertManagedAgentsSection(existing);
@@ -86,7 +87,7 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		expect(refreshed).toContain('# Header');
 		expect(refreshed).toContain('## Footer');
 		expect(refreshed).not.toContain('old content');
-		expect(refreshed).toContain(UPSTREAM_FEEDBACK_DOC_PATH);
+		expect(refreshed).toContain(UPSTREAM_FEEDBACK_SKILL_PATH);
 	});
 });
 
@@ -130,11 +131,14 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, 'compose.yaml'))).toBe(true);
 			expect(existsSync(join(destDir, 'docker'))).toBe(false);
 
-			// Mandatory upstream feedback doc + AGENTS.md managed section always placed
-			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_DOC_PATH))).toBe(true);
+			// Mandatory upstream feedback Agent Skill + AGENTS.md managed section always placed
+			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
+			const skillMd = readFileSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH), 'utf8');
+			expect(skillMd).toContain(`name: ${UPSTREAM_FEEDBACK_SKILL_NAME}`);
 			const agentsMd = readFileSync(join(destDir, 'AGENTS.md'), 'utf8');
 			expect(agentsMd).toContain(MANAGED_BLOCK_START);
-			expect(agentsMd).toContain(UPSTREAM_FEEDBACK_DOC_PATH);
+			expect(agentsMd).toContain(`\`${UPSTREAM_FEEDBACK_SKILL_NAME}\` skill`);
+			expect(agentsMd).toContain(UPSTREAM_FEEDBACK_SKILL_PATH);
 
 			// desktop, CI, extra docs NOT placed
 			expect(existsSync(join(destDir, 'desktop'))).toBe(false);
@@ -180,12 +184,12 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, '.github'))).toBe(false);
 
 			// Existing AGENTS.md preserved + managed feedback section appended
-			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_DOC_PATH))).toBe(true);
+			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
 			const agentsMd = readFileSync(join(destDir, 'AGENTS.md'), 'utf8');
 			expect(agentsMd).toContain('# Existing Repo Guidelines');
 			expect(agentsMd).toContain('Custom rule.');
 			expect(agentsMd).toContain(MANAGED_BLOCK_START);
-			expect(agentsMd).toContain(UPSTREAM_FEEDBACK_DOC_PATH);
+			expect(agentsMd).toContain(UPSTREAM_FEEDBACK_SKILL_PATH);
 
 			const tauriConf = JSON.parse(
 				readFileSync(join(destDir, 'desktop/src-tauri/tauri.conf.json'), 'utf8')
@@ -247,7 +251,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				readFileSync(join(destDir, '.github/workflows/terraform-validate.yml'), 'utf8')
 			).toContain('working-directory: web-app/infra');
 			expect(existsSync(join(destDir, '.gitleaks.toml'))).toBe(true);
-			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_DOC_PATH))).toBe(true);
+			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
 			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(true);
 			expect(readFileSync(join(destDir, 'AGENTS.md'), 'utf8')).toContain(MANAGED_BLOCK_START);
 			expect(existsSync(join(destDir, 'docs/adr/index.md'))).toBe(true);
@@ -353,7 +357,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			}
 			expect(res.stdout).toContain('Scaffold complete!');
 			expect(existsSync(join(destDir, 'desktop/src-tauri/tauri.conf.json'))).toBe(true);
-			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_DOC_PATH))).toBe(true);
+			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
 			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(true);
 			expect(existsSync(join(destDir, 'web-app'))).toBe(false);
 		} finally {

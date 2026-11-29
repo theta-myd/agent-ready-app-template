@@ -23,7 +23,7 @@ import {
 	type ArchitectureVariant,
 	type CloudProvider
 } from './init.ts';
-import { UPSTREAM_FEEDBACK_DOC_PATH, upsertManagedAgentsSection } from './upstream-feedback.ts';
+import { UPSTREAM_FEEDBACK_SKILL_PATH, upsertManagedAgentsSection } from './upstream-feedback.ts';
 
 export type ScaffoldTarget = 'web-app' | 'desktop' | 'both';
 
@@ -93,7 +93,7 @@ const HELP_TEXT = `Usage: bunx github:theta-mynd/agent-ready-app-template [optio
 
 Scaffold selected components (web-app, desktop, or both) from agent-ready-app-template
 into an existing or empty repository without overwriting existing files by default.
-Always places .agents/upstream-template-feedback.md and upserts a managed feedback
+Always places .agents/skills/arat-feedback/SKILL.md and upserts a managed feedback
 section in AGENTS.md (preserving existing AGENTS.md content).
 
 Options:
@@ -244,8 +244,8 @@ function getStagingRootEntries(options: ScaffoldOptions): string[] {
 function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 	const entries = new Set<string>();
 
-	// Mandatory upstream feedback rules document
-	entries.add(UPSTREAM_FEEDBACK_DOC_PATH);
+	// Mandatory upstream feedback Agent Skill
+	entries.add(UPSTREAM_FEEDBACK_SKILL_PATH);
 
 	if (options.target === 'desktop' || options.target === 'both') {
 		entries.add('desktop');
