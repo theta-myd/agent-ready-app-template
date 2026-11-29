@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 axum = "0.8"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-jsonwebtoken = { version = "10", default-features = false, features = ["rust_crypto"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 pbjson = "0.9"
 pbjson-types = "0.9"
 prost = "0.14"

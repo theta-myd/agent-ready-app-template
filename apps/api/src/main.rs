@@ -107,7 +107,7 @@ async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = AppState {
         pool,
-        jwt_verifier: Arc::new(JwtVerifier::new(&config.internal_api_jwt_secret)),
+        jwt_verifier: Arc::new(JwtVerifier::new(&config.internal_api_jwt_secret)?),
     };
 
     let app = build_router(state);

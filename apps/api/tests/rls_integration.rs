@@ -62,7 +62,7 @@ fn mint_token(user_id: &str, email: &str, name: Option<&str>, tid: Option<&str>)
     encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET.as_bytes()),
+        &EncodingKey::from_secret(TEST_JWT_SECRET.as_bytes()).expect("valid HMAC encoding key"),
     )
     .expect("mint HS256 JWT")
 }
@@ -186,7 +186,7 @@ async fn postgres_rls_and_connect_rpc_end_to_end() {
 
     let app = build_router(AppState {
         pool: app_pool.clone(),
-        jwt_verifier: Arc::new(JwtVerifier::new(TEST_JWT_SECRET)),
+        jwt_verifier: Arc::new(JwtVerifier::new(TEST_JWT_SECRET).expect("valid test JWT verifier")),
     });
 
     // 3. Unauthenticated `/healthz` succeeds; RPC endpoints reject missing token.
@@ -578,7 +578,7 @@ async fn get_active_tenant_and_todos_use_claims_tid_and_auto_bootstrap() {
 
     let app = build_router(AppState {
         pool: app_pool.clone(),
-        jwt_verifier: Arc::new(JwtVerifier::new(TEST_JWT_SECRET)),
+        jwt_verifier: Arc::new(JwtVerifier::new(TEST_JWT_SECRET).expect("valid test JWT verifier")),
     });
 
     // Fresh user calling GetActiveTenant with empty tenantId auto-bootstraps personal tenant.
@@ -652,7 +652,7 @@ async fn get_active_tenant_rejects_invalid_uuid_and_empty_title() {
 
     let app = build_router(AppState {
         pool: app_pool.clone(),
-        jwt_verifier: Arc::new(JwtVerifier::new(TEST_JWT_SECRET)),
+        jwt_verifier: Arc::new(JwtVerifier::new(TEST_JWT_SECRET).expect("valid test JWT verifier")),
     });
 
     let token = mint_token("user-validation", "val@example.com", None, None);
