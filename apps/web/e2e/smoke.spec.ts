@@ -83,11 +83,11 @@ test.describe('Light architecture smoke tests', () => {
 
 		await loginPage.selectLanguage('日本語');
 		await expect(loginPage.html).toHaveAttribute('lang', 'ja');
-		await expect(page.getByText('おかえりなさい')).toBeVisible();
+		await expect(page.getByText('E2E テストアカウントでサインインしてください')).toBeVisible();
 
 		await page.reload();
 		await expect(loginPage.html).toHaveAttribute('lang', 'ja');
-		await expect(page.getByText('おかえりなさい')).toBeVisible();
+		await expect(page.getByText('E2E テストアカウントでサインインしてください')).toBeVisible();
 
 		await loginPage.signInWithEmail(E2E_EMAIL, E2E_PASSWORD);
 		await expect(page).toHaveURL(/\/$/);
@@ -107,7 +107,7 @@ test.describe('Light architecture smoke tests', () => {
 		try {
 			await page.goto('/login');
 			await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
-			await expect(page.getByText('おかえりなさい')).toBeVisible();
+			await expect(page.getByText('E2E テストアカウントでサインインしてください')).toBeVisible();
 		} finally {
 			await context.close();
 		}

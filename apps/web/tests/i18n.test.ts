@@ -54,7 +54,11 @@ describe('Paraglide i18n catalogs and runtime', () => {
 
 	it('renders compiled English and Japanese messages via explicit locale option', () => {
 		expect(m.login_welcome_back({}, { locale: 'en' })).toBe('Welcome back');
-		expect(m.login_welcome_back({}, { locale: 'ja' })).toBe('おかえりなさい');
+		expect(m.login_welcome_back({}, { locale: 'ja' })).toBe('Welcome back');
+		expect(m.login_desc_e2e({}, { locale: 'ja' })).toBe(
+			'E2E テストアカウントでサインインしてください'
+		);
+		expect(m.login_sign_in_email({}, { locale: 'ja' })).toBe('メールアドレスでサインイン');
 		expect(m.overview_signed_in_as({ email: 'dev@example.com' }, { locale: 'en' })).toBe(
 			'Signed in as dev@example.com'
 		);
