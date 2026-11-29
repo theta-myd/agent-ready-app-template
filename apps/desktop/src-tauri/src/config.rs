@@ -1,7 +1,7 @@
 use url::Url;
 
 pub const DEFAULT_DEV_URL: &str = "http://localhost:5173";
-pub const APP_URL_ENV: &str = "LEAN_CLOUD_APP_URL";
+pub const APP_URL_ENV: &str = "APP_URL";
 pub const DEEP_LINK_SCHEME: &str = "agentreadyapp";
 
 const GOOGLE_OAUTH_HOSTS: &[&str] = &["accounts.google.com", "oauth2.googleapis.com"];
@@ -38,7 +38,7 @@ pub fn resolve_app_url() -> Option<Url> {
         }
     }
 
-    if let Some(compile_time_url) = option_env!("LEAN_CLOUD_APP_URL") {
+    if let Some(compile_time_url) = option_env!("APP_URL") {
         if let Ok(parsed) = parse_allowed_app_url(compile_time_url) {
             return Some(parsed);
         }

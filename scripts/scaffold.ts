@@ -222,6 +222,7 @@ function getStagingRootEntries(options: ScaffoldOptions): string[] {
 		entries.add('apps/api');
 		entries.add('infra');
 		entries.add('compose.yaml');
+		entries.add('.dockerignore');
 		entries.add('docker');
 		entries.add('proto');
 		entries.add('buf.yaml');
@@ -259,12 +260,14 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 		entries.add('compose.yaml');
 		if (options.variant === 'standard') {
 			entries.add('apps/api');
+			entries.add('.dockerignore');
 			entries.add('docker');
 			entries.add('proto');
 			entries.add('buf.yaml');
 			entries.add('buf.gen.yaml');
 		} else if (options.keepApi) {
 			entries.add('apps/api');
+			entries.add('.dockerignore');
 			entries.add('proto');
 			entries.add('buf.yaml');
 			entries.add('buf.gen.yaml');
@@ -743,7 +746,7 @@ async function main(): Promise<void> {
 			console.log('       cd apps/desktop && bun install && bun run dev');
 			if (options.target === 'desktop') {
 				console.log(
-					'       (Set LEAN_CLOUD_APP_URL=https://... to point the wrapper at an existing web app.)'
+					'       (Set APP_URL=https://... to point the wrapper at an existing web app.)'
 				);
 			}
 		}

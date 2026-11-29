@@ -341,10 +341,10 @@ INTERNAL_API_JWT_SECRET=CHANGE_ME_GENERATE_32_BYTE_INTERNAL_JWT_SECRET
 function lightComposeYaml(): string {
 	return `# Local development services (Light architecture — Firestore Emulator)
 #
-# Start:
+# macOS / Linux (Docker Compose):
 #   docker compose up -d
 #
-# Windows with wslc (no compose subcommand):
+# Windows (WSL Containers / \`wslc\` — standalone \`run\` until compose support lands):
 #   wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080
 
 services:
@@ -364,13 +364,12 @@ services:
 function standardComposeYaml(): string {
 	return `# Local development services (Standard architecture — PostgreSQL 18 with auth/app schemas & RLS roles)
 #
-# Start:
+# macOS / Linux (Docker Compose):
 #   docker compose up -d
-#
-# Reset PostgreSQL volume (re-runs docker/postgres/initdb.d/*.sql):
+#   # Reset PostgreSQL volume (re-runs docker/postgres/initdb.d/*.sql):
 #   docker compose down -v
 #
-# Windows with wslc (no compose subcommand):
+# Windows (WSL Containers / \`wslc\` — standalone \`run\` until compose support lands):
 #   wslc run -d --rm --name postgres -p 5432:5432 \\
 #     -e POSTGRES_DB=app \\
 #     -e POSTGRES_USER=migrator \\
@@ -794,6 +793,30 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			});
 		}
 
+		const apiCargoLockPath = join(root, 'apps/api/Cargo.lock');
+		if (willKeepApi && existsSync(apiCargoLockPath)) {
+			addWrite('apps/api/Cargo.lock', `Sync Rust API lockfile package name to "${slug}-api"`, () => {
+				const src = readFileSync(apiCargoLockPath, 'utf8');
+				writeFileSync(
+					apiCargoLockPath,
+					src.replace(/^name = "agent-ready-app-api"/m, `name = "${slug}-api"`),
+					'utf8'
+				);
+			});
+		}
+
+		const apiDockerfilePath = join(root, 'apps/api/Dockerfile');
+		if (willKeepApi && existsSync(apiDockerfilePath)) {
+			addWrite('apps/api/Dockerfile', `Update Rust API binary name to "${slug}-api"`, () => {
+				const src = readFileSync(apiDockerfilePath, 'utf8');
+				writeFileSync(
+					apiDockerfilePath,
+					src.replaceAll('agent-ready-app-api', `${slug}-api`),
+					'utf8'
+				);
+			});
+		}
+
 		const desktopPkgPath = join(root, 'apps/desktop/package.json');
 		if (existsSync(desktopPkgPath)) {
 			addWrite('apps/desktop/package.json', `Set desktop package name to "${slug}-desktop"`, () => {
@@ -818,6 +841,22 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 							`description = "Tauri v2 desktop wrapper for ${slug}"`
 						);
 					writeFileSync(desktopCargoPath, updated, 'utf8');
+				}
+			);
+		}
+
+		const desktopCargoLockPath = join(root, 'apps/desktop/src-tauri/Cargo.lock');
+		if (existsSync(desktopCargoLockPath)) {
+			addWrite(
+				'apps/desktop/src-tauri/Cargo.lock',
+				`Sync Tauri lockfile package name to "${slug}-desktop"`,
+				() => {
+					const src = readFileSync(desktopCargoLockPath, 'utf8');
+					writeFileSync(
+						desktopCargoLockPath,
+						src.replace(/^name = "agent-ready-app-desktop"/m, `name = "${slug}-desktop"`),
+						'utf8'
+					);
 				}
 			);
 		}

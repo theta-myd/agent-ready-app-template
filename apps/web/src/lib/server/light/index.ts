@@ -136,7 +136,7 @@ export const lightBackend: BackendAdapter = {
 		const detail = err instanceof Error ? err.message : String(err);
 		const firestoreMode = getFirestoreStatus(config).mode;
 		if (firestoreMode === 'emulator') {
-			return `Could not reach the Firestore Emulator. Start it with "docker compose up -d" or "wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080". (${detail})`;
+			return `Could not reach the Firestore Emulator. Start it with "docker compose up -d" (macOS/Linux) or "wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080" (Windows). (${detail})`;
 		}
 		console.error('[firestore] request failed:', err);
 		return 'Firestore request failed. Please try again later.';

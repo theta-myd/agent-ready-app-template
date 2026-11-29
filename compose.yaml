@@ -1,26 +1,25 @@
 # Local development services for agent-ready-app-template
 #
-# Light architecture (default — Firestore Emulator only):
-#   docker compose up -d
+# macOS / Linux (Docker Compose):
+#   Light architecture (default — Firestore Emulator only):
+#     docker compose up -d
+#   Standard architecture (includes PostgreSQL 18 with auth/app schemas & RLS roles):
+#     docker compose --profile standard up -d
+#     # Or start PostgreSQL only:
+#     docker compose --profile standard up -d postgres
+#     # Reset PostgreSQL volume (re-runs docker/postgres/initdb.d/*.sql):
+#     docker compose --profile standard down -v
 #
-# Standard architecture (includes PostgreSQL 18 with auth/app schemas & RLS roles):
-#   docker compose --profile standard up -d
-#   # Or start PostgreSQL only:
-#   docker compose --profile standard up -d postgres
-#   # Reset PostgreSQL volume (re-runs docker/postgres/initdb.d/*.sql):
-#   docker compose --profile standard down -v
-#
-# Windows with wslc (no compose subcommand):
-#   # Firestore Emulator (Light):
-#   wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080
-#
-#   # PostgreSQL 18 (Standard):
-#   wslc run -d --rm --name postgres -p 5432:5432 \
-#     -e POSTGRES_DB=app \
-#     -e POSTGRES_USER=migrator \
-#     -e POSTGRES_PASSWORD=local-dev-migrator-password \
-#     -v "$PWD/docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro" \
-#     postgres:18-alpine
+# Windows (WSL Containers / `wslc` — standalone `run` until compose support lands):
+#   Light architecture (Firestore Emulator):
+#     wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080
+#   Standard architecture (PostgreSQL 18):
+#     wslc run -d --rm --name postgres -p 5432:5432 \
+#       -e POSTGRES_DB=app \
+#       -e POSTGRES_USER=migrator \
+#       -e POSTGRES_PASSWORD=local-dev-migrator-password \
+#       -v "$PWD/docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro" \
+#       postgres:18-alpine
 
 services:
   firestore-emulator:

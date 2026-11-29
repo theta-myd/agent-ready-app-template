@@ -1,0 +1,44 @@
+# Root Docker build context ignore list (used by apps/api/Dockerfile)
+.git/
+.github/
+.worktrees/
+.agents/
+.DS_Store
+*.log
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*-sa-key.json
+*service-account*.json
+
+# Terraform & infra
+infra/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+
+# Unrelated apps, docs & scripts
+apps/web/
+apps/desktop/
+docs/
+docker/
+scripts/
+
+# Build artifacts & dependencies
+node_modules/
+**/node_modules/
+target/
+**/target/
+.svelte-kit/
+build/
+dist/
+.output/
