@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Planned
+
+- AWS Light & Standard support with AWS CDK ([#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54))
+- Azure Light & Standard support with Azure Bicep ([#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55))
+
+## [0.3.0] - 2026-11-29
+
+Standardizes the public repository around a conventional flat monorepo layout (`apps/{web,api,desktop}`, `infra/`, `docs/ja/`), adds Biome linting/formatting, `.editorconfig`, root `.dockerignore`, `.github/SECURITY.md`, Dependabot coverage, and dedicated Scripts & Desktop CI workflows.
+
 ### Added
 
 - Added `.github/SECURITY.md` for private vulnerability reporting and updated `.github/CONTRIBUTING.md` with the `bunx` workflow.
@@ -25,11 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Updated `--name` renaming in `scripts/init.ts` to also synchronize `apps/api/Dockerfile`, `apps/api/Cargo.lock`, and `apps/desktop/src-tauri/Cargo.lock` so locked Docker/Cargo builds succeed after renaming.
-
-### Planned
-
-- AWS Light & Standard support with AWS CDK ([#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54))
-- Azure Light & Standard support with Azure Bicep ([#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55))
 
 ## [0.2.1] - 2026-11-29
 
@@ -86,7 +90,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/theta-mynd/agent-ready-app-template/releases/tag/v0.1.0
