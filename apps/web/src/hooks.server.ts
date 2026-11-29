@@ -38,7 +38,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		? 'e2e-memory-sqlite'
 		: getBackendAuthMode(config);
 	event.locals.isAuthorized = sessionResult?.user
-		? isEmailAllowed(sessionResult.user.email, sessionResult.user.emailVerified, config)
+		? isEmailAllowed(sessionResult.user.email, sessionResult.user.emailVerified === true, config)
 		: false;
 
 	if (pathname === '/login') {

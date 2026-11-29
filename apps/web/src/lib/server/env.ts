@@ -14,6 +14,14 @@ export interface ServerConfig {
 	googleClientId: string;
 	googleClientSecret: string;
 	googleOAuthConfigured: boolean;
+	cognitoClientId?: string;
+	cognitoClientSecret?: string;
+	cognitoDomain?: string;
+	cognitoRegion?: string;
+	cognitoUserPoolId?: string;
+	cognitoConfigured?: boolean;
+	addressHeader?: string;
+	ipAddressHeaders?: string[];
 	authAccessMode: AccessMode;
 	allowedEmails: string[];
 	allowedDomains: string[];
@@ -31,7 +39,24 @@ export interface ServerConfig {
 	internalApiJwtSecretConfigured: boolean;
 }
 
+export interface ResolvedServerConfig extends ServerConfig {
+	cognitoClientId: string;
+	cognitoClientSecret: string;
+	cognitoDomain: string;
+	cognitoRegion: string;
+	cognitoUserPoolId: string;
+	cognitoConfigured: boolean;
+	addressHeader: string;
+	ipAddressHeaders: string[];
+}
+
 const MIN_AUTH_SECRET_LENGTH = 32;
+const privateEnv = env as Record<string, string | undefined>;
+
+function readEnv(key: string): string {
+	const fromKit = Object.hasOwn(privateEnv, key) ? privateEnv[key]?.trim() : undefined;
+	return fromKit || process.env[key]?.trim() || '';
+}
 
 function parseCsv(value: string | undefined): string[] {
 	if (!value) return [];
@@ -45,8 +70,20 @@ function stripTrailingSlashes(url: string): string {
 	return url.replace(/\/+$/, '');
 }
 
-export function getServerConfig(): ServerConfig {
-	const rawVariant = env.ARCHITECTURE_VARIANT?.trim().toLowerCase();
+function normalizeHostDomain(raw: string): string {
+	return stripTrailingSlashes(raw.trim().replace(/^https?:\/\//i, ''));
+}
+
+function isNonPlaceholder(value: string, placeholderPrefixes: string[] = []): boolean {
+	if (value.length === 0 || value.includes('CHANGE_ME')) {
+		return false;
+	}
+	const lower = value.toLowerCase();
+	return !placeholderPrefixes.some((prefix) => lower.startsWith(prefix));
+}
+
+export function getServerConfig(): ResolvedServerConfig {
+	const rawVariant = readEnv('ARCHITECTURE_VARIANT').toLowerCase();
 	const architectureVariant: ArchitectureVariant =
 		rawVariant === 'standard'
 			? 'standard'
@@ -54,32 +91,49 @@ export function getServerConfig(): ServerConfig {
 				? 'light'
 				: DEFAULT_ARCHITECTURE_VARIANT;
 
-	const appUrl = env.PUBLIC_APP_URL?.trim() || 'http://localhost:5173';
-	const betterAuthUrl = env.BETTER_AUTH_URL?.trim() || appUrl;
-	const rawSecret = env.BETTER_AUTH_SECRET?.trim() || '';
+	const appUrl = stripTrailingSlashes(
+		readEnv('PUBLIC_APP_URL') || readEnv('ORIGIN') || 'http://localhost:5173'
+	);
+	const betterAuthUrl = stripTrailingSlashes(readEnv('BETTER_AUTH_URL') || appUrl);
+	const rawSecret = readEnv('BETTER_AUTH_SECRET');
 	const betterAuthSecretConfigured =
 		rawSecret.length >= MIN_AUTH_SECRET_LENGTH && !rawSecret.startsWith('CHANGE_ME');
 	const betterAuthSecret = rawSecret || 'dev-fallback-secret-do-not-use-in-production-32b';
-	const googleClientId = env.GOOGLE_CLIENT_ID?.trim() || '';
-	const googleClientSecret = env.GOOGLE_CLIENT_SECRET?.trim() || '';
-	const isRealGoogleId =
-		googleClientId.length > 0 && !googleClientId.startsWith('your-google-client-id');
-	const isRealGoogleSecret =
-		googleClientSecret.length > 0 && !googleClientSecret.startsWith('CHANGE_ME');
+	const googleClientId = readEnv('GOOGLE_CLIENT_ID');
+	const googleClientSecret = readEnv('GOOGLE_CLIENT_SECRET');
+	const isRealGoogleId = isNonPlaceholder(googleClientId, ['your-google-client-id']);
+	const isRealGoogleSecret = isNonPlaceholder(googleClientSecret);
 
-	const rawAccessMode = env.AUTH_ACCESS_MODE?.trim().toLowerCase();
+	const cognitoClientId = readEnv('COGNITO_CLIENT_ID');
+	const cognitoClientSecret = readEnv('COGNITO_CLIENT_SECRET');
+	const cognitoDomain = normalizeHostDomain(readEnv('COGNITO_DOMAIN'));
+	const cognitoRegion = readEnv('COGNITO_REGION');
+	const cognitoUserPoolId = readEnv('COGNITO_USER_POOL_ID');
+	const cognitoConfigured =
+		isNonPlaceholder(cognitoClientId, ['your-cognito']) &&
+		isNonPlaceholder(cognitoClientSecret, ['your-cognito']) &&
+		isNonPlaceholder(cognitoDomain, ['your-cognito']) &&
+		isNonPlaceholder(cognitoRegion, ['your-']) &&
+		isNonPlaceholder(cognitoUserPoolId, ['your-cognito']);
+
+	const addressHeader = readEnv('ADDRESS_HEADER').toLowerCase();
+	const ipAddressHeaders = addressHeader
+		? Array.from(new Set([addressHeader, 'x-forwarded-for']))
+		: ['x-forwarded-for', 'x-client-ip'];
+
+	const rawAccessMode = readEnv('AUTH_ACCESS_MODE').toLowerCase();
 	const authAccessMode: AccessMode = rawAccessMode === 'open' ? 'open' : 'allowlist';
 
-	const authDatabaseUrl = env.AUTH_DATABASE_URL?.trim() || '';
+	const authDatabaseUrl = readEnv('AUTH_DATABASE_URL');
 	const authDatabaseConfigured =
 		authDatabaseUrl.length > 0 && !authDatabaseUrl.includes('CHANGE_ME');
 
-	const apiBaseUrl = stripTrailingSlashes(env.API_BASE_URL?.trim() || '');
+	const apiBaseUrl = stripTrailingSlashes(readEnv('API_BASE_URL'));
 	const apiConfigured = apiBaseUrl.length > 0 && !apiBaseUrl.includes('CHANGE_ME');
-	const rawApiAudience = stripTrailingSlashes(env.API_AUDIENCE?.trim() || '');
+	const rawApiAudience = stripTrailingSlashes(readEnv('API_AUDIENCE'));
 	const apiAudience = rawApiAudience || (apiBaseUrl.startsWith('https://') ? apiBaseUrl : '');
 
-	const rawInternalJwtSecret = env.INTERNAL_API_JWT_SECRET?.trim() || '';
+	const rawInternalJwtSecret = readEnv('INTERNAL_API_JWT_SECRET');
 	const internalApiJwtSecretConfigured =
 		rawInternalJwtSecret.length >= MIN_AUTH_SECRET_LENGTH &&
 		!rawInternalJwtSecret.startsWith('CHANGE_ME');
@@ -95,14 +149,22 @@ export function getServerConfig(): ServerConfig {
 		googleClientId,
 		googleClientSecret,
 		googleOAuthConfigured: isRealGoogleId && isRealGoogleSecret,
+		cognitoClientId,
+		cognitoClientSecret,
+		cognitoDomain,
+		cognitoRegion,
+		cognitoUserPoolId,
+		cognitoConfigured,
+		addressHeader,
+		ipAddressHeaders,
 		authAccessMode,
-		allowedEmails: parseCsv(env.ALLOWED_EMAILS),
-		allowedDomains: parseCsv(env.ALLOWED_DOMAINS),
-		enableE2ePasswordAuth: env.ENABLE_E2E_PASSWORD_AUTH?.trim().toLowerCase() === 'true',
-		e2eTestEmail: env.E2E_TEST_EMAIL?.trim().toLowerCase() || 'e2e@example.com',
-		e2eTestPassword: env.E2E_TEST_PASSWORD?.trim() || '',
-		googleCloudProject: env.GOOGLE_CLOUD_PROJECT?.trim() || '',
-		firestoreEmulatorHost: env.FIRESTORE_EMULATOR_HOST?.trim() || '',
+		allowedEmails: parseCsv(readEnv('ALLOWED_EMAILS')),
+		allowedDomains: parseCsv(readEnv('ALLOWED_DOMAINS')),
+		enableE2ePasswordAuth: readEnv('ENABLE_E2E_PASSWORD_AUTH').toLowerCase() === 'true',
+		e2eTestEmail: readEnv('E2E_TEST_EMAIL').toLowerCase() || 'e2e@example.com',
+		e2eTestPassword: readEnv('E2E_TEST_PASSWORD'),
+		googleCloudProject: readEnv('GOOGLE_CLOUD_PROJECT'),
+		firestoreEmulatorHost: readEnv('FIRESTORE_EMULATOR_HOST'),
 		authDatabaseUrl,
 		authDatabaseConfigured,
 		apiBaseUrl,

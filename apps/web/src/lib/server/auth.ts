@@ -9,6 +9,62 @@ let cachedAuthPromise: Promise<AuthInstance> | null = null;
 let cachedModeKey = '';
 let cachedSessionStoreClose: (() => Promise<void>) | null = null;
 
+const DEFAULT_IP_ADDRESS_HEADERS = ['x-forwarded-for', 'x-client-ip'];
+
+function isTruthyEmailVerified(value: unknown): boolean {
+	if (value === true) return true;
+	if (typeof value === 'string') {
+		return value.trim().toLowerCase() === 'true';
+	}
+	return false;
+}
+
+export function buildSocialProviders(
+	config: ServerConfig
+): BetterAuthOptions['socialProviders'] | undefined {
+	const providers: NonNullable<BetterAuthOptions['socialProviders']> = {};
+
+	if (config.googleOAuthConfigured) {
+		providers.google = {
+			clientId: config.googleClientId,
+			clientSecret: config.googleClientSecret,
+			mapProfileToUser: (profile) => ({
+				emailVerified: isTruthyEmailVerified(profile.email_verified)
+			})
+		};
+	}
+
+	if (
+		config.cognitoConfigured &&
+		config.cognitoClientId &&
+		config.cognitoClientSecret &&
+		config.cognitoDomain &&
+		config.cognitoRegion &&
+		config.cognitoUserPoolId
+	) {
+		providers.cognito = {
+			clientId: config.cognitoClientId,
+			clientSecret: config.cognitoClientSecret,
+			domain: config.cognitoDomain,
+			region: config.cognitoRegion,
+			userPoolId: config.cognitoUserPoolId,
+			requireClientSecret: true,
+			mapProfileToUser: (profile) => ({
+				emailVerified: isTruthyEmailVerified(profile.email_verified),
+				name: profile.name || profile.given_name || profile.username || profile.email
+			})
+		};
+	}
+
+	return Object.keys(providers).length > 0 ? providers : undefined;
+}
+
+export function buildAuthIpAddressHeaders(config: ServerConfig): string[] {
+	return config.ipAddressHeaders && config.ipAddressHeaders.length > 0
+		? config.ipAddressHeaders
+		: DEFAULT_IP_ADDRESS_HEADERS;
+}
+
 async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 	assertProductionAuthSecret(config);
 
@@ -18,14 +74,8 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 		await closePrev().catch(() => {});
 	}
 
-	const socialProviders = config.googleOAuthConfigured
-		? {
-				google: {
-					clientId: config.googleClientId,
-					clientSecret: config.googleClientSecret
-				}
-			}
-		: undefined;
+	const socialProviders = buildSocialProviders(config);
+	const ipAddressHeaders = buildAuthIpAddressHeaders(config);
 
 	const isDevOrE2e = config.enableE2ePasswordAuth || process.env.NODE_ENV !== 'production';
 	const trustedOrigins = Array.from(
@@ -47,7 +97,10 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 			},
 			socialProviders,
 			advanced: {
-				useSecureCookies
+				useSecureCookies,
+				ipAddress: {
+					ipAddressHeaders
+				}
 			},
 			session: {
 				expiresIn: 60 * 60 * 24 * 7,
@@ -91,7 +144,10 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 		...(sessionStore.database ? { database: sessionStore.database } : {}),
 		socialProviders,
 		advanced: {
-			useSecureCookies
+			useSecureCookies,
+			ipAddress: {
+				ipAddressHeaders
+			}
 		},
 		session: {
 			expiresIn: 60 * 60 * 24 * 7,
@@ -114,11 +170,19 @@ export async function getAuth(): Promise<AuthInstance> {
 	const config = getServerConfig();
 	const modeKey = [
 		config.architectureVariant,
+		config.appUrl,
 		config.betterAuthUrl,
 		config.betterAuthSecretConfigured,
 		config.enableE2ePasswordAuth,
 		config.e2eTestEmail,
 		config.googleOAuthConfigured,
+		config.googleClientId,
+		config.cognitoConfigured,
+		config.cognitoClientId,
+		config.cognitoDomain,
+		config.cognitoRegion,
+		config.cognitoUserPoolId,
+		config.ipAddressHeaders.join(','),
 		config.authDatabaseUrl
 	].join('|');
 

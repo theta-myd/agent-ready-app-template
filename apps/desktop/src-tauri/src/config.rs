@@ -2,6 +2,7 @@ use url::Url;
 
 pub const DEFAULT_DEV_URL: &str = "http://localhost:5173";
 pub const APP_URL_ENV: &str = "APP_URL";
+pub const COGNITO_DOMAIN_ENV: &str = "COGNITO_DOMAIN";
 pub const DEEP_LINK_SCHEME: &str = "agentreadyapp";
 
 const GOOGLE_OAUTH_HOSTS: &[&str] = &["accounts.google.com", "oauth2.googleapis.com"];
@@ -51,9 +52,90 @@ pub fn resolve_app_url() -> Option<Url> {
     None
 }
 
+/// Parses and normalizes an optional Cognito domain (bare hostname or `https://` origin).
+pub fn parse_cognito_domain(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let candidate = if trimmed.contains("://") {
+        trimmed.to_string()
+    } else {
+        format!("https://{trimmed}")
+    };
+
+    let url = Url::parse(&candidate).ok()?;
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+
+    let host = url.host_str()?.to_ascii_lowercase();
+    if host.ends_with('.')
+        || host.contains("change_me")
+        || host.starts_with("your-cognito")
+        || !host.contains('.')
+    {
+        return None;
+    }
+
+    Some(host)
+}
+
+/// Resolves an optional custom Cognito Managed Login domain from runtime or compile-time env.
+pub fn resolve_cognito_domain() -> Option<String> {
+    if let Ok(runtime_domain) = std::env::var(COGNITO_DOMAIN_ENV) {
+        if let Some(parsed) = parse_cognito_domain(&runtime_domain) {
+            return Some(parsed);
+        }
+    }
+
+    if let Some(compile_time_domain) = option_env!("COGNITO_DOMAIN") {
+        if let Some(parsed) = parse_cognito_domain(compile_time_domain) {
+            return Some(parsed);
+        }
+    }
+
+    None
+}
+
+fn is_valid_dns_label(label: &str) -> bool {
+    !label.is_empty()
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// Matches AWS Cognito default Managed Login domains: `<prefix>.auth.<region>.amazoncognito.com`.
+fn is_cognito_managed_login_host(host: &str) -> bool {
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() != 5 {
+        return false;
+    }
+
+    let [prefix, auth, region, cognito, tld] =
+        [labels[0], labels[1], labels[2], labels[3], labels[4]];
+
+    auth == "auth"
+        && cognito == "amazoncognito"
+        && tld == "com"
+        && is_valid_dns_label(prefix)
+        && is_valid_dns_label(region)
+        && region.contains('-')
+}
+
 /// Returns true when the URL targets Google OAuth endpoints blocked inside embedded WebViews.
 pub fn is_google_oauth_url(url: &Url) -> bool {
-    if url.scheme() != "https" {
+    if url.scheme() != "https" || url.port().is_some() {
         return false;
     }
 
@@ -63,15 +145,60 @@ pub fn is_google_oauth_url(url: &Url) -> bool {
     )
 }
 
-/// Returns true for URLs allowed to launch in the OS browser for Google OAuth sign-in.
-pub fn is_allowed_external_oauth_url(url: &Url) -> bool {
-    if is_google_oauth_url(url) {
+/// Returns true when the URL targets Amazon Cognito Managed Login (default domain or custom domain).
+pub fn is_cognito_oauth_url_with_domain(url: &Url, custom_domain: Option<&str>) -> bool {
+    if url.scheme() != "https" || url.port().is_some() {
+        return false;
+    }
+
+    let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+
+    if is_cognito_managed_login_host(&host) {
+        return true;
+    }
+
+    if let Some(allowed_custom) = custom_domain.and_then(parse_cognito_domain) {
+        return host == allowed_custom;
+    }
+
+    false
+}
+
+/// Returns true when the URL targets Amazon Cognito Managed Login using env-configured `COGNITO_DOMAIN`.
+pub fn is_cognito_oauth_url(url: &Url) -> bool {
+    is_cognito_oauth_url_with_domain(url, resolve_cognito_domain().as_deref())
+}
+
+/// Returns true when the URL targets an external OAuth provider (Google or Cognito) that should
+/// open in the OS browser instead of the embedded WebView.
+pub fn is_external_oauth_url_with_domain(url: &Url, custom_cognito_domain: Option<&str>) -> bool {
+    is_google_oauth_url(url) || is_cognito_oauth_url_with_domain(url, custom_cognito_domain)
+}
+
+/// Returns true when the URL targets an external OAuth provider (Google or Cognito).
+pub fn is_external_oauth_url(url: &Url) -> bool {
+    is_external_oauth_url_with_domain(url, resolve_cognito_domain().as_deref())
+}
+
+/// Returns true for URLs allowed to launch in the OS browser for OAuth sign-in.
+pub fn is_allowed_external_oauth_url_with_domain(
+    url: &Url,
+    custom_cognito_domain: Option<&str>,
+) -> bool {
+    if is_external_oauth_url_with_domain(url, custom_cognito_domain) {
         return true;
     }
 
     matches!(url.scheme(), "http" | "https")
         && url.host_str().is_some()
         && url.path().starts_with("/api/auth/")
+}
+
+/// Returns true for URLs allowed to launch in the OS browser for OAuth sign-in.
+pub fn is_allowed_external_oauth_url(url: &Url) -> bool {
+    is_allowed_external_oauth_url_with_domain(url, resolve_cognito_domain().as_deref())
 }
 
 #[cfg(test)]
@@ -113,12 +240,103 @@ mod tests {
     }
 
     #[test]
+    fn identifies_cognito_managed_login_urls_strictly() {
+        let tokyo = Url::parse(
+            "https://my-app-123456.auth.ap-northeast-1.amazoncognito.com/oauth2/authorize",
+        )
+        .unwrap();
+        let virginia =
+            Url::parse("https://demo.auth.us-east-1.amazoncognito.com/login?client_id=abc")
+                .unwrap();
+        let insecure =
+            Url::parse("http://demo.auth.ap-northeast-1.amazoncognito.com/oauth2/authorize")
+                .unwrap();
+        let custom_port =
+            Url::parse("https://demo.auth.ap-northeast-1.amazoncognito.com:8443/oauth2/authorize")
+                .unwrap();
+        let spoofed_suffix = Url::parse(
+            "https://demo.auth.ap-northeast-1.amazoncognito.com.evil.example/oauth2/authorize",
+        )
+        .unwrap();
+        let spoofed_subdomain =
+            Url::parse("https://evil.demo.auth.ap-northeast-1.amazoncognito.com/oauth2/authorize")
+                .unwrap();
+        let missing_prefix =
+            Url::parse("https://auth.ap-northeast-1.amazoncognito.com/oauth2/authorize").unwrap();
+        let trailing_dot =
+            Url::parse("https://demo.auth.ap-northeast-1.amazoncognito.com./oauth2/authorize")
+                .unwrap();
+
+        assert!(is_cognito_oauth_url_with_domain(&tokyo, None));
+        assert!(is_cognito_oauth_url_with_domain(&virginia, None));
+        assert!(!is_cognito_oauth_url_with_domain(&insecure, None));
+        assert!(!is_cognito_oauth_url_with_domain(&custom_port, None));
+        assert!(!is_cognito_oauth_url_with_domain(&spoofed_suffix, None));
+        assert!(!is_cognito_oauth_url_with_domain(&spoofed_subdomain, None));
+        assert!(!is_cognito_oauth_url_with_domain(&missing_prefix, None));
+        assert!(!is_cognito_oauth_url_with_domain(&trailing_dot, None));
+    }
+
+    #[test]
+    fn identifies_custom_cognito_domain_and_rejects_invalid_domains() {
+        let custom_url = Url::parse("https://auth.example.com/oauth2/authorize").unwrap();
+        let other_subdomain = Url::parse("https://evil.auth.example.com/oauth2/authorize").unwrap();
+        let insecure = Url::parse("http://auth.example.com/oauth2/authorize").unwrap();
+
+        assert!(is_cognito_oauth_url_with_domain(
+            &custom_url,
+            Some("auth.example.com")
+        ));
+        assert!(is_cognito_oauth_url_with_domain(
+            &custom_url,
+            Some("https://AUTH.EXAMPLE.COM/")
+        ));
+        assert!(!is_cognito_oauth_url_with_domain(
+            &other_subdomain,
+            Some("auth.example.com")
+        ));
+        assert!(!is_cognito_oauth_url_with_domain(
+            &insecure,
+            Some("auth.example.com")
+        ));
+        assert!(!is_cognito_oauth_url_with_domain(&custom_url, None));
+
+        assert_eq!(parse_cognito_domain(""), None);
+        assert_eq!(parse_cognito_domain("http://auth.example.com"), None);
+        assert_eq!(
+            parse_cognito_domain("https://auth.example.com/oauth2"),
+            None
+        );
+        assert_eq!(
+            parse_cognito_domain("your-cognito-domain.auth.ap-northeast-1.amazoncognito.com"),
+            None
+        );
+        assert_eq!(
+            parse_cognito_domain("https://auth.example.com/"),
+            Some("auth.example.com".to_string())
+        );
+    }
+
+    #[test]
     fn validates_external_oauth_launch_urls() {
         let better_auth = Url::parse("https://agent-ready-app.a.run.app/api/auth/sign-in/social")
             .expect("Better Auth URL should parse");
+        let cognito =
+            Url::parse("https://my-app.auth.ap-northeast-1.amazoncognito.com/oauth2/authorize")
+                .unwrap();
+        let custom_cognito = Url::parse("https://auth.example.com/oauth2/authorize").unwrap();
         let arbitrary = Url::parse("https://example.com/evil").unwrap();
 
         assert!(is_allowed_external_oauth_url(&better_auth));
+        assert!(is_allowed_external_oauth_url(&cognito));
+        assert!(is_allowed_external_oauth_url_with_domain(
+            &custom_cognito,
+            Some("auth.example.com")
+        ));
+        assert!(!is_allowed_external_oauth_url_with_domain(
+            &custom_cognito,
+            None
+        ));
         assert!(!is_allowed_external_oauth_url(&arbitrary));
     }
 }

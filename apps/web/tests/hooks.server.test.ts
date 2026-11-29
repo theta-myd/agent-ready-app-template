@@ -206,4 +206,26 @@ describe('hooks.server handle', () => {
 		expect(apiResponse.headers.get('x-content-type-options')).toBe('nosniff');
 		expect(apiResponse.headers.get('cache-control')).toBe('no-store');
 	});
+
+	it('enforces verified email uniformly for allowlist and open modes', async () => {
+		getServerConfigMock.mockReturnValue(
+			makeConfig({ authAccessMode: 'open', allowedEmails: ['allowed@example.com'] })
+		);
+		getSessionMock.mockResolvedValue({
+			user: {
+				id: 'u3',
+				email: 'allowed@example.com',
+				emailVerified: undefined,
+				name: 'Unverified'
+			},
+			session: { id: 's3' }
+		});
+
+		await expect(
+			handle({
+				event: makeEvent('/') as unknown as Parameters<Handle>[0]['event'],
+				resolve
+			})
+		).rejects.toMatchObject({ status: 302, location: '/unauthorized' });
+	});
 });

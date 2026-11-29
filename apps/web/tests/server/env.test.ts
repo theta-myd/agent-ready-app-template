@@ -3,10 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const envMock = vi.hoisted(() => ({
 	ARCHITECTURE_VARIANT: undefined as string | undefined,
 	PUBLIC_APP_URL: undefined as string | undefined,
+	ORIGIN: undefined as string | undefined,
 	BETTER_AUTH_URL: undefined as string | undefined,
 	BETTER_AUTH_SECRET: undefined as string | undefined,
 	GOOGLE_CLIENT_ID: undefined as string | undefined,
 	GOOGLE_CLIENT_SECRET: undefined as string | undefined,
+	COGNITO_CLIENT_ID: undefined as string | undefined,
+	COGNITO_CLIENT_SECRET: undefined as string | undefined,
+	COGNITO_DOMAIN: undefined as string | undefined,
+	COGNITO_REGION: undefined as string | undefined,
+	COGNITO_USER_POOL_ID: undefined as string | undefined,
+	ADDRESS_HEADER: undefined as string | undefined,
 	AUTH_ACCESS_MODE: undefined as string | undefined,
 	ALLOWED_EMAILS: undefined as string | undefined,
 	ALLOWED_DOMAINS: undefined as string | undefined,
@@ -48,6 +55,8 @@ describe('getServerConfig', () => {
 		expect(config.betterAuthUrl).toBe('http://localhost:5173');
 		expect(config.authAccessMode).toBe('allowlist');
 		expect(config.googleOAuthConfigured).toBe(false);
+		expect(config.cognitoConfigured).toBe(false);
+		expect(config.ipAddressHeaders).toEqual(['x-forwarded-for', 'x-client-ip']);
 		expect(config.allowedEmails).toEqual([]);
 		expect(config.allowedDomains).toEqual([]);
 		expect(config.enableE2ePasswordAuth).toBe(false);
@@ -70,6 +79,58 @@ describe('getServerConfig', () => {
 			GOOGLE_CLIENT_SECRET: 'real-client-secret-value'
 		});
 		expect(getServerConfig().googleOAuthConfigured).toBe(true);
+	});
+
+	it('treats .env.example Cognito placeholders as unconfigured and normalizes domain when valid', () => {
+		resetEnv({
+			COGNITO_CLIENT_ID: 'your-cognito-client-id',
+			COGNITO_CLIENT_SECRET: 'CHANGE_ME_COGNITO_CLIENT_SECRET',
+			COGNITO_DOMAIN: 'your-cognito-domain.auth.ap-northeast-1.amazoncognito.com',
+			COGNITO_REGION: 'ap-northeast-1',
+			COGNITO_USER_POOL_ID: 'ap-northeast-1_CHANGE_ME'
+		});
+		expect(getServerConfig().cognitoConfigured).toBe(false);
+
+		const validCognito = {
+			COGNITO_CLIENT_ID: '1234567890abcdef',
+			COGNITO_CLIENT_SECRET: 'real-cognito-secret',
+			COGNITO_DOMAIN: 'https://my-app.auth.ap-northeast-1.amazoncognito.com/',
+			COGNITO_REGION: 'ap-northeast-1',
+			COGNITO_USER_POOL_ID: 'ap-northeast-1_AbCdEf123'
+		};
+
+		resetEnv(validCognito);
+		const configured = getServerConfig();
+		expect(configured.cognitoConfigured).toBe(true);
+		expect(configured.cognitoDomain).toBe('my-app.auth.ap-northeast-1.amazoncognito.com');
+
+		// Missing any one of the 5 variables disables Cognito
+		for (const key of Object.keys(validCognito) as Array<keyof typeof validCognito>) {
+			resetEnv({ ...validCognito, [key]: '' });
+			expect(getServerConfig().cognitoConfigured).toBe(false);
+		}
+	});
+
+	it('respects ORIGIN fallback and ADDRESS_HEADER for CloudFront deployments', () => {
+		resetEnv({
+			ORIGIN: 'https://d111111abcdef8.cloudfront.net/',
+			ADDRESS_HEADER: 'X-Client-IP'
+		});
+		const cfConfig = getServerConfig();
+		expect(cfConfig.appUrl).toBe('https://d111111abcdef8.cloudfront.net');
+		expect(cfConfig.betterAuthUrl).toBe('https://d111111abcdef8.cloudfront.net');
+		expect(cfConfig.addressHeader).toBe('x-client-ip');
+		expect(cfConfig.ipAddressHeaders).toEqual(['x-client-ip', 'x-forwarded-for']);
+
+		// PUBLIC_APP_URL and BETTER_AUTH_URL take precedence over ORIGIN when explicitly set
+		resetEnv({
+			ORIGIN: 'https://d111111abcdef8.cloudfront.net',
+			PUBLIC_APP_URL: 'https://app.example.com/',
+			BETTER_AUTH_URL: 'https://auth-origin.example.com/'
+		});
+		const overrideConfig = getServerConfig();
+		expect(overrideConfig.appUrl).toBe('https://app.example.com');
+		expect(overrideConfig.betterAuthUrl).toBe('https://auth-origin.example.com');
 	});
 
 	it('parses CSV allowlists, normalizes casing, and handles AUTH_ACCESS_MODE', () => {
