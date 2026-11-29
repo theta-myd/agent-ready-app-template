@@ -2,7 +2,7 @@
 
 # Architecture Diagrams
 
-This directory stores architecture diagrams (`.drawio` / `.drawio.svg`) organized by cloud provider (`gcp/`, with `aws/` and `azure/` planned).
+This directory stores architecture diagrams (`.drawio` / `.drawio.svg`) organized by cloud provider (`gcp/`, `aws/`, and `azure/`).
 Architecture Decision Records (ADRs) are maintained in [../adr/index.md](../adr/index.md) using the Open Knowledge Format (OKF) v0.3 bundle format.
 
 ## Google Cloud (`gcp/`)
@@ -41,6 +41,20 @@ Architecture Decision Records (ADRs) are maintained in [../adr/index.md](../adr/
 - **ADR (OKF v0.3):** [ADR-0004: Standard Architecture Design (AWS)](../adr/0004-aws-standard-architecture.md)
 - **Summary:** AWS Well-Architected baseline (`~$85–$95/month` `dev` / `~$300+/month` `prod` 2-AZ HA, prioritizing AWS best practices over minimum cost), **CloudFront** + **AWS WAF (`us-east-1`)** + **VPC Origin** -> **Internal ALB** (zero Public IP) -> **ECS Fargate ARM64** (`apps/web` SvelteKit `adapter-bun` BFF -> **ECS Service Connect** `$0` -> internal `apps/api` Rust Connect RPC / Axum / `sqlx` + one-off `db-bootstrap`/`api-migrate` tasks), **Better Auth PostgreSQL DB sessions** + **Amazon Cognito Managed Login** (with env-toggled Google OAuth), **Amazon Aurora PostgreSQL 18 Serverless v2** (`PRIVATE_ISOLATED`, `minAcu: 0` dev / `0.5` prod, `rds.force_ssl=1`, 4-layer defense & `FORCE ROW LEVEL SECURITY`), and `infra/aws/standard/` AWS CDK.
 
-## Azure (`azure/` — Planned)
+## Azure (`azure/` — Architecture Designed, Implementation Tracked in [#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55))
 
-- Azure Bicep architecture diagrams and IaC (`infra/azure/`) are tracked in [Issue #55](https://github.com/theta-mynd/agent-ready-app-template/issues/55).
+### Light Architecture
+
+![Light Architecture (Azure)](./azure/light-architecture.drawio.svg)
+
+- **Editable Diagram:** [azure/light-architecture.drawio](./azure/light-architecture.drawio)
+- **ADR (OKF v0.3):** [ADR-0005: Light Architecture Design (Azure)](../adr/0005-azure-light-architecture.md)
+- **Summary:** `<$10/month` (`~$5.00` idle with ACR Basic, `~$5.10–$7.00` light), `japaneast`, zero VNet/NAT/LB/Front Door, **Azure Container Apps** (Workload Profiles v2 Consumption profile, `minReplicas: 0`, `linux/amd64`, `oven/bun:distroless`, built-in managed HTTPS ingress), **Better Auth Stateless JWE Cookie** + env-toggled **Microsoft Entra ID (Workforce)** and/or **Google OAuth 2.0**, **Azure Cosmos DB for NoSQL (Serverless)** (`$0` idle, `disableLocalAuth: true`, Entra ID data-plane RBAC), **Azure Key Vault** (Standard, RBAC + Purge Protection), **ACR Basic** (UAMI `AcrPull`), Log Analytics + Consumption Budget, and `infra/azure/light/` Azure Bicep + AVM.
+
+### Standard Architecture
+
+![Standard Architecture (Azure)](./azure/standard-architecture.drawio.svg)
+
+- **Editable Diagram:** [azure/standard-architecture.drawio](./azure/standard-architecture.drawio)
+- **ADR (OKF v0.3):** [ADR-0006: Standard Architecture Design (Azure)](../adr/0006-azure-standard-architecture.md)
+- **Summary:** VNet-injected **Azure Container Apps** (`japaneast` default; `japanwest` Burstable `Basv2` dev cost option documented): `web` (`apps/web` `adapter-bun` BFF, external HTTPS by default or optional `prod` **Application Gateway WAF_v2**) -> built-in Envoy internal service discovery (`http://api`, `$0`) -> internal-only `api` (`apps/api` Rust Connect RPC / Axum / `sqlx`, `external: false`) + manual-trigger **Container Apps Jobs** (`db-bootstrap`, `api-migrate`), **Better Auth PostgreSQL DB sessions** + **Microsoft Entra ID (Workforce)** / Google OAuth 2.0, Private VNet-integrated **Azure Database for PostgreSQL 18 Flexible Server** (zero Public IP, TLS 1.3 `sslmode=verify-full`, `SCRAM-SHA-256` + Key Vault UAMI secret refs, 4-layer defense & `FORCE ROW LEVEL SECURITY`, plus Option B passwordless Entra Managed Identity downstream blueprint), and `infra/azure/standard/` Azure Bicep + AVM.
