@@ -74,6 +74,14 @@ function collectSourceFiles(dir: string): string[] {
 	return out;
 }
 
+/** The rewritten `vite.config.ts` must keep the Paraglide plugin: `src/lib/paraglide/` is gitignored and only the plugin regenerates it for a plain `vite build` / `vite dev`. */
+function expectParaglideVitePlugin(root: string): void {
+	const viteConfig = readFileSync(join(root, 'apps/web/vite.config.ts'), 'utf8');
+	expect(viteConfig).toContain("import { paraglideVitePlugin } from '@inlang/paraglide-js';");
+	expect(viteConfig).toContain("import { paraglideOptions } from './paraglide.config.js';");
+	expect(viteConfig).toContain('paraglideVitePlugin(paraglideOptions)');
+}
+
 function runCmd(cmd: string[], cwd: string): { exitCode: number; stdout: string; stderr: string } {
 	const proc = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' });
 	return {
@@ -259,6 +267,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 
 				// Real bun install + check + unit tests + build
 				const appDir = join(tempRoot, 'apps/web');
+				expectParaglideVitePlugin(tempRoot);
 				const installRes = runCmd(['bun', 'install'], appDir);
 				if (installRes.exitCode !== 0) {
 					throw new Error(`GCP Standard install failed:\n${installRes.stdout}\n${installRes.stderr}`);
@@ -360,6 +369,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 
 				// Real bun install + check + unit tests + build
 				const appDir = join(tempRoot, 'apps/web');
+				expectParaglideVitePlugin(tempRoot);
 				const installRes = runCmd(['bun', 'install'], appDir);
 				if (installRes.exitCode !== 0) {
 					throw new Error(`GCP Light install failed:\n${installRes.stdout}\n${installRes.stderr}`);
@@ -489,6 +499,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 
 				// Real web install + check + unit tests + build + bundle:lambda
 				const appDir = join(tempRoot, 'apps/web');
+				expectParaglideVitePlugin(tempRoot);
 				const installRes = runCmd(['bun', 'install'], appDir);
 				if (installRes.exitCode !== 0) {
 					throw new Error(`AWS Light web install failed:\n${installRes.stdout}\n${installRes.stderr}`);
@@ -625,6 +636,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 
 				// Real web install + check + unit tests + build
 				const appDir = join(tempRoot, 'apps/web');
+				expectParaglideVitePlugin(tempRoot);
 				const installRes = runCmd(['bun', 'install'], appDir);
 				if (installRes.exitCode !== 0) {
 					throw new Error(
