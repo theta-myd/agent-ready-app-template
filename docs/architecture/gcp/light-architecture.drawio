@@ -13,7 +13,7 @@
     <mxCell id="web_browser" value="&lt;b&gt;Web Browser&lt;/b&gt;&lt;br&gt;Home: shadcn-svelte (sidebar-07)&lt;br&gt;Login: shadcn-svelte (login-03)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;" vertex="1" parent="clients">
       <mxGeometry x="20" y="42" width="200" height="90" as="geometry"/>
     </mxCell>
-    <mxCell id="tauri_desktop" value="&lt;b&gt;Desktop App (Tauri)&lt;/b&gt;&lt;br&gt;Wraps web-app/app&lt;br&gt;OAuth: OS Browser + Deep Link" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;" vertex="1" parent="clients">
+    <mxCell id="tauri_desktop" value="&lt;b&gt;Desktop App (Tauri)&lt;/b&gt;&lt;br&gt;Wraps apps/web&lt;br&gt;OAuth: OS Browser + Deep Link" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;" vertex="1" parent="clients">
       <mxGeometry x="20" y="152" width="200" height="100" as="geometry"/>
     </mxCell>
 
@@ -47,7 +47,7 @@
     <mxCell id="cr_meta" value="&lt;b&gt;Single Container (*.run.app)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#475569;&quot;&gt;min_instance_count = 0 | 1 vCPU / 512 MiB | Request-based billing&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="cloud_run_box">
       <mxGeometry x="72" y="40" width="383" height="42" as="geometry"/>
     </mxCell>
-    <mxCell id="app_frontend" value="&lt;b&gt;Frontend &amp;amp; SSR (web-app/app)&lt;/b&gt;&lt;br&gt;Svelte 5 + SvelteKit 3 (adapter-bun)&lt;br&gt;shadcn-svelte: sidebar-07 (Home) / login-03 (Login)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#0f172a;" vertex="1" parent="cloud_run_box">
+    <mxCell id="app_frontend" value="&lt;b&gt;Frontend &amp;amp; SSR (apps/web)&lt;/b&gt;&lt;br&gt;Svelte 5 + SvelteKit 3 (adapter-bun)&lt;br&gt;shadcn-svelte: sidebar-07 (Home) / login-03 (Login)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#0f172a;" vertex="1" parent="cloud_run_box">
       <mxGeometry x="20" y="98" width="435" height="88" as="geometry"/>
     </mxCell>
     <mxCell id="app_bff" value="&lt;b&gt;BFF &amp;amp; Stateless Auth (server.ts)&lt;/b&gt;&lt;br&gt;Better Auth (Stateless Encrypted Cookie — 0 DB Reads)&lt;br&gt;Distroless Container Image (Non-root)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#6366f1;fontColor=#0f172a;" vertex="1" parent="cloud_run_box">

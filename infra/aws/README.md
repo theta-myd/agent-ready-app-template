@@ -1,4 +1,4 @@
-# web-app/infra/aws
+# infra/aws
 
 Placeholder for future **AWS CDK** infrastructure implementation.
 

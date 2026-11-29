@@ -4,14 +4,14 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "web-app/api/**"
+      - "apps/api/**"
       - "proto/**"
       - "buf.yaml"
       - "docker/postgres/initdb.d/**"
       - ".github/workflows/rust-api-ci.yml"
   pull_request:
     paths:
-      - "web-app/api/**"
+      - "apps/api/**"
       - "proto/**"
       - "buf.yaml"
       - "docker/postgres/initdb.d/**"
@@ -64,11 +64,11 @@ jobs:
       - name: Check Rust API Scaffold
         id: check-api
         run: |
-          if [ -f "web-app/api/Cargo.toml" ]; then
+          if [ -f "apps/api/Cargo.toml" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::web-app/api/Cargo.toml not found yet; skipping Cargo build/test steps."
+            echo "::notice::apps/api/Cargo.toml not found yet; skipping Cargo build/test steps."
           fi
 
       - name: Install Protobuf Compiler & PostgreSQL Client
@@ -93,28 +93,28 @@ jobs:
         if: steps.check-api.outputs.exists == 'true'
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "web-app/api -> target"
+          workspaces: "apps/api -> target"
 
       - name: Check Formatting (cargo fmt)
         if: steps.check-api.outputs.exists == 'true'
-        working-directory: web-app/api
+        working-directory: apps/api
         run: cargo fmt --check
 
       - name: Lint with Clippy
         if: steps.check-api.outputs.exists == 'true'
-        working-directory: web-app/api
+        working-directory: apps/api
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Run Database Migrations (--migrate-only)
         if: steps.check-api.outputs.exists == 'true'
-        working-directory: web-app/api
+        working-directory: apps/api
         env:
           DATABASE_URL: postgres://migrator:local-dev-migrator-password@127.0.0.1:5432/app
         run: cargo run -- --migrate-only
 
       - name: Run Unit & PostgreSQL RLS Isolation Tests
         if: steps.check-api.outputs.exists == 'true'
-        working-directory: web-app/api
+        working-directory: apps/api
         env:
           DATABASE_URL: postgres://app_user:local-dev-app-password@127.0.0.1:5432/app
           MIGRATOR_DATABASE_URL: postgres://migrator:local-dev-migrator-password@127.0.0.1:5432/app

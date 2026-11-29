@@ -1,4 +1,4 @@
-# web-app/infra/azure
+# infra/azure
 
 Placeholder for future **Azure Bicep** infrastructure implementation.
 

@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-11-29
+* **Update**: Updated monorepo paths (`apps/web`, `apps/api`, `apps/desktop`, `infra/`) and Japanese mirror links (`docs/ja/`) across [index.md](index.md), [README.md](README.md), [ADR-0001: Light Architecture Design](0001-light-architecture.md), [ADR-0002: Standard Architecture Design](0002-standard-architecture.md), and their Japanese mirrors.
+
 ## 2026-11-28
 * **Update**: Updated GitHub organization URLs from `theta-myd` to `theta-mynd` across [ADR-0001: Light Architecture Design](0001-light-architecture.md), [ADR-0002: Standard Architecture Design](0002-standard-architecture.md), and their Japanese mirrors.
 * **Update**: Rebranded repository and default identifiers from `lean-cloud-app-template` (`lean-cloud-app`) to `agent-ready-app-template` (`agent-ready-app`) across [index.md](index.md), [ADR-0001: Light Architecture Design](0001-light-architecture.md), [ADR-0002: Standard Architecture Design](0002-standard-architecture.md), and their Japanese mirrors.

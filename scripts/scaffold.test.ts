@@ -37,7 +37,7 @@ function runCmd(cmd: string[], cwd: string): { exitCode: number; stdout: string;
 describe('scripts/scaffold CLI parsing & validation', () => {
 	it('parses target, variant, flags, and validates target values', () => {
 		const parsed = parseScaffoldArgs([
-			'--target=web-app',
+			'--target=web',
 			'--variant=light',
 			'--name=my-app',
 			'--dir=./out',
@@ -49,7 +49,7 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		]);
 
 		expect(parsed).toMatchObject({
-			target: 'web-app',
+			target: 'web',
 			variant: 'light',
 			name: 'my-app',
 			dir: './out',
@@ -60,9 +60,10 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 			yes: true
 		});
 
-		expect(validateTarget('WEB-APP')).toBe('web-app');
+		expect(validateTarget('WEB')).toBe('web');
 		expect(validateTarget('desktop')).toBe('desktop');
 		expect(validateTarget('both')).toBe('both');
+		expect(() => validateTarget('web-app')).toThrow();
 		expect(() => validateTarget('mobile')).toThrow();
 	});
 
@@ -92,13 +93,13 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 });
 
 describe('scripts/scaffold end-to-end placement into existing repositories', () => {
-	it('scaffolds web-app only (light) with promoted web-app/infra/ root and mandatory feedback rules', () => {
+	it('scaffolds web only (light) with promoted infra/ root and mandatory feedback skill', () => {
 		const destDir = createEmptyTargetDir();
 		try {
 			writeFileSync(join(destDir, 'README.md'), '# Existing Project\n', 'utf8');
 
 			const result = runScaffold({
-				target: 'web-app',
+				target: 'web',
 				variant: 'light',
 				cloud: 'gcp',
 				name: 'demo-web',
@@ -118,16 +119,16 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			// Existing project file untouched
 			expect(readFileSync(join(destDir, 'README.md'), 'utf8')).toBe('# Existing Project\n');
 
-			// web-app (Light) + compose.yaml placed; infra promoted directly to web-app/infra/
-			expect(existsSync(join(destDir, 'web-app/app/package.json'))).toBe(true);
-			expect(existsSync(join(destDir, 'web-app/app/.env.example'))).toBe(true);
-			expect(existsSync(join(destDir, 'web-app/app/src/lib/server/light'))).toBe(true);
-			expect(existsSync(join(destDir, 'web-app/app/src/lib/server/standard'))).toBe(false);
-			expect(existsSync(join(destDir, 'web-app/api'))).toBe(false);
-			expect(existsSync(join(destDir, 'web-app/infra/firestore.tf'))).toBe(true);
-			expect(existsSync(join(destDir, 'web-app/infra/gcp'))).toBe(false);
-			expect(existsSync(join(destDir, 'web-app/infra/aws'))).toBe(false);
-			expect(existsSync(join(destDir, 'web-app/infra/azure'))).toBe(false);
+			// apps/web (Light) + compose.yaml placed; infra promoted directly to infra/
+			expect(existsSync(join(destDir, 'apps/web/package.json'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/.env.example'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/standard'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/api'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/firestore.tf'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/gcp'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/aws'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/azure'))).toBe(false);
 			expect(existsSync(join(destDir, 'compose.yaml'))).toBe(true);
 			expect(existsSync(join(destDir, 'docker'))).toBe(false);
 
@@ -141,13 +142,13 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(agentsMd).toContain(UPSTREAM_FEEDBACK_SKILL_PATH);
 
 			// desktop, CI, extra docs NOT placed
-			expect(existsSync(join(destDir, 'desktop'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/desktop'))).toBe(false);
 			expect(existsSync(join(destDir, '.github'))).toBe(false);
 			expect(existsSync(join(destDir, 'GEMINI.md'))).toBe(false);
 			expect(existsSync(join(destDir, 'docs'))).toBe(false);
 
 			const appPkg = JSON.parse(
-				readFileSync(join(destDir, 'web-app/app/package.json'), 'utf8')
+				readFileSync(join(destDir, 'apps/web/package.json'), 'utf8')
 			) as { name: string };
 			expect(appPkg.name).toBe('demo-web');
 		} finally {
@@ -177,9 +178,10 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 
 			expect(result.created).toBeGreaterThan(0);
 			expect(result.updated).toBe(1);
-			expect(existsSync(join(destDir, 'desktop/package.json'))).toBe(true);
-			expect(existsSync(join(destDir, 'desktop/src-tauri/tauri.conf.json'))).toBe(true);
-			expect(existsSync(join(destDir, 'web-app'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/desktop/package.json'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/desktop/src-tauri/tauri.conf.json'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra'))).toBe(false);
 			expect(existsSync(join(destDir, 'compose.yaml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github'))).toBe(false);
 
@@ -192,7 +194,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(agentsMd).toContain(UPSTREAM_FEEDBACK_SKILL_PATH);
 
 			const tauriConf = JSON.parse(
-				readFileSync(join(destDir, 'desktop/src-tauri/tauri.conf.json'), 'utf8')
+				readFileSync(join(destDir, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8')
 			) as {
 				productName: string;
 				identifier: string;
@@ -202,13 +204,13 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(tauriConf.identifier).toBe('com.example.my-desk');
 			expect(tauriConf.plugins['deep-link'].desktop.schemes).toEqual(['mydesk']);
 
-			const mainRs = readFileSync(join(destDir, 'desktop/src-tauri/src/main.rs'), 'utf8');
+			const mainRs = readFileSync(join(destDir, 'apps/desktop/src-tauri/src/main.rs'), 'utf8');
 			expect(mainRs).toContain('my_desk_desktop_lib::run()');
 
-			const configRs = readFileSync(join(destDir, 'desktop/src-tauri/src/config.rs'), 'utf8');
+			const configRs = readFileSync(join(destDir, 'apps/desktop/src-tauri/src/config.rs'), 'utf8');
 			expect(configRs).toContain('pub const DEEP_LINK_SCHEME: &str = "mydesk";');
 
-			const deepLinkRs = readFileSync(join(destDir, 'desktop/src-tauri/src/deep_link.rs'), 'utf8');
+			const deepLinkRs = readFileSync(join(destDir, 'apps/desktop/src-tauri/src/deep_link.rs'), 'utf8');
 			expect(deepLinkRs).toContain('mydesk://auth/callback');
 			expect(deepLinkRs).not.toContain('agentreadyapp://');
 		} finally {
@@ -235,21 +237,21 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			});
 
 			expect(result.created).toBeGreaterThan(0);
-			expect(existsSync(join(destDir, 'web-app/app/src/lib/server/standard'))).toBe(true);
-			expect(existsSync(join(destDir, 'web-app/api/Cargo.toml'))).toBe(true);
-			expect(existsSync(join(destDir, 'web-app/infra/cloud_sql.tf'))).toBe(true);
-			expect(existsSync(join(destDir, 'web-app/infra/gcp'))).toBe(false);
-			expect(existsSync(join(destDir, 'web-app/infra/aws'))).toBe(false);
-			expect(existsSync(join(destDir, 'web-app/infra/azure'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/standard'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/api/Cargo.toml'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/cloud_sql.tf'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/gcp'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/aws'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/azure'))).toBe(false);
 			expect(existsSync(join(destDir, 'proto/todo/v1/todo.proto'))).toBe(true);
 			expect(existsSync(join(destDir, 'docker/postgres/initdb.d/01-init.sql'))).toBe(true);
 			expect(existsSync(join(destDir, 'compose'))).toBe(false);
-			expect(existsSync(join(destDir, 'desktop/src-tauri/Cargo.toml'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/desktop/src-tauri/Cargo.toml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 			expect(
 				readFileSync(join(destDir, '.github/workflows/terraform-validate.yml'), 'utf8')
-			).toContain('working-directory: web-app/infra');
+			).toContain('working-directory: infra');
 			expect(existsSync(join(destDir, '.gitleaks.toml'))).toBe(true);
 			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
 			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(true);
@@ -264,8 +266,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 		const destDir = createEmptyTargetDir();
 		try {
 			writeFileSync(join(destDir, 'compose.yaml'), '# custom compose\n', 'utf8');
-			mkdirSync(join(destDir, 'desktop'), { recursive: true });
-			writeFileSync(join(destDir, 'desktop/README.md'), '# custom desktop readme\n', 'utf8');
+			mkdirSync(join(destDir, 'apps/desktop'), { recursive: true });
+			writeFileSync(join(destDir, 'apps/desktop/README.md'), '# custom desktop readme\n', 'utf8');
 
 			// Dry run leaves destination untouched
 			const dryRes = runScaffold({
@@ -282,7 +284,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				templateRoot: REPO_ROOT
 			});
 			expect(dryRes.skipped).toBe(2);
-			expect(existsSync(join(destDir, 'web-app'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/web'))).toBe(false);
 
 			// Real run without --force preserves existing files
 			const safeRes = runScaffold({
@@ -300,7 +302,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			});
 			expect(safeRes.skipped).toBe(2);
 			expect(readFileSync(join(destDir, 'compose.yaml'), 'utf8')).toBe('# custom compose\n');
-			expect(readFileSync(join(destDir, 'desktop/README.md'), 'utf8')).toBe(
+			expect(readFileSync(join(destDir, 'apps/desktop/README.md'), 'utf8')).toBe(
 				'# custom desktop readme\n'
 			);
 
@@ -319,7 +321,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				templateRoot: REPO_ROOT
 			});
 			expect(forceRes.overwritten).toBeGreaterThan(0);
-			expect(readFileSync(join(destDir, 'desktop/README.md'), 'utf8')).not.toBe(
+			expect(readFileSync(join(destDir, 'apps/desktop/README.md'), 'utf8')).not.toBe(
 				'# custom desktop readme\n'
 			);
 		} finally {
@@ -356,10 +358,10 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				throw new Error(`CLI failed:\n${res.stdout}\n${res.stderr}`);
 			}
 			expect(res.stdout).toContain('Scaffold complete!');
-			expect(existsSync(join(destDir, 'desktop/src-tauri/tauri.conf.json'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/desktop/src-tauri/tauri.conf.json'))).toBe(true);
 			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
 			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(true);
-			expect(existsSync(join(destDir, 'web-app'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/web'))).toBe(false);
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}

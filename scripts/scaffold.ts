@@ -25,7 +25,7 @@ import {
 } from './init.ts';
 import { UPSTREAM_FEEDBACK_SKILL_PATH, upsertManagedAgentsSection } from './upstream-feedback.ts';
 
-export type ScaffoldTarget = 'web-app' | 'desktop' | 'both';
+export type ScaffoldTarget = 'web' | 'desktop' | 'both';
 
 export interface ScaffoldOptions {
 	target: ScaffoldTarget;
@@ -74,7 +74,7 @@ export interface ScaffoldResult {
 	skipped: number;
 }
 
-const VALID_TARGETS: readonly ScaffoldTarget[] = ['web-app', 'desktop', 'both'];
+const VALID_TARGETS: readonly ScaffoldTarget[] = ['web', 'desktop', 'both'];
 
 const EXCLUDED_SEGMENTS = new Set([
 	'.git',
@@ -91,18 +91,18 @@ const EXCLUDED_SEGMENTS = new Set([
 
 const HELP_TEXT = `Usage: bunx github:theta-mynd/agent-ready-app-template [options]
 
-Scaffold selected components (web-app, desktop, or both) from agent-ready-app-template
+Scaffold selected components (web, desktop, or both) from agent-ready-app-template
 into an existing or empty repository without overwriting existing files by default.
 Always places .agents/skills/arat-feedback/SKILL.md and upserts a managed feedback
 section in AGENTS.md (preserving existing AGENTS.md content).
 
 Options:
-  --target <web-app|desktop|both>  Components to scaffold (prompted interactively if omitted)
-  --variant <light|standard>       Web app architecture variant (required for web-app/both; prompted if omitted)
+  --target <web|desktop|both>      Components to scaffold (prompted interactively if omitted)
+  --variant <light|standard>       Web architecture variant (required for web/both; prompted if omitted)
   --cloud <gcp>                    Target cloud provider (default: gcp; AWS: #54, Azure: #55)
   --name <slug>                    Optional app slug (3-18 lowercase alphanumeric/hyphen chars, e.g. my-app)
   --dir <path>                     Destination directory (default: current working directory)
-  --keep-api                       With --variant=light, keep web-app/api/ and proto/ as reference examples
+  --keep-api                       With --variant=light, keep apps/api/ and proto/ as reference examples
   --with-ci                        Also copy matching .github/workflows/* and .gitleaks.toml
   --with-docs                      Also copy full AGENTS.md, GEMINI.md, and docs/
   --force                          Overwrite existing files instead of skipping conflicts
@@ -112,8 +112,8 @@ Options:
 
 Examples:
   bunx github:theta-mynd/agent-ready-app-template
-  bunx github:theta-mynd/agent-ready-app-template --target=web-app --variant=light --name=my-app --dry-run
-  bunx github:theta-mynd/agent-ready-app-template --target=web-app --variant=light --name=my-app --yes
+  bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --name=my-app --dry-run
+  bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --name=my-app --yes
   bunx github:theta-mynd/agent-ready-app-template --target=desktop --name=my-app --yes
   bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --name=my-saas --with-ci --yes
 `;
@@ -180,7 +180,7 @@ export function validateTarget(target: string | undefined): ScaffoldTarget {
 		return normalized as ScaffoldTarget;
 	}
 	throw new Error(
-		`Invalid or missing --target "${target ?? ''}". Expected "web-app", "desktop", or "both".`
+		`Invalid or missing --target "${target ?? ''}". Expected "web", "desktop", or "both".`
 	);
 }
 
@@ -205,7 +205,7 @@ function shouldIncludeTemplatePath(templateRoot: string, fullPath: string): bool
 	) {
 		return false;
 	}
-	if (rel.replace(/\\/g, '/').startsWith('desktop/src-tauri/gen')) return false;
+	if (rel.replace(/\\/g, '/').startsWith('apps/desktop/src-tauri/gen')) return false;
 
 	return true;
 }
@@ -214,11 +214,13 @@ function getStagingRootEntries(options: ScaffoldOptions): string[] {
 	const entries = new Set<string>();
 
 	if (options.target === 'desktop' || options.target === 'both') {
-		entries.add('desktop');
+		entries.add('apps/desktop');
 	}
 
-	if (options.target === 'web-app' || options.target === 'both') {
-		entries.add('web-app');
+	if (options.target === 'web' || options.target === 'both') {
+		entries.add('apps/web');
+		entries.add('apps/api');
+		entries.add('infra');
 		entries.add('compose.yaml');
 		entries.add('docker');
 		entries.add('proto');
@@ -248,18 +250,21 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 	entries.add(UPSTREAM_FEEDBACK_SKILL_PATH);
 
 	if (options.target === 'desktop' || options.target === 'both') {
-		entries.add('desktop');
+		entries.add('apps/desktop');
 	}
 
-	if (options.target === 'web-app' || options.target === 'both') {
-		entries.add('web-app');
+	if (options.target === 'web' || options.target === 'both') {
+		entries.add('apps/web');
+		entries.add('infra');
 		entries.add('compose.yaml');
 		if (options.variant === 'standard') {
+			entries.add('apps/api');
 			entries.add('docker');
 			entries.add('proto');
 			entries.add('buf.yaml');
 			entries.add('buf.gen.yaml');
 		} else if (options.keepApi) {
+			entries.add('apps/api');
 			entries.add('proto');
 			entries.add('buf.yaml');
 			entries.add('buf.gen.yaml');
@@ -505,11 +510,11 @@ async function promptMissingScaffoldOptions(
 		if (!isInteractive) {
 			if (!targetStr) {
 				throw new Error(
-					'Non-interactive shell requires --target=<web-app|desktop|both>. Run with --help for usage.'
+					'Non-interactive shell requires --target=<web|desktop|both>. Run with --help for usage.'
 				);
 			}
 			throw new Error(
-				'Non-interactive shell requires --variant=<light|standard> when --target is web-app or both. Run with --help for usage.'
+				'Non-interactive shell requires --variant=<light|standard> when --target is web or both. Run with --help for usage.'
 			);
 		}
 
@@ -517,15 +522,15 @@ async function promptMissingScaffoldOptions(
 		try {
 			console.log('\nagent-ready-app-template scaffold CLI\n');
 			if (!targetStr) {
-				console.log('  1) web-app - SvelteKit app + Terraform IaC + Compose (and Rust API for Standard)');
-				console.log('  2) desktop - Tauri v2 desktop wrapper only');
-				console.log('  3) both    - Web app + Tauri desktop wrapper\n');
-				const targetAns = (await rl.question('Choose components to scaffold [web-app/desktop/both]: '))
+				console.log('  1) web     - SvelteKit app (apps/web) + Terraform (infra/) + Compose (+ apps/api for Standard)');
+				console.log('  2) desktop - Tauri v2 desktop wrapper only (apps/desktop)');
+				console.log('  3) both    - Web + Tauri desktop wrapper\n');
+				const targetAns = (await rl.question('Choose components to scaffold [web/desktop/both]: '))
 					.trim()
 					.toLowerCase();
 				targetStr =
 					targetAns === '1'
-						? 'web-app'
+						? 'web'
 						: targetAns === '2'
 							? 'desktop'
 							: targetAns === '3'
@@ -553,7 +558,7 @@ async function promptMissingScaffoldOptions(
 
 			if (validatedTarget !== 'desktop' && variantStr === 'light' && !keepApi) {
 				const keepAns = (
-					await rl.question('Keep web-app/api/ & proto/ as reference examples? [y/N]: ')
+					await rl.question('Keep apps/api/ & proto/ as reference examples? [y/N]: ')
 				)
 					.trim()
 					.toLowerCase();
@@ -610,10 +615,14 @@ function groupPreviewLines(actions: PlannedCopyAction[]): string[] {
 
 	for (const action of actions) {
 		if (action.kind === 'create') {
-			const top = action.relPath.includes('/')
-				? `${action.relPath.split('/')[0]}/`
-				: action.relPath;
-			createDirs.set(top, (createDirs.get(top) ?? 0) + 1);
+			const parts = action.relPath.split('/');
+			const group =
+				parts.length >= 3 && parts[0] === 'apps'
+					? `apps/${parts[1]}/`
+					: parts.length >= 2
+						? `${parts[0]}/`
+						: action.relPath;
+			createDirs.set(group, (createDirs.get(group) ?? 0) + 1);
 		}
 	}
 
@@ -716,22 +725,22 @@ async function main(): Promise<void> {
 		);
 		console.log('Next steps:');
 		let step = 1;
-		if (options.target === 'web-app' || options.target === 'both') {
-			console.log(`  ${step++}. Install & verify web-app/app:`);
+		if (options.target === 'web' || options.target === 'both') {
+			console.log(`  ${step++}. Install & verify apps/web:`);
 			console.log(
-				'       cd web-app/app && bun install && bun --bun run check && bun --bun run test:unit'
+				'       cd apps/web && bun install && bun --bun run check && bun --bun run test:unit'
 			);
 			console.log(
 				`  ${step++}. Start local ${options.variant === 'standard' ? 'PostgreSQL 18' : 'Firestore Emulator'}:`
 			);
 			console.log('       docker compose up -d');
 			console.log(
-				`  ${step++}. Copy web-app/app/.env.example to web-app/app/.env and start ${options.variant === 'standard' ? 'the Rust API + SvelteKit dev server' : 'the SvelteKit dev server'}.`
+				`  ${step++}. Copy apps/web/.env.example to apps/web/.env and start ${options.variant === 'standard' ? 'the Rust API + SvelteKit dev server' : 'the SvelteKit dev server'}.`
 			);
 		}
 		if (options.target === 'desktop' || options.target === 'both') {
 			console.log(`  ${step++}. Install & run desktop (Tauri v2):`);
-			console.log('       cd desktop && bun install && bun run dev');
+			console.log('       cd apps/desktop && bun install && bun run dev');
 			if (options.target === 'desktop') {
 				console.log(
 					'       (Set LEAN_CLOUD_APP_URL=https://... to point the wrapper at an existing web app.)'

@@ -11,7 +11,7 @@ This directory is an **Open Knowledge Format (OKF) v0.3** knowledge bundle ([spe
 - **`index.md`**: Bundle root declaration (`okf_version: "0.3"`) and ADR listing.
 - **`log.md`**: Chronological update log (no frontmatter, newest-first `## YYYY-MM-DD` headings).
 - **`NNNN-<slug>.md`**: Individual ADR concept documents in canonical English (e.g., `0001-light-architecture.md`).
-- **Japanese mirrors:** Maintained separately under [`../jp/adr/`](../jp/adr/) so `docs/adr/` stays free of duplicate concepts.
+- **Japanese mirrors:** Maintained separately under [`../ja/adr/`](../ja/adr/) so `docs/adr/` stays free of duplicate concepts.
 
 ---
 
@@ -60,7 +60,7 @@ sources:
     title: Reference Title
 ---
 
-> Language: **English** | [日本語](../jp/adr/NNNN-slug.md)
+> Language: **English** | [日本語](../ja/adr/NNNN-slug.md)
 
 # ADR-NNNN: Title
 

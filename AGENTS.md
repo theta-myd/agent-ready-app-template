@@ -9,9 +9,9 @@ This file defines shared rules for all AI coding agents and contributors working
 - **Primary target (Light architecture):** `<$10/month` (`min_instance_count = 0`, scale-to-zero) on Google Cloud (`asia-northeast1`).
   - Single-container **Cloud Run v2** running **Svelte 5 + SvelteKit 3** (`adapter-bun`, `shadcn-svelte` `sidebar-07` Home / `login-03` Login, `better-auth` Stateless Cookie + Google OAuth only, hardened **distroless** runtime image).
   - **Cloud Firestore (Standard Edition, Native Mode)** accessed server-side only via Cloud Run runtime service account.
-  - **Tauri** desktop wrapper (`desktop/`) delegating Google OAuth to the OS browser + Deep Link callback.
+  - **Tauri** desktop wrapper (`apps/desktop/`) delegating Google OAuth to the OS browser + Deep Link callback.
 - **No always-on fixed-cost resources:** Do NOT introduce Cloud SQL, Cloud Load Balancing, or non-zero `min_instance_count` into the Light architecture.
-- **Standard architecture (GCP):** Multi-service variant (`web-app/api/` Rust Connect RPC + Axum + `sqlx` + PostgreSQL 18 RLS, Private-IP Cloud SQL + Direct VPC Egress + Private Cloud DNS, `web-app/infra/gcp/standard/`, `bun run init` switcher) is implemented and live-verified.
+- **Standard architecture (GCP):** Multi-service variant (`apps/api/` Rust Connect RPC + Axum + `sqlx` + PostgreSQL 18 RLS, Private-IP Cloud SQL + Direct VPC Egress + Private Cloud DNS, `infra/gcp/standard/`, `bun run init` switcher) is implemented and live-verified.
 - **Multi-cloud roadmap:** AWS CDK support is tracked in [#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54), and Azure Bicep support is tracked in [#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55).
 
 ---
@@ -20,13 +20,13 @@ This file defines shared rules for all AI coding agents and contributors working
 
 - **English is the canonical language** for all repository files:
   - `README.md`, `AGENTS.md`, `GEMINI.md`, `docs/adr/*`, `docs/architecture/README.md`, `.github/*`, subdirectory `README.md` files, `.drawio` labels, commit messages, and code comments.
-- **Synchronized Japanese mirrors (`docs/jp/`):**
-  Maintain Japanese translations under `docs/jp/` strictly for key human-facing documentation:
-  - `README.md` <-> `docs/jp/README.md`
-  - `docs/adr/NNNN-*.md` <-> `docs/jp/adr/NNNN-*.md`
-  - `docs/architecture/README.md` <-> `docs/jp/architecture/README.md`
-- **English-only files (not mirrored):** `AGENTS.md`, `GEMINI.md`, `CHANGELOG.md`, `.github/*`, `docs/adr/index.md`, `docs/adr/log.md`, `docs/adr/README.md`, and component subdirectory READMEs (`web-app/*/README.md`, `desktop/README.md`).
-- **Sync rule:** Whenever a mirrored English document is created or edited, update its corresponding `docs/jp/` file in the **same commit** and keep top language-switcher links valid.
+- **Synchronized Japanese mirrors (`docs/ja/`):**
+  Maintain Japanese translations under `docs/ja/` strictly for key human-facing documentation:
+  - `README.md` <-> `docs/ja/README.md`
+  - `docs/adr/NNNN-*.md` <-> `docs/ja/adr/NNNN-*.md`
+  - `docs/architecture/README.md` <-> `docs/ja/architecture/README.md`
+- **English-only files (not mirrored):** `AGENTS.md`, `GEMINI.md`, `CHANGELOG.md`, `.github/*`, `docs/adr/index.md`, `docs/adr/log.md`, `docs/adr/README.md`, and component subdirectory READMEs (`apps/*/README.md`, `infra/*/README.md`).
+- **Sync rule:** Whenever a mirrored English document is created or edited, update its corresponding `docs/ja/` file in the **same commit** and keep top language-switcher links valid.
 
 ---
 
@@ -49,9 +49,9 @@ This file defines shared rules for all AI coding agents and contributors working
 
 - **JavaScript / TypeScript:** Prefer `bun` and `bunx` (`adapter-bun` for SvelteKit).
 - **Local development (Firestore):** Use `docker compose up -d` with root `compose.yaml` (`gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators`, `FIRESTORE_EMULATOR_HOST=localhost:8080`). On Windows with `wslc` (which has no `compose` subcommand), run `wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080`.
-- **Terraform (`web-app/infra/gcp/light/`, `web-app/infra/gcp/standard/`):** Keep HCL formatted per `terraform fmt`, pass `terraform validate`, enforce Artifact Registry cleanup policies, and keep the two-step Secret Manager bootstrap (`enable_secret_env_refs = false` -> add versions -> `true`).
-- **Rust (Tauri / future `web-app/api/`):** Follow `cargo`, `clippy`, and `rustfmt`.
-- **UI Components & Svelte Skills:** Use `shadcn-svelte` blocks (`sidebar-07`, `login-03`), `mode-watcher` for Light/Dark/System themes, and follow the local agent skills placed under `web-app/app/.agents/skills/` (`shadcn-svelte`, `svelte-code-writer`, `svelte-core-bestpractices`).
+- **Terraform (`infra/gcp/light/`, `infra/gcp/standard/`):** Keep HCL formatted per `terraform fmt`, pass `terraform validate`, enforce Artifact Registry cleanup policies, and keep the two-step Secret Manager bootstrap (`enable_secret_env_refs = false` -> add versions -> `true`).
+- **Rust (Tauri / `apps/api/`):** Follow `cargo`, `clippy`, and `rustfmt`.
+- **UI Components & Svelte Skills:** Use `shadcn-svelte` blocks (`sidebar-07`, `login-03`), `mode-watcher` for Light/Dark/System themes, and follow the local agent skills placed under `apps/web/.agents/skills/` (`shadcn-svelte`, `svelte-code-writer`, `svelte-core-bestpractices`).
 - **SvelteKit Routing Policy (Light Architecture):** Prefer SvelteKit `load()` functions and form `actions` (`+page.server.ts` / `+layout.server.ts`) as the default for data loading and mutations. Do NOT add custom `+server.ts` API endpoints except for asynchronous/background jobs, health checks (`/api/health`), webhooks, or external/auth integrations (`/api/auth/*`).
 
 ---
@@ -60,7 +60,7 @@ This file defines shared rules for all AI coding agents and contributors working
 
 - **Zero real secrets in Git:** Never commit `.env*` (except `.env.example`), `*.tfvars` (except `terraform.tfvars.example`), `*.tfstate*`, `*.pem`, `*.key`, or GCP service account JSON files. Use dummy placeholders (`CHANGE_ME`, `your-gcp-project-id`) in `*.example` files.
 - **Keyless CI/CD:** Authenticate GitHub Actions to Google Cloud via **Workload Identity Federation (OIDC)** only.
-- **Production Auth Safety:** Keep `ENABLE_E2E_PASSWORD_AUTH="false"` in production Cloud Run (`web-app/infra/gcp/light/cloud_run.tf`, `web-app/infra/gcp/standard/cloud_run.tf`), and default `AUTH_ACCESS_MODE="allowlist"`.
+- **Production Auth Safety:** Keep `ENABLE_E2E_PASSWORD_AUTH="false"` in production Cloud Run (`infra/gcp/light/cloud_run.tf`, `infra/gcp/standard/cloud_run.tf`), and default `AUTH_ACCESS_MODE="allowlist"`.
 - **Public Issues-only workflow:** Keep `.github/workflows/secret-scan.yml` (Gitleaks) and `.github/workflows/terraform-validate.yml` green. External PRs are not accepted (`.github/CONTRIBUTING.md`).
 
 ---
@@ -82,11 +82,11 @@ This file defines shared rules for all AI coding agents and contributors working
   - Promote to `v1.0.0` once the core template and target cloud variants are stable.
 - **Lockstep Manifest Versions:** Before tagging `vX.Y.Z`, align `version` to `X.Y.Z` across all six repository manifests:
   - `package.json`
-  - `web-app/app/package.json`
-  - `web-app/api/Cargo.toml`
-  - `desktop/package.json`
-  - `desktop/src-tauri/Cargo.toml`
-  - `desktop/src-tauri/tauri.conf.json`
+  - `apps/web/package.json`
+  - `apps/api/Cargo.toml`
+  - `apps/desktop/package.json`
+  - `apps/desktop/src-tauri/Cargo.toml`
+  - `apps/desktop/src-tauri/tauri.conf.json`
 - **Changelog & Release Notes:**
   - Maintain `CHANGELOG.md` in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format (English-only).
   - Keep `.github/release.yml` configured so GitHub Release Notes categorize PRs cleanly.

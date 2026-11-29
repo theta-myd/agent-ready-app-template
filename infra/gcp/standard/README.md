@@ -1,4 +1,4 @@
-# web-app/infra/gcp/standard
+# infra/gcp/standard
 
 Terraform Infrastructure as Code for the **Standard** multi-service architecture on Google Cloud (`asia-northeast1`): public SvelteKit `app`, internal-only Rust `api`, `migrate` Job, and Private-IP-only Cloud SQL for PostgreSQL connected via **Direct VPC Egress**.
 

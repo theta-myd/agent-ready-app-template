@@ -22,7 +22,7 @@ x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-11-28T22:45:00+09:00"
+  at: "2026-11-29T11:22:00+09:00"
 stale_after: "2027-05-28T00:00:00Z"
 sources:
   - id: cloud-run-direct-vpc
@@ -71,13 +71,13 @@ sources:
     author: "team:open-knowledge-format"
 ---
 
-> Language: **English** | [日本語](../jp/adr/0002-standard-architecture.md)
+> Language: **English** | [日本語](../ja/adr/0002-standard-architecture.md)
 
 # ADR-0002: Standard Architecture Design (GCP / Rust Connect RPC API + Cloud SQL PostgreSQL RLS)
 
 - **Diagram:** [gcp/standard-architecture.drawio.svg](../architecture/gcp/standard-architecture.drawio.svg) (editable source: [gcp/standard-architecture.drawio](../architecture/gcp/standard-architecture.drawio))
 - **Related ADR:** [ADR-0001: Light Architecture Design](./0001-light-architecture.md)
-- **Roadmap & Implementation Tracking:** [Issue #2](https://github.com/theta-mynd/agent-ready-app-template/issues/2) (sub-issues `#30`–`#38`) | [compose.yaml](../../compose.yaml) | [web-app/infra/gcp/](../../web-app/infra/gcp/)
+- **Roadmap & Implementation Tracking:** [Issue #2](https://github.com/theta-mynd/agent-ready-app-template/issues/2) (sub-issues `#30`–`#38`) | [compose.yaml](../../compose.yaml) | [infra/gcp/](../../infra/gcp/)
 
 ---
 
@@ -88,7 +88,7 @@ sources:
 - **Relational data modeling & ACID transactions** in PostgreSQL rather than document-store queries.
 - **Database-enforced multi-tenant isolation** via PostgreSQL Row-Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`) rather than relying solely on application-layer `WHERE` clauses.
 - **Immediate per-device session revocation** using DB-backed sessions instead of stateless cookies.
-- **Strongly typed backend separation** with a dedicated, memory-safe Rust API service (`web-app/api/`) speaking schema-driven **Connect RPC** (Protobuf) behind the SvelteKit BFF (`web-app/app/`).[^roadmap-standard-issue]
+- **Strongly typed backend separation** with a dedicated, memory-safe Rust API service (`apps/api/`) speaking schema-driven **Connect RPC** (Protobuf) behind the SvelteKit BFF (`apps/web/`).[^roadmap-standard-issue]
 
 ### Light vs. Standard Comparison
 
@@ -96,7 +96,7 @@ sources:
 | :--- | :--- | :--- |
 | **Target Monthly Cost** | `<$10/month` (`$0` idle, `$0–$5` light) | `~$12–$20/month` (`~$10–$12` idle, `~$12–$20` light) |
 | **Compute Topology** | 1 Cloud Run v2 service (`app`) | 2 Cloud Run v2 services (`app` public + `api` internal-only) + 1 Cloud Run v2 Job (`migrate`), all `min_instance_count = 0` |
-| **Backend Language & RPC** | TypeScript inside SvelteKit BFF (`+page.server.ts`) | Dedicated Rust backend (`web-app/api/`) with Connect RPC + Axum + `sqlx` called by SvelteKit BFF |
+| **Backend Language & RPC** | TypeScript inside SvelteKit BFF (`+page.server.ts`) | Dedicated Rust backend (`apps/api/`) with Connect RPC + Axum + `sqlx` called by SvelteKit BFF |
 | **Datastore** | Cloud Firestore Standard (Always Free daily tier) | Cloud SQL for PostgreSQL 18 Enterprise (`db-f1-micro` Zonal, **Private IP only** via PSA) |
 | **Auth Sessions** | Better Auth Stateless Cookie (zero DB reads; no per-device instant revoke) | Better Auth PostgreSQL adapter (`auth` schema, DB-backed sessions + HttpOnly Cookie, instant per-device revoke) |
 | **Multi-Tenant Isolation** | Application-scoped Firestore paths | 4-layer defense in depth ending in PostgreSQL `FORCE ROW LEVEL SECURITY` (`app_user` `NOBYPASSRLS`) |
@@ -104,8 +104,8 @@ sources:
 ### Key Constraints
 
 1. **Lean fixed-cost ceiling:** Keep monthly Google Cloud spend around **`$12–$20/month`** at low/normal traffic (`~$10–$12/month` idle) by keeping all Cloud Run compute at `min_instance_count = 0`, using **Direct VPC Egress (`$0` compute & intra-region transfer)** instead of Serverless VPC Access Connectors (`~$14+/mo`), and avoiding Cloud Load Balancing (`~$18+/mo`) and Cloud NAT.
-2. **Zero public database or API exposure:** Cloud SQL MUST have **no Public IP** (`ipv4_enabled = false`), and `web-app/api` MUST reject public Internet ingress (`INGRESS_TRAFFIC_INTERNAL_ONLY`) and unauthenticated callers.
-3. **SvelteKit BFF routing invariant:** Preserve the template rule of using SvelteKit `load()` functions and form `actions` (`+page.server.ts` / `+layout.server.ts`) to talk to `web-app/api`; do not expose ad-hoc client `+server.ts` API proxies (only `/api/health` and `/api/auth/*`).
+2. **Zero public database or API exposure:** Cloud SQL MUST have **no Public IP** (`ipv4_enabled = false`), and `apps/api` MUST reject public Internet ingress (`INGRESS_TRAFFIC_INTERNAL_ONLY`) and unauthenticated callers.
+3. **SvelteKit BFF routing invariant:** Preserve the template rule of using SvelteKit `load()` functions and form `actions` (`+page.server.ts` / `+layout.server.ts`) to talk to `apps/api`; do not expose ad-hoc client `+server.ts` API proxies (only `/api/health` and `/api/auth/*`).
 4. **Public template safety:** Zero real secrets, `.env` files, `*.tfvars`, or service account JSON keys in Git or CI/CD; authenticate GitHub Actions exclusively via Workload Identity Federation (OIDC).
 
 ---
@@ -116,12 +116,12 @@ sources:
 | :--- | :--- | :--- |
 | **Compute (`app`, `api`, `migrate`)** | **Cloud Run v2** (`asia-northeast1` Tier 1, `min_instance_count = 0`, request-based billing) — public `app` service, internal-only `api` service, and `migrate` Cloud Run Job | All compute scales to zero and shares the generous Always Free tier (2M requests, 180k vCPU-sec, 360k GiB-sec/month).[^cloud-run-pricing] Running migrations in a dedicated Cloud Run Job decouples schema DDL from request-serving revisions. |
 | **Networking & VPC Egress** | **Custom VPC + Subnet + Private Services Access (PSA)** + **Cloud Run Direct VPC Egress** (`private-ranges-only`) | Connects Cloud Run directly to VPC private IPs (Cloud SQL PSA peering) with **`$0` connector compute cost and `$0` intra-region transfer**, eliminating Serverless VPC Access Connectors and Cloud NAT.[^cloud-run-direct-vpc][^cloud-sql-private-ip] |
-| **Web App / BFF** | **Svelte 5 + SvelteKit 3** (`adapter-bun`) + **non-root distroless** (`web-app/app/`) | Serves SSR, Better Auth, and Connect RPC client calls from `load()` / form `actions`. Supports switching cleanly between `ARCHITECTURE_VARIANT=light` and `standard`. |
+| **Web App / BFF** | **Svelte 5 + SvelteKit 3** (`adapter-bun`) + **non-root distroless** (`apps/web/`) | Serves SSR, Better Auth, and Connect RPC client calls from `load()` / form `actions`. Supports switching cleanly between `ARCHITECTURE_VARIANT=light` and `standard`. |
 | **UI** | **shadcn-svelte** (Home: `sidebar-07` with active tenant switcher / Login: `login-03`) + `mode-watcher` | Reuses the exact Light UI baseline while adding tenant context display and switching backed by `TenantService`. |
 | **Authentication** | **Better Auth (PostgreSQL adapter)** in dedicated `auth` schema (`auth_user`) + **Google OAuth 2.0 only** (`openid`, `email`, `profile`) | Stores sessions in PostgreSQL (`auth.session`) paired with encrypted/signed HttpOnly cookies, enabling immediate per-device logout and server-side session revocation.[^better-auth-postgres] |
-| **Backend API** | **Rust** (`web-app/api/`) — **Connect RPC** + **Axum** + **`sqlx`** + **non-root distroless** (Protobuf contracts in `proto/` managed by Buf) | Strongly typed HTTP/JSON & binary Protobuf RPC over standard HTTP/2, compile-time checked SQL / embedded migrations via `sqlx`, low cold-start latency, and small distroless binary footprint.[^connect-rpc] |
+| **Backend API** | **Rust** (`apps/api/`) — **Connect RPC** + **Axum** + **`sqlx`** + **non-root distroless** (Protobuf contracts in `proto/` managed by Buf) | Strongly typed HTTP/JSON & binary Protobuf RPC over standard HTTP/2, compile-time checked SQL / embedded migrations via `sqlx`, low cold-start latency, and small distroless binary footprint.[^connect-rpc] |
 | **Database** | **Cloud SQL for PostgreSQL 18** (Enterprise edition, `db-f1-micro`, Zonal, 10 GB SSD, **Private IP only** `ipv4_enabled = false`, automated backups) | Lowest-cost managed PostgreSQL with native RLS, automated backups, and zero Public IPv4 surface or idle Public IP charges.[^cloud-sql-pricing][^cloud-sql-private-ip] |
-| **Desktop** | **Tauri** (`desktop/` wrapping `web-app/app`) | Unchanged from ADR-0001: delegates Google OAuth to the OS browser and returns via Deep Link callback to avoid WebView `disallowed_useragent` blocks. |
+| **Desktop** | **Tauri** (`apps/desktop/` wrapping `apps/web`) | Unchanged from ADR-0001: delegates Google OAuth to the OS browser and returns via Deep Link callback to avoid WebView `disallowed_useragent` blocks. |
 | **Ingress** | **Cloud Run default HTTPS (`*.run.app`)** for `app`; **`INGRESS_TRAFFIC_INTERNAL_ONLY`** for `api` | Avoids Cloud Load Balancing fixed fees (`~$18+/mo`) while ensuring `api` is unreachable from the public Internet.[^cloud-run-ingress] Custom domains/CDN can later use optional Firebase Hosting. |
 | **Registry** | **Artifact Registry** + Cleanup Policy | Stores `app` and `api` distroless images with automated cleanup keeping the latest 2–3 versions inside or near the 0.5 GiB Always Free tier. |
 | **Secrets** | **Secret Manager** (two-step Terraform bootstrap) | Stores `better-auth-secret`, `google-client-id`, `google-client-secret`, `internal-api-jwt-secret`, `auth-database-url`, `api-database-url`, and `migrator-database-url`. |
@@ -167,13 +167,13 @@ To ensure that neither a network misconfiguration, a compromised client, nor a m
 Browser / Tauri
   │  HTTPS (Better Auth HttpOnly Session Cookie)
   ▼
-[Cloud Run: web-app/app (SvelteKit BFF, Public HTTPS)]
+[Cloud Run: apps/web (SvelteKit BFF, Public HTTPS)]
   │  1. Validates session in PostgreSQL `auth` schema (`auth_user`)
   │  2. Fetches Google OIDC ID Token (Metadata Server -> Authorization: Bearer)
   │  3. Signs short-lived HMAC-SHA256 JWT (`x-app-user-token`: sub, email, tid)
-  │  4. Calls `web-app/api` over Direct VPC Egress (private-ranges-only)
+  │  4. Calls `apps/api` over Direct VPC Egress (private-ranges-only)
   ▼
-[Cloud Run: web-app/api (Rust Connect RPC / Axum, INTERNAL_ONLY + IAM)]
+[Cloud Run: apps/api (Rust Connect RPC / Axum, INTERNAL_ONLY + IAM)]
   │  Layer 1: Rejects non-internal ingress (INGRESS_TRAFFIC_INTERNAL_ONLY)
   │  Layer 2: Verifies Google OIDC ID Token (`roles/run.invoker` = `app-runtime` SA only)
   │  Layer 3: Verifies `x-app-user-token` HMAC-SHA256 + checks `app.tenant_memberships`
@@ -186,15 +186,15 @@ Browser / Tauri
 
 ### Layer 1: Network Boundary (Private-Only East-West & Database)
 
-- **`web-app/api` internal-only ingress:** Deployed with `ingress = "INGRESS_TRAFFIC_INTERNAL_ONLY"`, blocking direct requests from the public Internet at the Google Front End before they reach the container.[^cloud-run-ingress]
+- **`apps/api` internal-only ingress:** Deployed with `ingress = "INGRESS_TRAFFIC_INTERNAL_ONLY"`, blocking direct requests from the public Internet at the Google Front End before they reach the container.[^cloud-run-ingress]
 - **Cloud SQL Private IP only:** Deployed with `ipv4_enabled = false`, exposing no public IPv4 address. Connectivity exists exclusively via **Private Services Access (PSA)** VPC peering inside the custom VPC.[^cloud-sql-private-ip]
 - **Direct VPC Egress (`PRIVATE_RANGES_ONLY`):** Attached to `app`, `api`, and the `migrate` Cloud Run Job. Private RFC 1918 traffic routes directly into the custom VPC subnet at `$0` compute cost, while public outbound traffic (e.g., Google OAuth token exchange from `app`) bypasses the VPC without requiring Cloud NAT.[^cloud-run-direct-vpc]
 
 ### Layer 2: Service-to-Service IAM (Google OIDC)
 
-- **Strict Cloud Run IAM enforcement:** `web-app/api` is deployed without `allUsers` invoker access (`--no-allow-unauthenticated`).
-- **Least-privilege invoker binding:** Only the dedicated `app-runtime` Service Account receives `roles/run.invoker` on `web-app/api`. Neither `api-runtime` nor `migrator` can invoke `api`.
-- **OIDC ID Token propagation:** Before calling `web-app/api`, the SvelteKit BFF requests and caches a Google-signed OIDC ID Token from the Cloud Run metadata server with `audience = <API_BASE_URL>` and sends it in `Authorization: Bearer <id_token>`.[^cloud-run-s2s-auth] In local development (non-GCP), the metadata token fetch is cleanly bypassed.
+- **Strict Cloud Run IAM enforcement:** `apps/api` is deployed without `allUsers` invoker access (`--no-allow-unauthenticated`).
+- **Least-privilege invoker binding:** Only the dedicated `app-runtime` Service Account receives `roles/run.invoker` on `apps/api`. Neither `api-runtime` nor `migrator` can invoke `api`.
+- **OIDC ID Token propagation:** Before calling `apps/api`, the SvelteKit BFF requests and caches a Google-signed OIDC ID Token from the Cloud Run metadata server with `audience = <API_BASE_URL>` and sends it in `Authorization: Bearer <id_token>`.[^cloud-run-s2s-auth] In local development (non-GCP), the metadata token fetch is cleanly bypassed.
 - **Role separation across Service Accounts:**
   - `app-runtime`: `roles/run.invoker` (scoped to `api` only) + `roles/secretmanager.secretAccessor` (on `app` secrets only).
   - `api-runtime`: `roles/secretmanager.secretAccessor` (on `api` secrets only).
@@ -210,10 +210,10 @@ Because Cloud Run IAM consumes the `Authorization: Bearer` header for the Google
   - `email`: verified email address
   - `tid` (optional): requested active `tenant_id` (UUID)
   - `iat` / `exp`: issued-at and short expiration timestamps
-- **Middleware verification in Rust (`web-app/api`):**
+- **Middleware verification in Rust (`apps/api`):**
   1. Verifies the HMAC-SHA256 signature and `exp` window; rejects missing, tampered, or expired tokens with `Unauthenticated`.
   2. Resolves the effective tenant against PostgreSQL `app.tenant_memberships (user_id, tenant_id, role)` via a tightly scoped `SECURITY DEFINER` membership lookup helper (so the caller cannot spoof an arbitrary `tid` belonging to another tenant); rejects non-members with `PermissionDenied`.
-- **Personal tenant auto-bootstrap:** When a newly signed-in user has no existing tenant membership (or invokes `TenantService.EnsurePersonalTenant`), `web-app/api` atomically creates a personal tenant row in `app.tenants` and links the user with `role = 'owner'` in `app.tenant_memberships`.
+- **Personal tenant auto-bootstrap:** When a newly signed-in user has no existing tenant membership (or invokes `TenantService.EnsurePersonalTenant`), `apps/api` atomically creates a personal tenant row in `app.tenants` and links the user with `role = 'owner'` in `app.tenant_memberships`.
 
 ### Layer 4: PostgreSQL Schema, Role & Row-Level Security (RLS) Isolation
 
@@ -222,8 +222,8 @@ The single Cloud SQL PostgreSQL database is partitioned into two strictly isolat
 | PostgreSQL Role | Used By | Privileges | RLS Bypass? |
 | :--- | :--- | :--- | :--- |
 | `migrator` | Cloud Run Job (`migrate`, `sqlx`) | Schema owner / DDL on `app` (and bootstrap DDL on `auth` if managed together) | Owner (never used by runtime apps) |
-| `auth_user` | `web-app/app` (Better Auth) | DML only (`SELECT/INSERT/UPDATE/DELETE`) on `auth.*`; **zero access to `app.*`** | `NOSUPERUSER NOBYPASSRLS` |
-| `app_user` | `web-app/api` (Rust `sqlx`) | DML only (`SELECT/INSERT/UPDATE/DELETE`) on `app.*`; **zero access to `auth.*`** | `NOSUPERUSER NOBYPASSRLS` |
+| `auth_user` | `apps/web` (Better Auth) | DML only (`SELECT/INSERT/UPDATE/DELETE`) on `auth.*`; **zero access to `app.*`** | `NOSUPERUSER NOBYPASSRLS` |
+| `app_user` | `apps/api` (Rust `sqlx`) | DML only (`SELECT/INSERT/UPDATE/DELETE`) on `app.*`; **zero access to `auth.*`** | `NOSUPERUSER NOBYPASSRLS` |
 
 - **Dedicated `auth` schema (`auth_user`):** Isolates Better Auth tables (`user`, `session`, `account`, `verification`) from domain data. DB-backed sessions paired with HttpOnly cookies resolve the Light-mode stateless revocation trade-off by allowing immediate per-device logout and session invalidation.[^better-auth-postgres]
 - **Tenant-scoped `app` schema (`app_user` + `FORCE ROW LEVEL SECURITY`):**
@@ -272,16 +272,16 @@ Local development supports both Light and Standard architectures from the same r
 
 - **Docker Compose (`standard` profile):** Start PostgreSQL 18 locally with `docker compose --profile standard up -d` (while `docker compose up -d` continues to start only the Light Firestore Emulator). On Windows with `wslc` (which lacks a `compose` subcommand), run a standalone `wslc run` container mounting the PostgreSQL init SQL directory.
 - **Bootstrap init SQL:** Mounted under `/docker-entrypoint-initdb.d/` to create the `auth` and `app` schemas along with least-privilege `auth_user`, `app_user` (`NOSUPERUSER NOBYPASSRLS`), and `migrator` roles matching Cloud SQL production.
-- **Full local fidelity:** Running `web-app/app` (`ARCHITECTURE_VARIANT=standard`) against local `web-app/api` and local PostgreSQL bypasses only the GCP metadata server OIDC ID token call (Layer 2); Better Auth DB sessions, `x-app-user-token` HMAC verification (Layer 3), and PostgreSQL `FORCE ROW LEVEL SECURITY` (Layer 4) execute identically to production.
+- **Full local fidelity:** Running `apps/web` (`ARCHITECTURE_VARIANT=standard`) against local `apps/api` and local PostgreSQL bypasses only the GCP metadata server OIDC ID token call (Layer 2); Better Auth DB sessions, `x-app-user-token` HMAC verification (Layer 3), and PostgreSQL `FORCE ROW LEVEL SECURITY` (Layer 4) execute identically to production.
 
 ---
 
-## 6. Terraform Layout & Operations (`web-app/infra/gcp/`)
+## 6. Terraform Layout & Operations (`infra/gcp/`)
 
-To keep Light and Standard infrastructures cleanly isolated, independently validated in CI, and selectable via the planned `bun run init` switcher ([Issue #2](https://github.com/theta-mynd/agent-ready-app-template/issues/2), Issue `#35`, Issue `#37`), GCP Terraform is organized into two sibling root modules under [web-app/infra/gcp/](../../web-app/infra/gcp/) in alignment with OKF v0.3 operational governance:[^okf-spec-v03]
+To keep Light and Standard infrastructures cleanly isolated, independently validated in CI, and selectable via the planned `bun run init` switcher ([Issue #2](https://github.com/theta-mynd/agent-ready-app-template/issues/2), Issue `#35`, Issue `#37`), GCP Terraform is organized into two sibling root modules under [infra/gcp/](../../infra/gcp/) in alignment with OKF v0.3 operational governance:[^okf-spec-v03]
 
-- **`web-app/infra/gcp/light/`** — Existing Light architecture stack ([ADR-0001](./0001-light-architecture.md): single Cloud Run v2 service + Cloud Firestore Standard).
-- **`web-app/infra/gcp/standard/`** — Standard architecture stack:
+- **`infra/gcp/light/`** — Existing Light architecture stack ([ADR-0001](./0001-light-architecture.md): single Cloud Run v2 service + Cloud Firestore Standard).
+- **`infra/gcp/standard/`** — Standard architecture stack:
   - `versions.tf` / `providers.tf` — Terraform and `hashicorp/google` provider config (with GCS remote state guide).
   - `variables.tf` / `terraform.tfvars.example` — `project_id`, `region` (`asia-northeast1`), `db_tier` (`db-f1-micro`), `budget_amount_usd` (`20`), `enable_secret_env_refs`, `auth_access_mode` (`allowlist`), `db_deletion_protection` (`true` default; set `false` for disposable test/verification runs), and `psa_deletion_policy` (supports `"ABANDON"` so `terraform destroy` does not stall on Google Cloud's asynchronous PSA peering release).
   - `apis.tf` — Enables `run`, `sqladmin`, `compute`, `servicenetworking`, `artifactregistry`, `secretmanager`, `iam`, `iamcredentials`, `cloudresourcemanager` (and optional `billingbudgets`).
@@ -294,7 +294,7 @@ To keep Light and Standard infrastructures cleanly isolated, independently valid
   - `budget.tf` — Optional Cloud Billing Budget (50% / 75% / 100% thresholds -> `$10` / `$15` / `$20`).
   - `outputs.tf` — `app` URL, `api` internal URL, Cloud SQL Private IP, WIF Provider name, Artifact Registry URL, and `migrate` Job name.
 
-Multi-cloud Standard infrastructure equivalents (`web-app/infra/aws/` with AWS CDK and `web-app/infra/azure/` with Azure Bicep) remain tracked as future roadmap phases under [Issue #2](https://github.com/theta-mynd/agent-ready-app-template/issues/2).[^roadmap-standard-issue]
+Multi-cloud Standard infrastructure equivalents (`infra/aws/` with AWS CDK and `infra/azure/` with Azure Bicep) remain tracked as future roadmap phases under [Issue #2](https://github.com/theta-mynd/agent-ready-app-template/issues/2).[^roadmap-standard-issue]
 
 [^cloud-run-direct-vpc]: Google Cloud Run Direct VPC Egress Configuration and Pricing
 [^cloud-run-pricing]: Google Cloud Run Pricing & Always Free Tier

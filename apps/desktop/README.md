@@ -1,6 +1,6 @@
-# desktop
+# apps/desktop
 
-Tauri v2 desktop wrapper for [`web-app/app`](../web-app/app/README.md) in the **Light** architecture.
+Tauri v2 desktop wrapper for [`apps/web`](../web/README.md) in the **Light** architecture.
 
 ## Overview
 
@@ -19,10 +19,10 @@ Tauri v2 desktop wrapper for [`web-app/app`](../web-app/app/README.md) in the **
 
 ## Local Development
 
-1. Start the SvelteKit web app in `web-app/app/`:
+1. Start the SvelteKit web app in `apps/web/`:
 
    ```bash
-   cd web-app/app
+   cd apps/web
    bun install
    bun run --bun dev
    ```
@@ -30,7 +30,7 @@ Tauri v2 desktop wrapper for [`web-app/app`](../web-app/app/README.md) in the **
 2. In another terminal, install the Tauri CLI wrapper dependencies and launch the desktop window:
 
    ```bash
-   cd desktop
+   cd apps/desktop
    bun install
    bun run dev
    ```
@@ -52,14 +52,14 @@ The shell registers the custom URI scheme `agentreadyapp://` in [`src-tauri/taur
 
 ## Verification & Build
 
-Run formatting, lint, and unit tests from `desktop/` (or directly with `cargo`):
+Run formatting, lint, and unit tests from `apps/desktop/` (or directly with `cargo`):
 
 ```bash
-cd desktop
+cd apps/desktop
 bun run check
 ```
 
-Equivalent `cargo` commands inside `desktop/src-tauri/`:
+Equivalent `cargo` commands inside `apps/desktop/src-tauri/`:
 
 ```bash
 cargo fmt --check

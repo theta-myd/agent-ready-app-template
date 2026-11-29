@@ -32,11 +32,11 @@ node_modules/
 build/
 dist/
 .output/
-web-app/app/src/lib/generated/
+apps/web/src/lib/generated/
 
 # Rust / Tauri
 target/
-desktop/src-tauri/gen/
+apps/desktop/src-tauri/gen/
 
 # OS / Editors
 .DS_Store

@@ -1,6 +1,6 @@
 # Protobuf & Connect RPC Contracts (`proto/`)
 
-This directory contains the canonical Protocol Buffers (`.proto`) service and message contracts shared between the SvelteKit BFF (`web-app/app/`) and the Rust Connect RPC backend (`web-app/api/`) in the **Standard** architecture.
+This directory contains the canonical Protocol Buffers (`.proto`) service and message contracts shared between the SvelteKit BFF (`apps/web/`) and the Rust Connect RPC backend (`apps/api/`) in the **Standard** architecture.
 
 ## Contracts
 
@@ -28,16 +28,16 @@ bunx @bufbuild/buf breaking --against '.git#branch=main'
 
 ## Code Generation
 
-### TypeScript (`web-app/app/`)
+### TypeScript (`apps/web/`)
 
-[`buf.gen.yaml`](../buf.gen.yaml) generates TypeScript descriptors into `web-app/app/src/lib/gen/` using `protoc-gen-es` v2 (`target=ts`, `import_extension=js`), ready for `@connectrpc/connect` v2 and `@bufbuild/protobuf` v2.
+[`buf.gen.yaml`](../buf.gen.yaml) generates TypeScript descriptors into `apps/web/src/lib/gen/` using `protoc-gen-es` v2 (`target=ts`, `import_extension=js`), ready for `@connectrpc/connect` v2 and `@bufbuild/protobuf` v2.
 
-Once `@bufbuild/protoc-gen-es` is installed in `web-app/app/`:
+Once `@bufbuild/protoc-gen-es` is installed in `apps/web/`:
 
 ```bash
-PATH="$PWD/web-app/app/node_modules/.bin:$PATH" bunx @bufbuild/buf generate
+PATH="$PWD/apps/web/node_modules/.bin:$PATH" bunx @bufbuild/buf generate
 ```
 
-### Rust (`web-app/api/`)
+### Rust (`apps/api/`)
 
-The Rust backend compiles `.proto` files directly from `proto/` at build time in `web-app/api/build.rs` (via `prost-build` / Connect RPC codegen). No generated Rust files are committed into the repository.
+The Rust backend compiles `.proto` files directly from `proto/` at build time in `apps/api/build.rs` (via `prost-build` / Connect RPC codegen). No generated Rust files are committed into the repository.

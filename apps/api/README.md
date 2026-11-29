@@ -1,4 +1,4 @@
-# web-app/api
+# apps/api
 
 Rust backend API service for the **Standard** architecture of `agent-ready-app-template` ([ADR-0002](../../docs/adr/0002-standard-architecture.md)).
 
@@ -51,7 +51,7 @@ docker compose --profile standard up -d --wait postgres
 Migrations run using the schema-owner `migrator` role (and do **not** require `INTERNAL_API_JWT_SECRET`):
 
 ```bash
-cd web-app/api
+cd apps/api
 DATABASE_URL="postgres://migrator:local-dev-migrator-password@127.0.0.1:5432/app" \
   cargo run -- --migrate-only
 ```
@@ -59,7 +59,7 @@ DATABASE_URL="postgres://migrator:local-dev-migrator-password@127.0.0.1:5432/app
 ### 3. Run the API Server (`app_user`, `NOBYPASSRLS`)
 
 ```bash
-cd web-app/api
+cd apps/api
 DATABASE_URL="postgres://app_user:local-dev-app-password@127.0.0.1:5432/app" \
 INTERNAL_API_JWT_SECRET="CHANGE_ME_LOCAL_DEV_INTERNAL_API_JWT_SECRET_32_BYTES_MIN" \
 PORT=8080 \
@@ -70,7 +70,7 @@ RUST_LOG=info \
 ## Testing & Verification
 
 ```bash
-cd web-app/api
+cd apps/api
 
 # Unit tests only (no PostgreSQL required)
 cargo test --lib
@@ -86,10 +86,10 @@ cargo clippy --all-targets -- -D warnings
 
 ## Container Build (Distroless)
 
-Build from the **repository root** so `proto/` and `web-app/api/` are both available in the Docker build context:
+Build from the **repository root** so `proto/` and `apps/api/` are both available in the Docker build context:
 
 ```bash
-docker build -f web-app/api/Dockerfile -t agent-ready-app-api .
+docker build -f apps/api/Dockerfile -t agent-ready-app-api .
 ```
 
 The resulting `gcr.io/distroless/cc-debian12:nonroot` image serves HTTP on `PORT=8080` by default and accepts `--migrate-only` as a container argument for Cloud Run Jobs.

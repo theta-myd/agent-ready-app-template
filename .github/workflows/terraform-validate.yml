@@ -4,11 +4,11 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "web-app/infra/gcp/**"
+      - "infra/gcp/**"
       - ".github/workflows/terraform-validate.yml"
   pull_request:
     paths:
-      - "web-app/infra/gcp/**"
+      - "infra/gcp/**"
       - ".github/workflows/terraform-validate.yml"
   workflow_dispatch:
 
@@ -25,7 +25,7 @@ jobs:
         variant: [light, standard]
     defaults:
       run:
-        working-directory: web-app/infra/gcp/${{ matrix.variant }}
+        working-directory: infra/gcp/${{ matrix.variant }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
