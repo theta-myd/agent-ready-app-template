@@ -124,8 +124,9 @@ bun run init -- --variant=light --keep-api --yes
 agent-ready-app-template/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/        # Bug / Feature Issue テンプレート（Issue のみ受付）
-│   ├── workflows/             # CI（Web App / Rust API / Terraform 検証 / Gitleaks）& GCP デプロイ
+│   ├── workflows/             # CI（Web App / Rust API / Desktop / Scripts / Terraform / Gitleaks）& GCP デプロイ
 │   ├── CONTRIBUTING.md
+│   ├── SECURITY.md
 │   ├── dependabot.yml
 │   └── release.yml
 ├── apps/

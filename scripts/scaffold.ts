@@ -276,10 +276,22 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 
 	if (options.withCi) {
 		entries.add('.gitleaks.toml');
-		if (options.target === 'desktop') {
-			entries.add('.github/workflows/secret-scan.yml');
-		} else {
-			entries.add('.github/workflows');
+		entries.add('.github/workflows/secret-scan.yml');
+		if (options.target === 'desktop' || options.target === 'both') {
+			entries.add('.github/workflows/desktop-ci.yml');
+		}
+		if (options.target === 'web' || options.target === 'both') {
+			entries.add('.github/workflows/web-app-ci.yml');
+			entries.add('.github/workflows/terraform-validate.yml');
+			if (options.variant === 'standard') {
+				entries.add('.github/workflows/deploy-gcp-standard.yml');
+				entries.add('.github/workflows/rust-api-ci.yml');
+			} else {
+				entries.add('.github/workflows/deploy-gcp.yml');
+				if (options.keepApi) {
+					entries.add('.github/workflows/rust-api-ci.yml');
+				}
+			}
 		}
 	}
 
