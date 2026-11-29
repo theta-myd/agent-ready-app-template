@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Azure Light & Standard support with Azure Bicep ([#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55))
 
+## [0.5.1] - 2026-11-29
+
+Upgrades core Rust API (`apps/api/`) dependencies (`sqlx`, `tower-http`, `jsonwebtoken`) and adapts internal JWT key handling to `jsonwebtoken` v12's empty HMAC key rejection.
+
+### Changed
+
+- **Rust API Dependencies (`apps/api/`):**
+  - Upgraded `sqlx` from `0.8.6` to `0.9.1` ([#76](https://github.com/theta-mynd/agent-ready-app-template/pull/76)).
+  - Upgraded `tower-http` from `0.6.11` to `0.7.1` ([#77](https://github.com/theta-mynd/agent-ready-app-template/pull/77)).
+  - Upgraded `jsonwebtoken` from `10.4.0` to `12.0.0`, updating `JwtVerifier::new` to return `Result` so empty HMAC secrets are rejected cleanly at startup and adding a regression unit test ([#78](https://github.com/theta-mynd/agent-ready-app-template/pull/78)).
+
 ## [0.5.0] - 2026-11-29
 
 Adds built-in English (`en`) and Japanese (`ja`) internationalization (i18n) to `apps/web` using **Paraglide JS (`@inlang/paraglide-js`)** with a cookie-first strategy (`['cookie', 'preferredLanguage', 'baseLocale']`), keeping existing auth, API, and Tauri Deep Link URLs unchanged ([#98](https://github.com/theta-mynd/agent-ready-app-template/pull/98)).
@@ -126,7 +137,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.1...v0.3.0
