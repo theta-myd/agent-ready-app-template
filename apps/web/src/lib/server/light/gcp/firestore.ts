@@ -23,10 +23,7 @@ export function getFirestoreStatus(config: ServerConfig = getServerConfig()): Fi
 		};
 	}
 
-	if (
-		config.googleCloudProject &&
-		!config.googleCloudProject.startsWith('your-gcp-project-id')
-	) {
+	if (config.googleCloudProject && !config.googleCloudProject.startsWith('your-gcp-project-id')) {
 		return {
 			mode: 'cloud',
 			projectId: config.googleCloudProject,
@@ -82,14 +79,20 @@ function assertValidUserId(userId: string): string {
 }
 
 function todosCollection(userId: string, config: ServerConfig = getServerConfig()) {
-	return getFirestore(config).collection('users').doc(assertValidUserId(userId)).collection('todos');
+	return getFirestore(config)
+		.collection('users')
+		.doc(assertValidUserId(userId))
+		.collection('todos');
 }
 
 export async function listTodos(
 	userId: string,
 	config: ServerConfig = getServerConfig()
 ): Promise<TodoItem[]> {
-	const snapshot = await todosCollection(userId, config).orderBy('createdAt', 'desc').limit(50).get();
+	const snapshot = await todosCollection(userId, config)
+		.orderBy('createdAt', 'desc')
+		.limit(50)
+		.get();
 	return snapshot.docs.map((doc) => {
 		const data = doc.data();
 		return {

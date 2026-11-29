@@ -32,9 +32,10 @@ export interface VerifyInternalUserTokenOptions {
 	clockSkewSeconds?: number;
 }
 
-const JWT_HEADER_SEGMENT = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), 'utf8').toString(
-	'base64url'
-);
+const JWT_HEADER_SEGMENT = Buffer.from(
+	JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
+	'utf8'
+).toString('base64url');
 
 function signHs256(signingInput: string, secret: string): string {
 	return createHmac('sha256', secret).update(signingInput, 'utf8').digest('base64url');

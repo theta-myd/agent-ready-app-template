@@ -1,24 +1,24 @@
 <script lang="ts">
-	import type { Component } from "svelte";
-	import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
-	import FolderIcon from "@lucide/svelte/icons/folder";
-	import ForwardIcon from "@lucide/svelte/icons/forward";
-	import Trash2Icon from "@lucide/svelte/icons/trash-2";
-	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-	import * as Sidebar from "#lib/components/ui/sidebar/index.js";
-	import { useSidebar } from "#lib/components/ui/sidebar/context.svelte.js";
+import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+import FolderIcon from '@lucide/svelte/icons/folder';
+import ForwardIcon from '@lucide/svelte/icons/forward';
+import Trash2Icon from '@lucide/svelte/icons/trash-2';
+import type { Component } from 'svelte';
+import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+import { useSidebar } from '#lib/components/ui/sidebar/context.svelte.js';
+import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 
-	let {
-		projects,
-	}: {
-		projects: {
-			name: string;
-			url: string;
-			icon: Component<{ class?: string }>;
-		}[];
-	} = $props();
+let {
+	projects
+}: {
+	projects: {
+		name: string;
+		url: string;
+		icon: Component<{ class?: string }>;
+	}[];
+} = $props();
 
-	const sidebar = useSidebar();
+const sidebar = useSidebar();
 </script>
 
 <Sidebar.Group>
@@ -45,8 +45,8 @@
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content
 						class="w-48 rounded-lg"
-						side={sidebar.isMobile ? "bottom" : "right"}
-						align={sidebar.isMobile ? "end" : "start"}
+						side={sidebar.isMobile ? 'bottom' : 'right'}
+						align={sidebar.isMobile ? 'end' : 'start'}
 					>
 						<DropdownMenu.Item>
 							<FolderIcon class="text-muted-foreground" />

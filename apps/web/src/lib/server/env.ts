@@ -59,8 +59,7 @@ export function getServerConfig(): ServerConfig {
 	const rawSecret = env.BETTER_AUTH_SECRET?.trim() || '';
 	const betterAuthSecretConfigured =
 		rawSecret.length >= MIN_AUTH_SECRET_LENGTH && !rawSecret.startsWith('CHANGE_ME');
-	const betterAuthSecret =
-		rawSecret || 'dev-fallback-secret-do-not-use-in-production-32b';
+	const betterAuthSecret = rawSecret || 'dev-fallback-secret-do-not-use-in-production-32b';
 	const googleClientId = env.GOOGLE_CLIENT_ID?.trim() || '';
 	const googleClientSecret = env.GOOGLE_CLIENT_SECRET?.trim() || '';
 	const isRealGoogleId =
@@ -78,8 +77,7 @@ export function getServerConfig(): ServerConfig {
 	const apiBaseUrl = stripTrailingSlashes(env.API_BASE_URL?.trim() || '');
 	const apiConfigured = apiBaseUrl.length > 0 && !apiBaseUrl.includes('CHANGE_ME');
 	const rawApiAudience = stripTrailingSlashes(env.API_AUDIENCE?.trim() || '');
-	const apiAudience =
-		rawApiAudience || (apiBaseUrl.startsWith('https://') ? apiBaseUrl : '');
+	const apiAudience = rawApiAudience || (apiBaseUrl.startsWith('https://') ? apiBaseUrl : '');
 
 	const rawInternalJwtSecret = env.INTERNAL_API_JWT_SECRET?.trim() || '';
 	const internalApiJwtSecretConfigured =
@@ -136,9 +134,7 @@ export function assertProductionAuthSecret(
 			);
 		}
 		if (!config.apiConfigured) {
-			throw new Error(
-				'API_BASE_URL must be set when ARCHITECTURE_VARIANT=standard in production.'
-			);
+			throw new Error('API_BASE_URL must be set when ARCHITECTURE_VARIANT=standard in production.');
 		}
 		if (!config.internalApiJwtSecretConfigured) {
 			throw new Error(

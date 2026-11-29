@@ -12,9 +12,7 @@ export async function createStandardAuthSessionStore(
 	config: ServerConfig
 ): Promise<AuthSessionStore> {
 	if (!config.authDatabaseConfigured) {
-		throw new Error(
-			'AUTH_DATABASE_URL must be configured when ARCHITECTURE_VARIANT=standard.'
-		);
+		throw new Error('AUTH_DATABASE_URL must be configured when ARCHITECTURE_VARIANT=standard.');
 	}
 
 	const { Pool: PgPool } = await import('pg');

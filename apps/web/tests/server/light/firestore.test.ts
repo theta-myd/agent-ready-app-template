@@ -8,8 +8,8 @@ vi.mock('#lib/server/env.js', () => ({
 }));
 
 import {
-	FirestoreUnavailableError,
 	deleteTodo,
+	FirestoreUnavailableError,
 	getFirestore,
 	getFirestoreStatus,
 	isValidFirestoreDocId,
@@ -63,9 +63,7 @@ describe('Light GCP Firestore adapter', () => {
 	});
 
 	it('detects cloud mode when GOOGLE_CLOUD_PROJECT is real', () => {
-		getServerConfigMock.mockReturnValue(
-			baseConfig({ googleCloudProject: 'my-prod-project-123' })
-		);
+		getServerConfigMock.mockReturnValue(baseConfig({ googleCloudProject: 'my-prod-project-123' }));
 		expect(getFirestoreStatus()).toEqual({
 			mode: 'cloud',
 			projectId: 'my-prod-project-123',
@@ -74,9 +72,7 @@ describe('Light GCP Firestore adapter', () => {
 	});
 
 	it('returns unconfigured for empty or placeholder project IDs and throws on getFirestore()', () => {
-		getServerConfigMock.mockReturnValue(
-			baseConfig({ googleCloudProject: 'your-gcp-project-id' })
-		);
+		getServerConfigMock.mockReturnValue(baseConfig({ googleCloudProject: 'your-gcp-project-id' }));
 		expect(getFirestoreStatus()).toEqual({
 			mode: 'unconfigured',
 			projectId: 'not-set',
@@ -93,9 +89,7 @@ describe('Light GCP Firestore adapter', () => {
 		expect(isValidFirestoreDocId('__reserved__')).toBe(false);
 		expect(isValidFirestoreDocId('x'.repeat(129))).toBe(false);
 
-		getServerConfigMock.mockReturnValue(
-			baseConfig({ firestoreEmulatorHost: 'localhost:8080' })
-		);
+		getServerConfigMock.mockReturnValue(baseConfig({ firestoreEmulatorHost: 'localhost:8080' }));
 		await expect(toggleTodo('user-1', 'bad/id', true)).rejects.toThrow('Invalid task id.');
 		await expect(deleteTodo('user-1', '__proto__')).rejects.toThrow('Invalid task id.');
 	});

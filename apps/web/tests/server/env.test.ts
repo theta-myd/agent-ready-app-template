@@ -24,8 +24,8 @@ const envMock = vi.hoisted(() => ({
 vi.mock('$app/env/private', () => envMock);
 
 import {
-	DEFAULT_ARCHITECTURE_VARIANT,
 	assertProductionAuthSecret,
+	DEFAULT_ARCHITECTURE_VARIANT,
 	getServerConfig
 } from '#lib/server/env.js';
 

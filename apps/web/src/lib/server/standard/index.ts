@@ -1,12 +1,12 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { ServerConfig } from '../env.js';
 import {
-	UNCONFIGURED_LIGHT_DATASTORE,
 	type ApiCaller,
 	type BackendAdapter,
 	type TenantSummary,
 	type TodoItem,
-	type TodosLoadResult
+	type TodosLoadResult,
+	UNCONFIGURED_LIGHT_DATASTORE
 } from '../types.js';
 import {
 	ApiUnavailableError,

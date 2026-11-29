@@ -22,24 +22,21 @@ describe('applySecurityHeaders', () => {
 		const csp = secured.headers.get('content-security-policy');
 		expect(csp).toContain("default-src 'self'");
 		expect(csp).toContain("frame-ancestors 'none'");
-		expect(csp).toContain('connect-src \'self\'');
+		expect(csp).toContain("connect-src 'self'");
 		expect(csp).not.toContain('ws:');
 	});
 
 	it('adds HSTS on HTTPS and allows ws/wss in dev CSP', () => {
 		const original = new Response('ok', { status: 200 });
-		const secured = applySecurityHeaders(
-			original,
-			new URL('https://agent-ready-app.a.run.app/'),
-			{ isDev: true, isApi: false }
-		);
+		const secured = applySecurityHeaders(original, new URL('https://agent-ready-app.a.run.app/'), {
+			isDev: true,
+			isApi: false
+		});
 
 		expect(secured.headers.get('strict-transport-security')).toBe(
 			'max-age=31536000; includeSubDomains'
 		);
-		expect(secured.headers.get('content-security-policy')).toContain(
-			"connect-src 'self' ws: wss:"
-		);
+		expect(secured.headers.get('content-security-policy')).toContain("connect-src 'self' ws: wss:");
 	});
 
 	it('adds Cache-Control: no-store for API responses unless already specified', () => {

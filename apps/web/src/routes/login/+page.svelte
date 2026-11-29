@@ -1,9 +1,9 @@
 <script lang="ts">
-	import GalleryVerticalEndIcon from '@lucide/svelte/icons/gallery-vertical-end';
-	import LoginForm from '#lib/components/login-form.svelte';
-	import type { PageProps } from './$types';
+import GalleryVerticalEndIcon from '@lucide/svelte/icons/gallery-vertical-end';
+import LoginForm from '#lib/components/login-form.svelte';
+import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+let { data }: PageProps = $props();
 </script>
 
 <svelte:head>

@@ -18,9 +18,7 @@ const { getServerConfigMock, adapterMock, getBackendAdapterMock, formatBackendEr
 			updateTodoTitle: vi.fn(),
 			deleteTodo: vi.fn(),
 			verifyTenantSwitch: vi.fn(),
-			formatError: vi.fn((err: unknown) =>
-				err instanceof Error ? err.message : String(err)
-			)
+			formatError: vi.fn((err: unknown) => (err instanceof Error ? err.message : String(err)))
 		};
 		return {
 			getServerConfigMock: vi.fn<() => ServerConfig>(),
@@ -117,7 +115,9 @@ describe('todos +page.server.ts', () => {
 			apiConfigured: false,
 			activeTenant: null,
 			tenants: [],
-			todos: [{ id: 't1', title: 'Write tests', completed: false, createdAt: 'now', updatedAt: 'now' }],
+			todos: [
+				{ id: 't1', title: 'Write tests', completed: false, createdAt: 'now', updatedAt: 'now' }
+			],
 			connectionError: null
 		};
 		vi.mocked(adapterMock.loadTodos).mockResolvedValueOnce(expected);
@@ -226,9 +226,9 @@ describe('todos +page.server.ts', () => {
 
 	it('gates switchTenant to Standard mode and persists active_tenant_id cookie', async () => {
 		const lightRejected = await actions.switchTenant(
-			makeActionEvent({ tenantId: '11111111-1111-1111-1111-111111111111' }) as unknown as Parameters<
-				typeof actions.switchTenant
-			>[0]
+			makeActionEvent({
+				tenantId: '11111111-1111-1111-1111-111111111111'
+			}) as unknown as Parameters<typeof actions.switchTenant>[0]
 		);
 		expect(isActionFailure(lightRejected) && lightRejected.status).toBe(400);
 

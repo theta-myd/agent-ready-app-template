@@ -72,9 +72,9 @@ describe('internal-jwt', () => {
 			nowSeconds: now
 		});
 
-		expect(() =>
-			verifyInternalUserToken(token, 'w'.repeat(32), { nowSeconds: now })
-		).toThrow('Invalid internal JWT signature.');
+		expect(() => verifyInternalUserToken(token, 'w'.repeat(32), { nowSeconds: now })).toThrow(
+			'Invalid internal JWT signature.'
+		);
 
 		const [header, payload, signature] = token.split('.');
 		const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<
@@ -100,13 +100,13 @@ describe('internal-jwt', () => {
 			ttlSeconds: 60
 		});
 
-		expect(() =>
-			verifyInternalUserToken(token, TEST_SECRET, { nowSeconds: now + 60 })
-		).toThrow('Internal JWT has expired.');
+		expect(() => verifyInternalUserToken(token, TEST_SECRET, { nowSeconds: now + 60 })).toThrow(
+			'Internal JWT has expired.'
+		);
 
-		expect(() =>
-			verifyInternalUserToken(token, TEST_SECRET, { nowSeconds: now - 10 })
-		).toThrow('Internal JWT iat is in the future.');
+		expect(() => verifyInternalUserToken(token, TEST_SECRET, { nowSeconds: now - 10 })).toThrow(
+			'Internal JWT iat is in the future.'
+		);
 
 		const noneHeader = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' }), 'utf8').toString(
 			'base64url'

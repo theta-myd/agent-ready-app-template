@@ -1,27 +1,27 @@
 <script lang="ts">
-	import { navigating, page } from '$app/state';
-	import AppSidebar from '#lib/components/app-sidebar.svelte';
-	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
-	import { Separator } from '#lib/components/ui/separator/index.js';
-	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import type { LayoutProps } from './$types';
+import AppSidebar from '#lib/components/app-sidebar.svelte';
+import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
+import { Separator } from '#lib/components/ui/separator/index.js';
+import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+import { navigating, page } from '$app/state';
+import type { LayoutProps } from './$types';
 
-	let { data, children }: LayoutProps = $props();
+let { data, children }: LayoutProps = $props();
 
-	const pageTitles: Record<string, string> = {
-		'/': 'Overview',
-		'/todos': 'TODO Sample',
-		'/licenses': 'Licenses'
-	};
+const pageTitles: Record<string, string> = {
+	'/': 'Overview',
+	'/todos': 'TODO Sample',
+	'/licenses': 'Licenses'
+};
 
-	const activePathname = $derived(navigating.to?.url.pathname ?? page.url.pathname);
+const activePathname = $derived(navigating.to?.url.pathname ?? page.url.pathname);
 
-	const currentTitle = $derived.by(() => {
-		if (activePathname in pageTitles) return pageTitles[activePathname];
-		const segment = activePathname.split('/').filter(Boolean).pop();
-		return segment ? segment.charAt(0).toUpperCase() + segment.slice(1) : 'Overview';
-	});
+const currentTitle = $derived.by(() => {
+	if (activePathname in pageTitles) return pageTitles[activePathname];
+	const segment = activePathname.split('/').filter(Boolean).pop();
+	return segment ? segment.charAt(0).toUpperCase() + segment.slice(1) : 'Overview';
+});
 </script>
 
 <Sidebar.Provider>

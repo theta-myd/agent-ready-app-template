@@ -1,4 +1,4 @@
-import { betterAuth, type BetterAuthOptions } from 'better-auth';
+import { type BetterAuthOptions, betterAuth } from 'better-auth';
 import { getMigrations } from 'better-auth/db/migration';
 import { createAuthSessionStore } from './backend.js';
 import { assertProductionAuthSecret, getServerConfig, type ServerConfig } from './env.js';
@@ -29,11 +29,7 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 
 	const isDevOrE2e = config.enableE2ePasswordAuth || process.env.NODE_ENV !== 'production';
 	const trustedOrigins = Array.from(
-		new Set([
-			config.appUrl,
-			config.betterAuthUrl,
-			...(isDevOrE2e ? ['http://localhost:5173'] : [])
-		])
+		new Set([config.appUrl, config.betterAuthUrl, ...(isDevOrE2e ? ['http://localhost:5173'] : [])])
 	);
 	const useSecureCookies = config.betterAuthUrl.startsWith('https://');
 
