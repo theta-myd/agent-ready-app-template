@@ -366,7 +366,7 @@ function standardComposeYaml(): string {
 # Start:
 #   docker compose up -d
 #
-# Reset PostgreSQL volume (re-runs docker/postgres/init.sql):
+# Reset PostgreSQL volume (re-runs docker/postgres/initdb.d/*.sql):
 #   docker compose down -v
 #
 # Windows with wslc (no compose subcommand):
@@ -374,7 +374,7 @@ function standardComposeYaml(): string {
 #     -e POSTGRES_DB=app \\
 #     -e POSTGRES_USER=migrator \\
 #     -e POSTGRES_PASSWORD=local-dev-migrator-password \\
-#     -v "$PWD/docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro" \\
+#     -v "$PWD/docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro" \\
 #     postgres:18-alpine
 
 services:
@@ -390,7 +390,7 @@ services:
     volumes:
       # PostgreSQL 18+ official image stores PGDATA under /var/lib/postgresql/18/docker
       - postgres-data:/var/lib/postgresql
-      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U migrator -d app"]
       interval: 5s

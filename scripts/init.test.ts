@@ -185,7 +185,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 				const compose = readFileSync(join(tempRoot, 'compose.yaml'), 'utf8');
 				expect(compose).toContain('postgres:18-alpine');
 				expect(compose).toContain('postgres-data:/var/lib/postgresql');
-				expect(compose).toContain('./docker/postgres/init.sql');
+				expect(compose).toContain('./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro');
 				expect(compose).not.toContain('firestore-emulator');
 				expect(compose).not.toContain('profiles:');
 

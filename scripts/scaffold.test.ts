@@ -212,7 +212,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 		}
 	});
 
-	it('scaffolds both (standard) with docker/postgres/init.sql, promoted infra, --with-ci, and --with-docs', () => {
+	it('scaffolds both (standard) with docker/postgres/initdb.d/01-init.sql, promoted infra, --with-ci, and --with-docs', () => {
 		const destDir = createEmptyTargetDir();
 		try {
 			const result = runScaffold({
@@ -238,7 +238,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, 'web-app/infra/aws'))).toBe(false);
 			expect(existsSync(join(destDir, 'web-app/infra/azure'))).toBe(false);
 			expect(existsSync(join(destDir, 'proto/todo/v1/todo.proto'))).toBe(true);
-			expect(existsSync(join(destDir, 'docker/postgres/init.sql'))).toBe(true);
+			expect(existsSync(join(destDir, 'docker/postgres/initdb.d/01-init.sql'))).toBe(true);
 			expect(existsSync(join(destDir, 'compose'))).toBe(false);
 			expect(existsSync(join(destDir, 'desktop/src-tauri/Cargo.toml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);

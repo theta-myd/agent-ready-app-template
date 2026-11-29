@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Rebranded repository and default identifiers from `lean-cloud-app-template` (`lean-cloud-app`) to **`agent-ready-app-template`** (`agent-ready-app`) and refreshed the concept to focus on an agent-ready Light/Standard starter that helps AI coding agents avoid repetitive architecture boilerplate.
 - Promoted selected Terraform IaC directly into `web-app/infra/` (removing unused `aws/`, `azure/`, and `gcp/` provider subdirectories) in both `bun run init` and `bunx` scaffolding.
-- Renamed `compose/` directory to `docker/` (`docker/postgres/init.sql`) while keeping `compose.yaml` at the repository root to avoid name ambiguity.
+- Renamed `compose/` directory to `docker/` and moved the local PostgreSQL init script to `docker/postgres/initdb.d/01-init.sql` (mounted as a directory in `compose.yaml`) while keeping `compose.yaml` at the repository root.
 
 ### Fixed
 

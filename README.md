@@ -129,7 +129,7 @@ agent-ready-app-template/
 │   ├── dependabot.yml
 │   └── release.yml
 ├── docker/
-│   └── postgres/              # Local PostgreSQL 18 init script (auth/app schemas & RLS roles)
+│   └── postgres/initdb.d/     # Local PostgreSQL 18 init scripts (`01-init.sql`: auth/app schemas & RLS roles)
 ├── docs/
 │   ├── adr/                   # OKF v0.3 Architecture Decision Records (English canonical)
 │   ├── architecture/          # .drawio / .drawio.svg architecture diagrams

@@ -129,7 +129,7 @@ agent-ready-app-template/
 │   ├── dependabot.yml
 │   └── release.yml
 ├── docker/
-│   └── postgres/              # ローカル PostgreSQL 18 初期化スクリプト（auth/app スキーマ & RLS ロール）
+│   └── postgres/initdb.d/     # ローカル PostgreSQL 18 初期化スクリプト（`01-init.sql`: auth/app スキーマ & RLS ロール）
 ├── docs/
 │   ├── adr/                   # OKF v0.3 準拠 ADR（英語正本）
 │   ├── architecture/          # .drawio / .drawio.svg アーキテクチャ図
