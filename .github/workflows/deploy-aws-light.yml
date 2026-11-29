@@ -1,0 +1,156 @@
+name: Deploy AWS Light (CDK + Lambda Web Functions)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target AWS Light environment"
+        type: choice
+        default: dev
+        options:
+          - dev
+          - prod
+      waf_mode:
+        description: "CloudFront WAF / pricing plan mode"
+        type: choice
+        default: none
+        options:
+          - none
+          - flat-rate-free
+          - pay-as-you-go
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-aws-light-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy AWS Light (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+      WAF_MODE: ${{ inputs.waf_mode }}
+      CODE_KEY: app/${{ github.sha }}.zip
+    steps:
+      - name: Validate AWS OIDC Configuration
+        env:
+          AWS_ROLE_TO_ASSUME: ${{ secrets.AWS_ROLE_TO_ASSUME || vars.AWS_ROLE_TO_ASSUME }}
+        run: |
+          if [ -z "$AWS_ROLE_TO_ASSUME" ]; then
+            echo "::error::Missing AWS_ROLE_TO_ASSUME secret/variable for environment '${TARGET_ENV}'. Deploy the GithubOidc stack first (see infra/aws/light/README.md)."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Load Environment Prefixes
+        working-directory: infra/aws/light
+        run: bun scripts/env-names.ts "$TARGET_ENV" >> "$GITHUB_ENV"
+
+      - name: Configure AWS Credentials (Keyless OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME || vars.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Build Lambda Web Function Bundle
+        working-directory: apps/web
+        run: |
+          bun install --frozen-lockfile
+          bun run bundle:lambda
+
+      - name: Install AWS Light CDK Dependencies
+        working-directory: infra/aws/light
+        run: bun install --frozen-lockfile
+
+      - name: Deploy Foundational Stacks (Data, Edge, Auth, Budget)
+        working-directory: infra/aws/light
+        env:
+          DOMAIN_NAME: ${{ vars.AWS_DOMAIN_NAME }}
+          HOSTED_ZONE_ID: ${{ vars.AWS_HOSTED_ZONE_ID }}
+          ZONE_NAME: ${{ vars.AWS_ZONE_NAME }}
+          ENABLE_GOOGLE_OAUTH: ${{ vars.ENABLE_GOOGLE_OAUTH || 'false' }}
+          BUDGET_ALERT_EMAIL: ${{ vars.AWS_BUDGET_ALERT_EMAIL }}
+        run: |
+          cdk_args=(-c "env=${TARGET_ENV}" -c "wafMode=${WAF_MODE}" -c "enableGoogleOAuth=${ENABLE_GOOGLE_OAUTH}")
+          stacks=("${STACK_PREFIX}Data" "${STACK_PREFIX}Auth" "${STACK_PREFIX}Budget")
+          if [ "$WAF_MODE" != "none" ] || [ -n "$DOMAIN_NAME" ]; then
+            stacks+=("${STACK_PREFIX}Edge")
+          fi
+          if [ -n "$DOMAIN_NAME" ]; then
+            cdk_args+=(-c "domainName=${DOMAIN_NAME}" -c "hostedZoneId=${HOSTED_ZONE_ID}" -c "zoneName=${ZONE_NAME}")
+          fi
+          if [ -n "$BUDGET_ALERT_EMAIL" ]; then
+            cdk_args+=(-c "budgetAlertEmail=${BUDGET_ALERT_EMAIL}")
+          fi
+          bun x cdk deploy "${stacks[@]}" --exclusively --require-approval never "${cdk_args[@]}"
+
+      - name: Upload Lambda Archive to CodeBucket
+        run: |
+          code_bucket=$(aws cloudformation describe-stacks \
+            --stack-name "${STACK_PREFIX}Data" \
+            --query "Stacks[0].Outputs[?OutputKey=='CodeBucketName'].OutputValue | [0]" \
+            --output text)
+          bundle_zip=""
+          for candidate in apps/web/dist/lambda.zip apps/web/build/lambda.zip apps/web/lambda.zip; do
+            if [ -f "$candidate" ]; then
+              bundle_zip="$candidate"
+              break
+            fi
+          done
+          if [ -z "$bundle_zip" ]; then
+            echo "::error::Could not locate Lambda zip produced by 'bun run bundle:lambda'."
+            exit 1
+          fi
+          aws s3 cp "$bundle_zip" "s3://${code_bucket}/${CODE_KEY}"
+          echo "CODE_BUCKET=${code_bucket}" >> "$GITHUB_ENV"
+
+      - name: Phase 1 — Deploy & Run Aurora DSQL Migrations Job
+        working-directory: infra/aws/light
+        env:
+          DOMAIN_NAME: ${{ vars.AWS_DOMAIN_NAME }}
+          HOSTED_ZONE_ID: ${{ vars.AWS_HOSTED_ZONE_ID }}
+          ZONE_NAME: ${{ vars.AWS_ZONE_NAME }}
+          ENABLE_GOOGLE_OAUTH: ${{ vars.ENABLE_GOOGLE_OAUTH || 'false' }}
+        run: |
+          extra_args=(-c "env=${TARGET_ENV}" -c "wafMode=${WAF_MODE}" -c "enableGoogleOAuth=${ENABLE_GOOGLE_OAUTH}")
+          if [ -n "$DOMAIN_NAME" ]; then
+            extra_args+=(-c "domainName=${DOMAIN_NAME}" -c "hostedZoneId=${HOSTED_ZONE_ID}" -c "zoneName=${ZONE_NAME}")
+          fi
+          ./scripts/deploy-light.sh migrations "${extra_args[@]}"
+
+      - name: Phase 2 — Roll Out Lambda Web Function Revision
+        working-directory: infra/aws/light
+        env:
+          DOMAIN_NAME: ${{ vars.AWS_DOMAIN_NAME }}
+          HOSTED_ZONE_ID: ${{ vars.AWS_HOSTED_ZONE_ID }}
+          ZONE_NAME: ${{ vars.AWS_ZONE_NAME }}
+          ENABLE_GOOGLE_OAUTH: ${{ vars.ENABLE_GOOGLE_OAUTH || 'false' }}
+        run: |
+          extra_args=(-c "env=${TARGET_ENV}" -c "wafMode=${WAF_MODE}" -c "enableGoogleOAuth=${ENABLE_GOOGLE_OAUTH}")
+          if [ -n "$DOMAIN_NAME" ]; then
+            extra_args+=(-c "domainName=${DOMAIN_NAME}" -c "hostedZoneId=${HOSTED_ZONE_ID}" -c "zoneName=${ZONE_NAME}")
+          fi
+          ./scripts/deploy-light.sh rollout "${extra_args[@]}"
+
+      - name: Write Deployment Summary
+        run: |
+          app_url=$(aws cloudformation describe-stacks \
+            --stack-name "${STACK_PREFIX}Web" \
+            --query "Stacks[0].Outputs[?OutputKey=='Url'].OutputValue | [0]" \
+            --output text)
+          {
+            echo "### AWS Light Deployment (${TARGET_ENV})"
+            echo "- **Region:** \`${AWS_REGION}\` (WAF mode: \`${WAF_MODE}\`)"
+            echo "- **Code Archive:** \`s3://${CODE_BUCKET}/${CODE_KEY}\`"
+            echo "- **Application URL:** ${app_url}"
+          } >> "$GITHUB_STEP_SUMMARY"

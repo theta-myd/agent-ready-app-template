@@ -1,0 +1,90 @@
+name: AWS CDK CI
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "infra/aws/**"
+      - ".github/workflows/aws-cdk-ci.yml"
+  pull_request:
+    paths:
+      - "infra/aws/**"
+      - ".github/workflows/aws-cdk-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-cdk-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  light:
+    name: Validate & Synth (AWS / light)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aws/light
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run check
+
+      - name: Lint & Format Check (Biome)
+        run: bun run lint
+
+      - name: Unit & Template Tests (Vitest)
+        run: bun run test
+
+      - name: Offline Synth & cdk-nag (dev)
+        run: |
+          bun run synth
+          bun run nag
+
+      - name: Offline Synth & cdk-nag (prod)
+        run: |
+          bun run synth -- -c env=prod
+          bun run nag
+
+  standard:
+    name: Validate & Synth (AWS / standard)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Detect AWS Standard CDK Project
+        id: detect
+        run: |
+          if [ -f infra/aws/standard/package.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "infra/aws/standard/package.json not present yet; skipping Standard CDK checks."
+          fi
+
+      - name: Setup Bun
+        if: steps.detect.outputs.exists == 'true'
+        uses: oven-sh/setup-bun@v2
+
+      - name: Validate & Synth AWS Standard CDK
+        if: steps.detect.outputs.exists == 'true'
+        working-directory: infra/aws/standard
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bun run lint
+          bun run test
+          bun run synth
+          bun run nag
+          bun run synth -- -c env=prod
+          bun run nag

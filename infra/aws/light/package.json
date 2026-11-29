@@ -1,0 +1,27 @@
+{
+  "name": "agent-ready-app-aws-light",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit -p .",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "synth": "scripts/synth-offline.sh",
+    "nag": "python3 -I scripts/nag-summary.py cdk.out",
+    "cdk": "cdk"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.275.0",
+    "cdk-nag": "3.0.2",
+    "constructs": "10.8.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.6",
+    "@types/node": "26.6.6",
+    "aws-cdk": "2.1148.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}
