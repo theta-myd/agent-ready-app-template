@@ -1,0 +1,294 @@
+<mxGraphModel adaptiveColors="auto" dx="1700" dy="980" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1700" pageHeight="980" math="0" shadow="0">
+  <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+
+    <mxCell id="title_banner" value="&lt;b style=&quot;font-size:16px;&quot;&gt;agent-ready-app-template — Standard Architecture (Azure)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#475569;&quot;&gt;VNet-Injected Container Apps + Internal Rust Connect RPC API + Private PostgreSQL 18 Flexible Server (FORCE RLS) | Default Region: japaneast (japanwest Burstable dev option) | Azure Bicep + AVM&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#cbd5e1;align=left;spacingLeft=16;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="15" width="1640" height="58" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="clients" value="&lt;b&gt;Clients&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="95" width="210" height="232" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_browser" value="&lt;b&gt;Web Browser&lt;/b&gt;&lt;br&gt;Home: shadcn-svelte (sidebar-07)&lt;br&gt;Login: shadcn-svelte (login-03)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=11;" vertex="1" parent="clients">
+      <mxGeometry x="12" y="38" width="186" height="82" as="geometry"/>
+    </mxCell>
+    <mxCell id="tauri_desktop" value="&lt;b&gt;Desktop App (Tauri)&lt;/b&gt;&lt;br&gt;Wraps apps/web&lt;br&gt;OAuth: OS Browser + Deep Link" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=11;" vertex="1" parent="clients">
+      <mxGeometry x="12" y="134" width="186" height="82" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="ext_id" value="&lt;b&gt;Optional External Identity&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;swimlaneFillColor=#ffffff;fontColor=#92400e;" vertex="1" parent="1">
+      <mxGeometry x="30" y="362" width="210" height="114" as="geometry"/>
+    </mxCell>
+    <mxCell id="google_oauth" value="&lt;b&gt;Google OAuth 2.0 (Optional)&lt;/b&gt;&lt;br&gt;Env-toggled on /login ($0)&lt;br&gt;openid / email / profile" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f59e0b;fontColor=#0f172a;fontSize=11;" vertex="1" parent="ext_id">
+      <mxGeometry x="12" y="36" width="186" height="66" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="cicd" value="&lt;b&gt;CI/CD (GitHub)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="545" width="210" height="350" as="geometry"/>
+    </mxCell>
+    <mxCell id="gh_actions" value="&lt;b&gt;GitHub Actions (OIDC)&lt;/b&gt;&lt;br&gt;Build linux/amd64 web &amp;amp; api&lt;br&gt;Push images to ACR&lt;br&gt;Run db-bootstrap Job&lt;br&gt;Run api-migrate Job&lt;br&gt;Bicep + AVM Deploy &amp;amp; Gitleaks" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;verticalAlign=bottom;spacingBottom=16;fontColor=#0f172a;fontSize=11;" vertex="1" parent="cicd">
+      <mxGeometry x="12" y="38" width="186" height="296" as="geometry"/>
+    </mxCell>
+    <mxCell id="gh_icon" value="" style="dashed=0;outlineConnect=0;html=1;align=center;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;shape=mxgraph.weblogos.github;" vertex="1" parent="cicd">
+      <mxGeometry x="81" y="64" width="48" height="48" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="azure_sub" value="&lt;b&gt;Microsoft Azure — Resource Group (Default: japaneast | Optional dev: japanwest Burstable Basv2 | Azure Bicep + AVM)&lt;/b&gt;" style="swimlane;startSize=32;rounded=1;whiteSpace=wrap;html=1;fillColor=#0078D4;strokeColor=#005A9E;fontColor=#ffffff;swimlaneFillColor=#f8fbff;" vertex="1" parent="1">
+      <mxGeometry x="305" y="95" width="1365" height="800" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="edge_box" value="&lt;b&gt;Edge Ingress (Configurable edgeMode)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f3ff;strokeColor=#7c3aed;swimlaneFillColor=#ffffff;fontColor=#5b21b6;" vertex="1" parent="azure_sub">
+      <mxGeometry x="20" y="45" width="275" height="232" as="geometry"/>
+    </mxCell>
+    <mxCell id="edge_direct_card" value="&lt;b&gt;Default: edgeMode = direct&lt;/b&gt;&lt;br&gt;ACA Managed External HTTPS Ingress&lt;br&gt;TLS 1.2/1.3 | allowInsecure: false&lt;br&gt;Zero Front Door / AppGW fixed cost" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#93c5fd;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="edge_box">
+      <mxGeometry x="12" y="38" width="251" height="86" as="geometry"/>
+    </mxCell>
+    <mxCell id="edge_direct_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/other/Worker_Container_App.svg;" vertex="1" parent="edge_box">
+      <mxGeometry x="18" y="64" width="34" height="33" as="geometry"/>
+    </mxCell>
+    <mxCell id="edge_waf_card" value="&lt;b&gt;Optional prod: app-gateway-waf&lt;/b&gt;&lt;br&gt;Application Gateway WAF_v2 (OWASP)&lt;br&gt;Internal-only ACA Environment&lt;br&gt;+$250–$300/mo (Enterprise WAF)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c4b5fd;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="edge_box">
+      <mxGeometry x="12" y="134" width="251" height="86" as="geometry"/>
+    </mxCell>
+    <mxCell id="edge_waf_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/networking/Application_Gateways.svg;" vertex="1" parent="edge_box">
+      <mxGeometry x="18" y="160" width="34" height="34" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="auth_box" value="&lt;b&gt;Primary Azure Identity (OIDC)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#0078D4;swimlaneFillColor=#ffffff;fontColor=#004578;" vertex="1" parent="azure_sub">
+      <mxGeometry x="20" y="295" width="275" height="156" as="geometry"/>
+    </mxCell>
+    <mxCell id="entra_card" value="&lt;b&gt;Microsoft Entra ID (Workforce)&lt;/b&gt;&lt;br&gt;Better Auth microsoft provider&lt;br&gt;Env-toggled with Google OAuth&lt;br&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;Entra External ID (CIAM) not verified&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#93c5fd;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="auth_box">
+      <mxGeometry x="12" y="38" width="251" height="104" as="geometry"/>
+    </mxCell>
+    <mxCell id="entra_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/identity/Azure_Active_Directory.svg;" vertex="1" parent="auth_box">
+      <mxGeometry x="18" y="73" width="34" height="31" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="supply_box" value="&lt;b&gt;Supply Chain &amp;amp; Managed Identities&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="azure_sub">
+      <mxGeometry x="20" y="470" width="275" height="310" as="geometry"/>
+    </mxCell>
+    <mxCell id="acr_card" value="&lt;b&gt;Azure Container Registry&lt;/b&gt;&lt;br&gt;dev: Basic (~$5) | prod: Std/Prem&lt;br&gt;linux/amd64 (web &amp;amp; api images)&lt;br&gt;anonymousPull: false | UAMI AcrPull" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="supply_box">
+      <mxGeometry x="12" y="38" width="251" height="102" as="geometry"/>
+    </mxCell>
+    <mxCell id="acr_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/containers/Container_Registries.svg;" vertex="1" parent="supply_box">
+      <mxGeometry x="18" y="73" width="34" height="30" as="geometry"/>
+    </mxCell>
+    <mxCell id="uami_card" value="&lt;b&gt;Scoped Managed Identities&lt;/b&gt;&lt;br&gt;• id-web (web KV secrets + AcrPull)&lt;br&gt;• id-api (api KV secrets + AcrPull)&lt;br&gt;• id-migrate (Job secrets + AcrPull)&lt;br&gt;• id-deploy (GitHub OIDC Federated)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c4b5fd;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="supply_box">
+      <mxGeometry x="12" y="156" width="251" height="138" as="geometry"/>
+    </mxCell>
+    <mxCell id="uami_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/identity/Entra_Managed_Identities.svg;" vertex="1" parent="supply_box">
+      <mxGeometry x="18" y="209" width="34" height="30" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="vnet_box" value="&lt;b&gt;Virtual Network (10.0.0.0/16) — Private Database Access &amp;amp; Internal East-West Isolation (NSG Protected)&lt;/b&gt;" style="swimlane;startSize=30;rounded=1;dashed=1;dashPattern=8 4;whiteSpace=wrap;html=1;fillColor=#e6f4ea;strokeColor=#1e8e3e;swimlaneFillColor=#f7fcf8;fontColor=#137333;" vertex="1" parent="azure_sub">
+      <mxGeometry x="320" y="45" width="1025" height="575" as="geometry"/>
+    </mxCell>
+    <mxCell id="vnet_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/networking/Virtual_Networks.svg;" vertex="1" parent="vnet_box">
+      <mxGeometry x="978" y="5" width="34" height="20" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="snet_aca" value="&lt;b&gt;snet-aca (/23, Microsoft.App/environments) — Container Apps (Consumption)&lt;/b&gt;" style="swimlane;startSize=26;rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f2fe;strokeColor=#0284c7;swimlaneFillColor=#ffffff;fontColor=#075985;" vertex="1" parent="vnet_box">
+      <mxGeometry x="18" y="46" width="654" height="512" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="aca_web_box" value="&lt;b&gt;Container App: web (apps/web)&lt;/b&gt;" style="swimlane;startSize=24;rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;swimlaneFillColor=#ffffff;fontColor=#1e40af;" vertex="1" parent="snet_aca">
+      <mxGeometry x="14" y="60" width="290" height="284" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/other/Worker_Container_App.svg;" vertex="1" parent="aca_web_box">
+      <mxGeometry x="10" y="32" width="30" height="29" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_meta" value="&lt;b&gt;SvelteKit BFF (:8080)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;linux/amd64 | adapter-bun | external: true&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="aca_web_box">
+      <mxGeometry x="46" y="29" width="234" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_auth_box" value="&lt;b&gt;Better Auth (PostgreSQL DB Sessions)&lt;/b&gt;&lt;br&gt;Entra ID (Workforce) / Google OAuth + Allowlist&lt;br&gt;Connects to auth schema as auth_user&lt;br&gt;Instant per-device session revocation" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#6366f1;fontColor=#0f172a;fontSize=10;" vertex="1" parent="aca_web_box">
+      <mxGeometry x="10" y="72" width="270" height="94" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_rpc_box" value="&lt;b&gt;Connect RPC Client (Layer 2 &amp;amp; 3)&lt;/b&gt;&lt;br&gt;Signs 60s HMAC-SHA256 x-app-user-token&lt;br&gt;Calls http://api via built-in Envoy ($0)&lt;br&gt;UAMI: id-web (Key Vault + AcrPull)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontColor=#0f172a;fontSize=10;" vertex="1" parent="aca_web_box">
+      <mxGeometry x="10" y="178" width="270" height="94" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="aca_api_box" value="&lt;b&gt;Container App: api (apps/api — Internal Only)&lt;/b&gt;" style="swimlane;startSize=24;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#ea580c;swimlaneFillColor=#ffffff;fontColor=#9a3412;" vertex="1" parent="snet_aca">
+      <mxGeometry x="350" y="60" width="290" height="284" as="geometry"/>
+    </mxCell>
+    <mxCell id="api_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/other/Worker_Container_App.svg;" vertex="1" parent="aca_api_box">
+      <mxGeometry x="10" y="32" width="30" height="29" as="geometry"/>
+    </mxCell>
+    <mxCell id="api_meta" value="&lt;b&gt;Rust Connect RPC (:8080)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;linux/amd64 | Distroless | external: false&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="aca_api_box">
+      <mxGeometry x="46" y="29" width="234" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="api_l12_box" value="&lt;b&gt;Layer 1 &amp;amp; 2: Internal Ingress Boundary&lt;/b&gt;&lt;br&gt;external: false (404 from internet &amp;amp; VNet)&lt;br&gt;Reachable only via Envoy inside ACA env&lt;br&gt;Optional INTERNAL_API_KEY header" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#fb923c;fontColor=#0f172a;fontSize=10;" vertex="1" parent="aca_api_box">
+      <mxGeometry x="10" y="72" width="270" height="94" as="geometry"/>
+    </mxCell>
+    <mxCell id="api_l34_box" value="&lt;b&gt;Layer 3 &amp;amp; 4: User Assertion &amp;amp; RLS TX&lt;/b&gt;&lt;br&gt;Verifies x-app-user-token + tenant_memberships&lt;br&gt;TX: set_config(&apos;app.current_tenant_id&apos;, $1, true)&lt;br&gt;Connects to app schema as app_user (sqlx)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;strokeColor=#ef4444;fontColor=#0f172a;fontSize=10;" vertex="1" parent="aca_api_box">
+      <mxGeometry x="10" y="178" width="270" height="94" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="aca_jobs_box" value="&lt;b&gt;Container Apps Jobs (Manual Trigger, VNet-Injected, UAMI: id-migrate)&lt;/b&gt;" style="swimlane;startSize=24;rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="snet_aca">
+      <mxGeometry x="14" y="362" width="626" height="136" as="geometry"/>
+    </mxCell>
+    <mxCell id="job_bootstrap" value="&lt;b&gt;Job: db-bootstrap&lt;/b&gt;&lt;br&gt;Creates auth / app / migrations schemas&lt;br&gt;Creates migrator / auth_user / app_user&lt;br&gt;(pgadmin used deploy-time only)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;spacingLeft=48;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10;" vertex="1" parent="aca_jobs_box">
+      <mxGeometry x="12" y="36" width="292" height="92" as="geometry"/>
+    </mxCell>
+    <mxCell id="job_boot_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/containers/Container_Instances.svg;" vertex="1" parent="aca_jobs_box">
+      <mxGeometry x="20" y="65" width="32" height="34" as="geometry"/>
+    </mxCell>
+    <mxCell id="job_migrate" value="&lt;b&gt;Job: api-migrate&lt;/b&gt;&lt;br&gt;Runs sqlx::migrate! as migrator role&lt;br&gt;search_path = migrations (no CREATE public)&lt;br&gt;Executed sequentially before app rollout" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;spacingLeft=48;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10;" vertex="1" parent="aca_jobs_box">
+      <mxGeometry x="322" y="36" width="292" height="92" as="geometry"/>
+    </mxCell>
+    <mxCell id="job_mig_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/containers/Container_Instances.svg;" vertex="1" parent="aca_jobs_box">
+      <mxGeometry x="330" y="65" width="32" height="34" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="snet_pg" value="&lt;b&gt;snet-pg (/27, Delegated — Private DB)&lt;/b&gt;" style="swimlane;startSize=26;rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#059669;swimlaneFillColor=#ffffff;fontColor=#065f46;" vertex="1" parent="vnet_box">
+      <mxGeometry x="692" y="46" width="315" height="512" as="geometry"/>
+    </mxCell>
+    <mxCell id="pg_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/databases/Azure_Database_PostgreSQL_Server.svg;" vertex="1" parent="snet_pg">
+      <mxGeometry x="14" y="38" width="30" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="pg_meta" value="&lt;b&gt;Azure PostgreSQL 18 Flexible Server&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;Zero Public IP | Private VNet Integration&lt;br&gt;TLS 1.3 (sslmode=verify-full + Azure Root CA)&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="snet_pg">
+      <mxGeometry x="50" y="34" width="254" height="48" as="geometry"/>
+    </mxCell>
+    <mxCell id="pg_auth_schema" value="&lt;b&gt;auth Schema (Better Auth)&lt;/b&gt;&lt;br&gt;Role: auth_user (NOSUPERUSER NOBYPASSRLS)&lt;br&gt;DML on auth.* only | Zero access to app.*" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#6366f1;fontColor=#0f172a;fontSize=10;" vertex="1" parent="snet_pg">
+      <mxGeometry x="14" y="96" width="287" height="74" as="geometry"/>
+    </mxCell>
+    <mxCell id="pg_app_schema" value="&lt;b&gt;app Schema (Layer 4: FORCE RLS)&lt;/b&gt;&lt;br&gt;Role: app_user (NOSUPERUSER NOBYPASSRLS)&lt;br&gt;ENABLE &amp;amp; FORCE ROW LEVEL SECURITY&lt;br&gt;Fail-closed tenant_id = current_setting(...)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;strokeColor=#ef4444;fontColor=#0f172a;fontSize=10;" vertex="1" parent="snet_pg">
+      <mxGeometry x="14" y="182" width="287" height="86" as="geometry"/>
+    </mxCell>
+    <mxCell id="pg_auth_mode" value="&lt;b&gt;DB Auth: Option A (Baseline) + Option B Blueprint&lt;/b&gt;&lt;br&gt;Baseline: SCRAM-SHA-256 + Key Vault UAMI refs&lt;br&gt;Downstream (ADR-0006 §4.5): Passwordless Entra&lt;br&gt;Managed Identity token refresh (pg / sqlx)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#34d399;fontColor=#0f172a;fontSize=10;" vertex="1" parent="snet_pg">
+      <mxGeometry x="14" y="280" width="287" height="86" as="geometry"/>
+    </mxCell>
+    <mxCell id="dns_nsg_card" value="&lt;b&gt;Private DNS Zone &amp;amp; NSG&lt;/b&gt;&lt;br&gt;privatelink.postgres.database.azure.com&lt;br&gt;NSG: Allow TCP 5432 from snet-aca only&lt;br&gt;Deny all other inbound traffic" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6ee7b7;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10;" vertex="1" parent="snet_pg">
+      <mxGeometry x="14" y="380" width="287" height="114" as="geometry"/>
+    </mxCell>
+    <mxCell id="dns_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/networking/DNS_Zones.svg;" vertex="1" parent="snet_pg">
+      <mxGeometry x="22" y="398" width="32" height="32" as="geometry"/>
+    </mxCell>
+    <mxCell id="nsg_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/networking/Network_Security_Groups.svg;" vertex="1" parent="snet_pg">
+      <mxGeometry x="24" y="442" width="28" height="34" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="kv_box" value="&lt;b&gt;Secrets Management (Azure Key Vault)&lt;/b&gt;" style="swimlane;startSize=26;rounded=1;whiteSpace=wrap;html=1;fillColor=#faf5ff;strokeColor=#9333ea;swimlaneFillColor=#ffffff;fontColor=#6b21a8;" vertex="1" parent="azure_sub">
+      <mxGeometry x="320" y="638" width="505" height="142" as="geometry"/>
+    </mxCell>
+    <mxCell id="kv_card" value="&lt;b&gt;Azure Key Vault (Standard, RBAC, Purge Protection)&lt;/b&gt;&lt;br&gt;• id-web: better-auth-secret, auth-db-url, jwt-secret, microsoft/google secrets&lt;br&gt;• id-api: app-db-url, internal-api-jwt-secret (+ optional internal-api-key)&lt;br&gt;• id-migrate: pgadmin / migrator URLs &amp;amp; role passwords (Jobs only)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d8b4fe;spacingLeft=58;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10;" vertex="1" parent="kv_box">
+      <mxGeometry x="12" y="34" width="481" height="96" as="geometry"/>
+    </mxCell>
+    <mxCell id="kv_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/security/Key_Vaults.svg;" vertex="1" parent="kv_box">
+      <mxGeometry x="20" y="63" width="38" height="38" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="obs_box" value="&lt;b&gt;Observability, Diagnostics &amp;amp; Cost Guardrails&lt;/b&gt;" style="swimlane;startSize=26;rounded=1;whiteSpace=wrap;html=1;fillColor=#fdf2f8;strokeColor=#db2777;swimlaneFillColor=#ffffff;fontColor=#9d174d;" vertex="1" parent="azure_sub">
+      <mxGeometry x="845" y="638" width="500" height="142" as="geometry"/>
+    </mxCell>
+    <mxCell id="obs_card" value="&lt;b&gt;Log Analytics + Optional App Insights + Consumption Budget&lt;/b&gt;&lt;br&gt;• Container Apps, Job execution &amp;amp; PostgreSQL diagnostic logs&lt;br&gt;• Budget alerts at 50% / 75% / 100% (RG scope)&lt;br&gt;• Dev cost control: Stop PG Flexible Server (7d) or japanwest Basv2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f9a8d4;spacingLeft=58;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10;" vertex="1" parent="obs_box">
+      <mxGeometry x="12" y="34" width="476" height="96" as="geometry"/>
+    </mxCell>
+    <mxCell id="law_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/analytics/Log_Analytics_Workspaces.svg;" vertex="1" parent="obs_box">
+      <mxGeometry x="22" y="46" width="30" height="30" as="geometry"/>
+    </mxCell>
+    <mxCell id="budget_icon" value="" style="image;aspect=fixed;html=1;align=center;fontSize=12;image=https://app.diagrams.net/img/lib/azure2/management_governance/Cost_Management_and_Billing.svg;" vertex="1" parent="obs_box">
+      <mxGeometry x="22" y="84" width="30" height="30" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="e_client_edge" value="HTTPS (TLS 1.2/1.3)&lt;br&gt;HttpOnly Session Cookie" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#0284c7;strokeWidth=2;fontColor=#0369a1;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="clients" target="edge_box">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="272" y="211"/>
+          <mxPoint x="272" y="211"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_google_web" value="OAuth 2.0&lt;br&gt;(Optional)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;html=1;strokeColor=#d97706;strokeWidth=1.5;fontColor=#92400e;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ext_id" target="auth_box">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="272" y="445"/>
+          <mxPoint x="272" y="445"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_gh_supply" value="OIDC + Push + Bicep" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.8;fontColor=#334155;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="cicd" target="supply_box">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="272" y="720"/>
+          <mxPoint x="272" y="720"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_edge_web" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#0284c7;strokeWidth=2;fontColor=#0369a1;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="azure_sub" source="edge_box" target="aca_web_box">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="308" y="161"/>
+          <mxPoint x="308" y="220"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_web_entra" value="OIDC" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#0078D4;strokeWidth=1.6;fontColor=#004578;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="azure_sub" source="web_auth_box" target="entra_card">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="308" y="250"/>
+          <mxPoint x="308" y="385"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_web_api" value="Envoy&lt;br&gt;http://api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#16a34a;strokeWidth=2;fontColor=#15803d;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="snet_aca" source="web_rpc_box" target="aca_api_box">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="328" y="271"/>
+          <mxPoint x="328" y="186"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_web_pg" value="auth_user (TLS 1.3)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6366f1;strokeWidth=1.6;fontColor=#4338ca;fontSize=9.5;labelBackgroundColor=#ffffff;" edge="1" parent="vnet_box" source="web_auth_box" target="pg_auth_schema">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="342" y="220"/>
+          <mxPoint x="342" y="88"/>
+          <mxPoint x="680" y="88"/>
+          <mxPoint x="680" y="179"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_api_pg" value="app_user&lt;br&gt;(FORCE RLS)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#dc2626;strokeWidth=2;fontColor=#b91c1c;fontSize=9.5;labelBackgroundColor=#ffffff;" edge="1" parent="vnet_box" source="api_l34_box" target="pg_app_schema">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="680" y="317"/>
+          <mxPoint x="680" y="271"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_jobs_pg" value="DDL / Migrate" style="edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;html=1;strokeColor=#475569;strokeWidth=1.6;fontColor=#334155;fontSize=9.5;labelBackgroundColor=#ffffff;" edge="1" parent="vnet_box" source="aca_jobs_box" target="snet_pg">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="680" y="471"/>
+          <mxPoint x="680" y="471"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_vnet_kv" value="Key Vault Secret Refs (UAMI)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;html=1;strokeColor=#9333ea;strokeWidth=1.6;fontColor=#6b21a8;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="azure_sub" source="vnet_box" target="kv_box">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="572" y="628"/>
+          <mxPoint x="572" y="628"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_vnet_obs" value="Logs &amp;amp; Diagnostics" style="edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;html=1;strokeColor=#db2777;strokeWidth=1.6;fontColor=#9d174d;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="azure_sub" source="vnet_box" target="obs_box">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="1095" y="628"/>
+          <mxPoint x="1095" y="628"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+  </root>
+</mxGraphModel>
