@@ -1,22 +1,57 @@
 import type { ServerConfig } from '../env.js';
-import type { ApiCaller, BackendAdapter, TodoItem, TodosLoadResult } from '../types.js';
+import type {
+	ApiCaller,
+	BackendAdapter,
+	LightDatastoreStatus,
+	TodoItem,
+	TodosLoadResult
+} from '../types.js';
+import { resolveLightDatastoreProvider } from './aws/config.js';
 import {
-	createTodo as createFirestoreTodo,
-	deleteTodo as deleteFirestoreTodo,
-	FirestoreUnavailableError,
-	getFirestoreStatus,
-	listTodos as listFirestoreTodos,
-	toggleTodo as toggleFirestoreTodo,
-	updateTodoTitle as updateFirestoreTodoTitle
-} from './gcp/firestore.js';
+	createTodo as createDsqlTodo,
+	deleteTodo as deleteDsqlTodo,
+	formatDsqlError,
+	getDsqlStatus,
+	listTodos as listDsqlTodos,
+	toggleTodo as toggleDsqlTodo,
+	updateTodoTitle as updateDsqlTodoTitle
+} from './aws/dsql.js';
+
+function getFirestoreStatusSync(config: ServerConfig): LightDatastoreStatus {
+	if (config.firestoreEmulatorHost) {
+		return {
+			mode: 'emulator',
+			projectId: config.googleCloudProject || 'agent-ready-app-local',
+			emulatorHost: config.firestoreEmulatorHost
+		};
+	}
+
+	if (config.googleCloudProject && !config.googleCloudProject.startsWith('your-gcp-project-id')) {
+		return {
+			mode: 'cloud',
+			projectId: config.googleCloudProject,
+			emulatorHost: null
+		};
+	}
+
+	return {
+		mode: 'unconfigured',
+		projectId: 'not-set',
+		emulatorHost: null
+	};
+}
+
+// Lazy-load the GCP Firestore SDK only when Firestore is active so AWS Lambda Web Functions
+// bundles never evaluate `@google-cloud/firestore` (or its gRPC/OpenTelemetry CJS tree) at startup.
+const loadFirestoreModule = () => import('./gcp/firestore.js');
 
 /**
- * Light architecture backend adapter (Google Cloud: Stateless JWE Cookie + Cloud Firestore).
+ * Light architecture backend adapter.
  *
- * Cloud-specific Light implementations live under `src/lib/server/light/<cloud>/`
- * (e.g., `gcp/firestore.ts` today; future `aws/` for Aurora DSQL + DB-backed sessions).
- * This entire `light/` directory is removed when initializing a Standard project via
- * `bun run init --variant=standard`.
+ * Uses Better Auth in Stateless JWE Cookie mode (0 DB reads per session check) across
+ * both GCP (Cloud Firestore under `gcp/firestore.ts`) and AWS (Amazon Aurora DSQL under
+ * `aws/dsql.ts`). This entire `light/` directory is removed when initializing a Standard
+ * project via `bun run init --variant=standard`.
  */
 export const lightBackend: BackendAdapter = {
 	variant: 'light',
@@ -30,15 +65,18 @@ export const lightBackend: BackendAdapter = {
 	},
 
 	getHealth(config: ServerConfig) {
+		const status = lightBackend.getLightDatastoreStatus(config);
 		return {
 			status: 'ok',
 			architecture: 'light',
-			firestore: getFirestoreStatus(config).mode
+			firestore: status.mode
 		};
 	},
 
 	getLightDatastoreStatus(config: ServerConfig) {
-		return getFirestoreStatus(config);
+		return resolveLightDatastoreProvider(config) === 'dsql'
+			? getDsqlStatus()
+			: getFirestoreStatusSync(config);
 	},
 
 	async resolveOptionalActiveTenant() {
@@ -50,11 +88,13 @@ export const lightBackend: BackendAdapter = {
 		_preferredTenantId: string | null | undefined,
 		config: ServerConfig
 	): Promise<TodosLoadResult> {
-		const firestore = getFirestoreStatus(config);
-		if (firestore.mode === 'unconfigured' || !user) {
+		const provider = resolveLightDatastoreProvider(config);
+		const datastoreStatus = provider === 'dsql' ? getDsqlStatus() : getFirestoreStatusSync(config);
+
+		if (datastoreStatus.mode === 'unconfigured' || !user) {
 			return {
 				architecture: 'light',
-				firestore,
+				firestore: datastoreStatus,
 				apiConfigured: false,
 				activeTenant: null,
 				tenants: [],
@@ -64,10 +104,13 @@ export const lightBackend: BackendAdapter = {
 		}
 
 		try {
-			const todos = await listFirestoreTodos(user.id, config);
+			const todos =
+				provider === 'dsql'
+					? await listDsqlTodos(user.id)
+					: await (await loadFirestoreModule()).listTodos(user.id, config);
 			return {
 				architecture: 'light',
-				firestore,
+				firestore: datastoreStatus,
 				apiConfigured: false,
 				activeTenant: null,
 				tenants: [],
@@ -77,7 +120,7 @@ export const lightBackend: BackendAdapter = {
 		} catch (err) {
 			return {
 				architecture: 'light',
-				firestore,
+				firestore: datastoreStatus,
 				apiConfigured: false,
 				activeTenant: null,
 				tenants: [],
@@ -93,7 +136,11 @@ export const lightBackend: BackendAdapter = {
 		_preferredTenantId: string | null | undefined,
 		config: ServerConfig
 	): Promise<TodoItem> {
-		return createFirestoreTodo(user.id, title, config);
+		if (resolveLightDatastoreProvider(config) === 'dsql') {
+			return createDsqlTodo(user.id, title);
+		}
+		const { createTodo } = await loadFirestoreModule();
+		return createTodo(user.id, title, config);
 	},
 
 	async toggleTodo(
@@ -103,7 +150,12 @@ export const lightBackend: BackendAdapter = {
 		_preferredTenantId: string | null | undefined,
 		config: ServerConfig
 	): Promise<void> {
-		await toggleFirestoreTodo(user.id, id, completed, config);
+		if (resolveLightDatastoreProvider(config) === 'dsql') {
+			await toggleDsqlTodo(user.id, id, completed);
+			return;
+		}
+		const { toggleTodo } = await loadFirestoreModule();
+		await toggleTodo(user.id, id, completed, config);
 	},
 
 	async updateTodoTitle(
@@ -113,7 +165,12 @@ export const lightBackend: BackendAdapter = {
 		_preferredTenantId: string | null | undefined,
 		config: ServerConfig
 	): Promise<void> {
-		await updateFirestoreTodoTitle(user.id, id, title, config);
+		if (resolveLightDatastoreProvider(config) === 'dsql') {
+			await updateDsqlTodoTitle(user.id, id, title);
+			return;
+		}
+		const { updateTodoTitle } = await loadFirestoreModule();
+		await updateTodoTitle(user.id, id, title, config);
 	},
 
 	async deleteTodo(
@@ -122,7 +179,12 @@ export const lightBackend: BackendAdapter = {
 		_preferredTenantId: string | null | undefined,
 		config: ServerConfig
 	): Promise<void> {
-		await deleteFirestoreTodo(user.id, id, config);
+		if (resolveLightDatastoreProvider(config) === 'dsql') {
+			await deleteDsqlTodo(user.id, id);
+			return;
+		}
+		const { deleteTodo } = await loadFirestoreModule();
+		await deleteTodo(user.id, id, config);
 	},
 
 	async verifyTenantSwitch() {
@@ -130,11 +192,14 @@ export const lightBackend: BackendAdapter = {
 	},
 
 	formatError(err: unknown, config: ServerConfig): string {
-		if (err instanceof FirestoreUnavailableError) {
+		if (resolveLightDatastoreProvider(config) === 'dsql') {
+			return formatDsqlError(err);
+		}
+		if (err instanceof Error && err.name === 'FirestoreUnavailableError') {
 			return err.message;
 		}
 		const detail = err instanceof Error ? err.message : String(err);
-		const firestoreMode = getFirestoreStatus(config).mode;
+		const firestoreMode = getFirestoreStatusSync(config).mode;
 		if (firestoreMode === 'emulator') {
 			return `Could not reach the Firestore Emulator. Start it with "docker compose up -d" (macOS/Linux) or "wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080" (Windows). (${detail})`;
 		}

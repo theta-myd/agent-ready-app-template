@@ -11,6 +11,8 @@
 		"licenses:generate": "bun scripts/generate-licenses.ts",
 		"dev": "bun scripts/generate-licenses.ts && vite dev",
 		"build": "bun scripts/generate-licenses.ts && vite build && bun scripts/generate-licenses.ts --txt build/licenses.txt",
+		"build:lambda": "SVELTEKIT_ADAPTER=node bun scripts/generate-licenses.ts && SVELTEKIT_ADAPTER=node vite build && bun scripts/generate-licenses.ts --txt build/licenses.txt",
+		"bundle:lambda": "bun run build:lambda && bun scripts/bundle-lambda.ts",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "bun scripts/generate-licenses.ts && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -22,6 +24,8 @@
 		"test:e2e": "playwright test"
 	},
 	"devDependencies": {
+		"@aws-sdk/client-secrets-manager": "^3.1179.0",
+		"@aws-sdk/client-ssm": "^3.1179.0",
 		"@biomejs/biome": "2.6.9",
 		"@bufbuild/protoc-gen-es": "^2.17.0",
 		"@fontsource-variable/geist": "^5.3.0",
@@ -29,9 +33,11 @@
 		"@lucide/svelte": "^1.82.0",
 		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-bun": "^1.0.3",
+		"@sveltejs/adapter-node": "^6.0.6",
 		"@sveltejs/kit": "^3.2.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@tailwindcss/vite": "^4.3.5",
+		"@types/node": "^26.6.11",
 		"@types/pg": "^8.23.1",
 		"bits-ui": "^2.20.0",
 		"cn": "^0.5.0",
@@ -46,12 +52,14 @@
 		"vitest": "^5.1.2"
 	},
 	"dependencies": {
+		"@aws-sdk/dsql-signer": "^3.1179.0",
 		"@bufbuild/protobuf": "^2.17.0",
 		"@connectrpc/connect": "^2.3.0",
 		"@connectrpc/connect-web": "^2.3.0",
 		"@google-cloud/firestore": "^9.4.1",
 		"better-auth": "^1.7.28",
 		"mode-watcher": "^1.1.0",
-		"pg": "^8.23.1"
+		"pg": "^8.23.1",
+		"postgres": "^4.1.1"
 	}
 }
