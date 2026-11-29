@@ -250,6 +250,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, 'apps/desktop/src-tauri/Cargo.toml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/scripts-ci.yml'))).toBe(false);
 			expect(
 				readFileSync(join(destDir, '.github/workflows/terraform-validate.yml'), 'utf8')
 			).toContain('working-directory: infra');

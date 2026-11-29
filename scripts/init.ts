@@ -732,17 +732,54 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		);
 	}
 
+	addDelete('.github/workflows/scripts-ci.yml', 'Remove template-repository scripts CI workflow');
+
 	if (existsSync(dependabotPath)) {
+		const keepApi = options.variant === 'standard' || options.keepApi;
 		addWrite(
 			'.github/dependabot.yml',
-			'Update Terraform Dependabot directory to /infra',
+			'Simplify Dependabot config for promoted /infra directory',
 			() => {
-				const src = readFileSync(dependabotPath, 'utf8');
-				writeFileSync(
-					dependabotPath,
-					src.replaceAll('directory: "/infra/gcp"', 'directory: "/infra"'),
-					'utf8'
+				const lines = [
+					'version: 2',
+					'updates:',
+					'  - package-ecosystem: "github-actions"',
+					'    directory: "/"',
+					'    schedule:',
+					'      interval: "weekly"',
+					'',
+					'  - package-ecosystem: "terraform"',
+					'    directory: "/infra"',
+					'    schedule:',
+					'      interval: "weekly"',
+					'',
+					'  - package-ecosystem: "npm"',
+					'    directory: "/apps/web"',
+					'    schedule:',
+					'      interval: "weekly"',
+					'',
+					'  - package-ecosystem: "npm"',
+					'    directory: "/apps/desktop"',
+					'    schedule:',
+					'      interval: "weekly"',
+					''
+				];
+				if (keepApi) {
+					lines.push(
+						'  - package-ecosystem: "cargo"',
+						'    directory: "/apps/api"',
+						'    schedule:',
+						'      interval: "weekly"',
+						''
+					);
+				}
+				lines.push(
+					'  - package-ecosystem: "cargo"',
+					'    directory: "/apps/desktop/src-tauri"',
+					'    schedule:',
+					'      interval: "weekly"'
 				);
+				writeFileSync(dependabotPath, `${lines.join('\n')}\n`, 'utf8');
 			}
 		);
 	}

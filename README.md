@@ -124,8 +124,9 @@ For workloads requiring a dedicated backend API and relational database with Row
 agent-ready-app-template/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/        # Bug & feature request forms (Issues-only workflow)
-│   ├── workflows/             # CI (Web App, Rust API, Terraform Validate, Gitleaks) & GCP Deploy
+│   ├── workflows/             # CI (Web App, Rust API, Desktop, Scripts, Terraform, Gitleaks) & GCP Deploy
 │   ├── CONTRIBUTING.md
+│   ├── SECURITY.md
 │   ├── dependabot.yml
 │   └── release.yml
 ├── apps/

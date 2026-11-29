@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added `.github/SECURITY.md` for private vulnerability reporting and updated `.github/CONTRIBUTING.md` with the `bunx` workflow.
+- Added `.github/workflows/scripts-ci.yml` (`bun run test:scaffold` & `bun run test:init`) and `.github/workflows/desktop-ci.yml` (`cargo fmt`, `clippy`, `test` in `apps/desktop/src-tauri`).
+- Enabled Dependabot updates across `npm` (`/apps/web`, `/apps/desktop`), `cargo` (`/apps/api`, `/apps/desktop/src-tauri`), and `terraform` (`/infra/gcp/light`, `/infra/gcp/standard`).
 - Added root `.editorconfig` to standardize indentation and line endings across TypeScript/Svelte, Rust, Terraform, YAML/JSON, and Protobuf.
 - Added **Biome** (`@biomejs/biome`) in `apps/web/` (`biome.json`, `bun run lint`, `bun run format`) with Svelte 5 support and added `bun run lint` to `Web App CI`.
 - Added root `.dockerignore` to keep root-context Docker builds (`apps/api/Dockerfile`) fast and prevent sending `node_modules/`, `target/`, `.git/`, or secret files to the Docker daemon.

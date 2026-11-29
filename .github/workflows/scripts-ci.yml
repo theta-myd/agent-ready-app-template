@@ -1,0 +1,43 @@
+name: Scripts CI
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "scripts/**"
+      - "package.json"
+      - "compose.yaml"
+      - "docker/**"
+      - ".github/workflows/scripts-ci.yml"
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "package.json"
+      - "compose.yaml"
+      - "docker/**"
+      - ".github/workflows/scripts-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scripts-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-scripts:
+    name: Scaffold & Init E2E Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Run Scaffold CLI Tests
+        run: bun run test:scaffold
+
+      - name: Run Template Initializer E2E Tests
+        run: bun run test:init
