@@ -33,10 +33,10 @@ function createTempRepoCopy(): string {
 		'proto',
 		'.github',
 		'scripts',
-		'desktop',
-		'web-app/infra',
-		'web-app/api',
-		'web-app/app'
+		'apps/desktop',
+		'infra',
+		'apps/api',
+		'apps/web'
 	];
 
 	for (const rel of copyEntries) {
@@ -131,8 +131,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 
 			expect(actions.length).toBeGreaterThan(0);
 			expect(readFileSync(join(tempRoot, 'compose.yaml'), 'utf8')).toBe(beforeCompose);
-			expect(existsSync(join(tempRoot, 'web-app/app/src/lib/server/light'))).toBe(true);
-			expect(existsSync(join(tempRoot, 'web-app/infra/gcp/light'))).toBe(true);
+			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(true);
+			expect(existsSync(join(tempRoot, 'infra/gcp/light'))).toBe(true);
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
@@ -154,13 +154,13 @@ describe('scripts/init end-to-end repository transformations', () => {
 				});
 
 				// Light BFF & Firestore completely removed
-				expect(existsSync(join(tempRoot, 'web-app/app/src/lib/server/light'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/app/tests/server/light'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/app/src/lib/server/standard'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(true);
 
 				for (const file of [
-					...collectSourceFiles(join(tempRoot, 'web-app/app/src')),
-					...collectSourceFiles(join(tempRoot, 'web-app/app/tests'))
+					...collectSourceFiles(join(tempRoot, 'apps/web/src')),
+					...collectSourceFiles(join(tempRoot, 'apps/web/tests'))
 				]) {
 					const src = readFileSync(file, 'utf8');
 					expect(src).not.toContain('@google-cloud/firestore');
@@ -168,14 +168,14 @@ describe('scripts/init end-to-end repository transformations', () => {
 				}
 
 				const backendSrc = readFileSync(
-					join(tempRoot, 'web-app/app/src/lib/server/backend.ts'),
+					join(tempRoot, 'apps/web/src/lib/server/backend.ts'),
 					'utf8'
 				);
 				expect(backendSrc).toContain('./standard/index.js');
 				expect(backendSrc).not.toContain('./light/');
 
 				const appPkg = JSON.parse(
-					readFileSync(join(tempRoot, 'web-app/app/package.json'), 'utf8')
+					readFileSync(join(tempRoot, 'apps/web/package.json'), 'utf8')
 				) as { name: string; dependencies: Record<string, string> };
 				expect(appPkg.name).toBe('demo-std-app');
 				expect(appPkg.dependencies['@google-cloud/firestore']).toBeUndefined();
@@ -189,13 +189,13 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(compose).not.toContain('firestore-emulator');
 				expect(compose).not.toContain('profiles:');
 
-				// Infra promoted directly under web-app/infra/ & renamed
-				expect(existsSync(join(tempRoot, 'web-app/infra/cloud_sql.tf'))).toBe(true);
-				expect(existsSync(join(tempRoot, 'web-app/infra/gcp'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/infra/aws'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/infra/azure'))).toBe(false);
+				// Infra promoted directly under infra/ & renamed
+				expect(existsSync(join(tempRoot, 'infra/cloud_sql.tf'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/gcp'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/azure'))).toBe(false);
 				expect(
-					readFileSync(join(tempRoot, 'web-app/infra/terraform.tfvars.example'), 'utf8')
+					readFileSync(join(tempRoot, 'infra/terraform.tfvars.example'), 'utf8')
 				).toContain('service_name = "demo-std-app"');
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);
@@ -214,7 +214,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 
 				// Desktop & Rust API renamed
 				const tauriConf = JSON.parse(
-					readFileSync(join(tempRoot, 'desktop/src-tauri/tauri.conf.json'), 'utf8')
+					readFileSync(join(tempRoot, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8')
 				) as {
 					productName: string;
 					identifier: string;
@@ -223,12 +223,12 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(tauriConf.productName).toBe('Demo Std App');
 				expect(tauriConf.identifier).toBe('com.example.demo-std-app');
 				expect(tauriConf.plugins['deep-link'].desktop.schemes).toEqual(['demostdapp']);
-				expect(readFileSync(join(tempRoot, 'web-app/api/Cargo.toml'), 'utf8')).toContain(
+				expect(readFileSync(join(tempRoot, 'apps/api/Cargo.toml'), 'utf8')).toContain(
 					'name = "demo-std-app-api"'
 				);
 
 				// Real bun install (without @google-cloud/firestore) + check + unit tests + build
-				const appDir = join(tempRoot, 'web-app/app');
+				const appDir = join(tempRoot, 'apps/web');
 				const installRes = runCmd(['bun', 'install'], appDir);
 				if (installRes.exitCode !== 0) {
 					throw new Error(`Standard install failed:\n${installRes.stdout}\n${installRes.stderr}`);
@@ -267,11 +267,11 @@ describe('scripts/init end-to-end repository transformations', () => {
 					rootDir: tempRoot
 				});
 
-				expect(existsSync(join(tempRoot, 'web-app/app/src/lib/server/light'))).toBe(true);
-				expect(existsSync(join(tempRoot, 'web-app/app/src/lib/server/standard'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/app/src/lib/gen'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/app/tests/server/standard'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/api'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/gen'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/standard'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/api'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'proto'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'docker'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/rust-api-ci.yml'))).toBe(false);
@@ -279,8 +279,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(true);
 
 				for (const file of [
-					...collectSourceFiles(join(tempRoot, 'web-app/app/src')),
-					...collectSourceFiles(join(tempRoot, 'web-app/app/tests'))
+					...collectSourceFiles(join(tempRoot, 'apps/web/src')),
+					...collectSourceFiles(join(tempRoot, 'apps/web/tests'))
 				]) {
 					const src = readFileSync(file, 'utf8');
 					expect(src).not.toContain('@connectrpc/');
@@ -290,15 +290,15 @@ describe('scripts/init end-to-end repository transformations', () => {
 					expect(src).not.toContain('/standard/');
 				}
 
-				// Infra promoted directly under web-app/infra/
-				expect(existsSync(join(tempRoot, 'web-app/infra/firestore.tf'))).toBe(true);
-				expect(existsSync(join(tempRoot, 'web-app/infra/gcp'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/infra/aws'))).toBe(false);
-				expect(existsSync(join(tempRoot, 'web-app/infra/azure'))).toBe(false);
+				// Infra promoted directly under infra/
+				expect(existsSync(join(tempRoot, 'infra/firestore.tf'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/gcp'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/azure'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.agents/skills/arat-feedback/SKILL.md'))).toBe(true);
 
 				const appPkg = JSON.parse(
-					readFileSync(join(tempRoot, 'web-app/app/package.json'), 'utf8')
+					readFileSync(join(tempRoot, 'apps/web/package.json'), 'utf8')
 				) as {
 					name: string;
 					dependencies: Record<string, string>;
@@ -311,7 +311,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(appPkg.devDependencies['@types/pg']).toBeUndefined();
 
 				// Real bun install (without pg / @connectrpc/* / @bufbuild/*) + check + unit tests + build
-				const appDir = join(tempRoot, 'web-app/app');
+				const appDir = join(tempRoot, 'apps/web');
 				const installRes = runCmd(['bun', 'install'], appDir);
 				if (installRes.exitCode !== 0) {
 					throw new Error(`Light install failed:\n${installRes.stdout}\n${installRes.stderr}`);
@@ -335,7 +335,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 		90_000
 	);
 
-	it('preserves web-app/api/ and proto/ when --variant=light --keep-api is set', () => {
+	it('preserves apps/api/ and proto/ when --variant=light --keep-api is set', () => {
 		const tempRoot = createTempRepoCopy();
 		try {
 			runInit({
@@ -348,10 +348,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 			});
 
 			// BFF is still Light-only
-			expect(existsSync(join(tempRoot, 'web-app/app/src/lib/server/light'))).toBe(true);
-			expect(existsSync(join(tempRoot, 'web-app/app/src/lib/server/standard'))).toBe(false);
+			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(true);
+			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
 			// Rust API & proto kept as reference
-			expect(existsSync(join(tempRoot, 'web-app/api/Cargo.toml'))).toBe(true);
+			expect(existsSync(join(tempRoot, 'apps/api/Cargo.toml'))).toBe(true);
 			expect(existsSync(join(tempRoot, 'proto/todo/v1/todo.proto'))).toBe(true);
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });

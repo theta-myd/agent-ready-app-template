@@ -51,7 +51,7 @@ Do **not** use this skill for bugs caused by project-specific features or custom
 ## Recommended Issue Template
 
 - **Summary:** Concise description of the bug, typo, or broken behavior
-- **Template Context:** Component (\`web-app\` / \`desktop\` / \`infra\` / \`cli\` / \`docs\`), architecture variant (\`light\` / \`standard\`), and cloud (\`gcp\`)
+- **Template Context:** Component (\`web\` / \`api\` / \`desktop\` / \`infra\` / \`cli\` / \`docs\`), architecture variant (\`light\` / \`standard\`), and cloud (\`gcp\`)
 - **Location:** File path(s) relative to the template repository
 - **Observed vs. Expected Behavior:** What happened and what should happen instead
 - **Minimal Reproduction / Suggested Fix:** Sanitized steps or proposed fix (if known)

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING:** Flattened the monorepo layout to conventional directories (`apps/web`, `apps/api`, `apps/desktop`, `infra/`) and renamed `docs/jp/` to `docs/ja/` (ISO 639-1). Updated `bunx` scaffold CLI `--target` options to `web | desktop | both` and promoted selected Terraform IaC directly under `infra/`.
+
 ### Planned
 
 - AWS Light & Standard support with AWS CDK ([#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54))

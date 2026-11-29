@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
-# Build from the repository root so both `proto/` and `web-app/api/` are in context:
-#   docker build -f web-app/api/Dockerfile -t agent-ready-app-api .
+# Build from the repository root so both `proto/` and `apps/api/` are in context:
+#   docker build -f apps/api/Dockerfile -t agent-ready-app-api .
 
 FROM rust:1-bookworm AS builder
 
@@ -9,25 +9,25 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /workspace/web-app/api
+WORKDIR /workspace/apps/api
 
 # Copy shared Protobuf contracts preserving the `../../proto` layout expected by build.rs.
 COPY proto /workspace/proto
 
 # Copy crate manifests and build scripts.
-COPY web-app/api/Cargo.toml web-app/api/Cargo.lock ./
-COPY web-app/api/build.rs ./
-COPY web-app/api/migrations ./migrations
-COPY web-app/api/src ./src
+COPY apps/api/Cargo.toml apps/api/Cargo.lock ./
+COPY apps/api/build.rs ./
+COPY apps/api/migrations ./migrations
+COPY apps/api/src ./src
 
 RUN cargo build --release --locked \
-    && strip /workspace/web-app/api/target/release/agent-ready-app-api
+    && strip /workspace/apps/api/target/release/agent-ready-app-api
 
 FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
 
 WORKDIR /app
 
-COPY --from=builder /workspace/web-app/api/target/release/agent-ready-app-api /app/agent-ready-app-api
+COPY --from=builder /workspace/apps/api/target/release/agent-ready-app-api /app/agent-ready-app-api
 
 ENV PORT=8080
 ENV RUST_LOG=info

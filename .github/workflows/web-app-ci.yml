@@ -4,11 +4,11 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "web-app/app/**"
+      - "apps/web/**"
       - ".github/workflows/web-app-ci.yml"
   pull_request:
     paths:
-      - "web-app/app/**"
+      - "apps/web/**"
       - ".github/workflows/web-app-ci.yml"
   workflow_dispatch:
 
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: web-app/app
+        working-directory: apps/web
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -73,8 +73,8 @@ jobs:
       - name: Build Distroless Container Image
         uses: docker/build-push-action@v7
         with:
-          context: web-app/app
-          file: web-app/app/Dockerfile
+          context: apps/web
+          file: apps/web/Dockerfile
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max

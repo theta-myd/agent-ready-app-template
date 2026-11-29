@@ -18,7 +18,7 @@ x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-11-28T22:45:00+09:00"
+  at: "2026-11-29T11:22:00+09:00"
 verified:
   - by: "human:theta"
     at: "2026-11-27T13:15:00+09:00"
@@ -42,12 +42,12 @@ sources:
     author: "team:open-knowledge-format"
 ---
 
-> Language: **English** | [日本語](../jp/adr/0001-light-architecture.md)
+> Language: **English** | [日本語](../ja/adr/0001-light-architecture.md)
 
 # ADR-0001: Light Architecture Design (GCP / <$10/month / Scale-to-Zero)
 
 - **Diagram:** [gcp/light-architecture.drawio.svg](../architecture/gcp/light-architecture.drawio.svg) (editable source: [gcp/light-architecture.drawio](../architecture/gcp/light-architecture.drawio))
-- **Implementation:** [web-app/infra/gcp/](../../web-app/infra/gcp/) | [compose.yaml](../../compose.yaml) | [web-app/app/.env.example](../../web-app/app/.env.example)
+- **Implementation:** [infra/gcp/](../../infra/gcp/) | [compose.yaml](../../compose.yaml) | [apps/web/.env.example](../../apps/web/.env.example)
 
 ---
 
@@ -70,7 +70,7 @@ We need an initial architecture (**Light** variant) for a small-scale / indie we
 | **Web App / BFF** | **Svelte 5 + SvelteKit 3** (`adapter-bun`) + **distroless** | Serves SSR, BFF, and auth from one container; non-root distroless minimizes image size and attack surface. |
 | **UI** | **shadcn-svelte** (Home: `sidebar-07` / Login: `login-03`) | Standard block-based collapsible icon sidebar dashboard and login screen. |
 | **Authentication** | **Better Auth (Stateless Cookie mode)** + **Google OAuth 2.0 only** (`openid`, `email`, `profile`) | Better Auth (MIT OSS) and basic Google OAuth scopes are both free. Encrypted HttpOnly stateless cookies require zero DB reads per session check. |
-| **Desktop** | **Tauri** (`web-app/app` wrapper) | Google blocks OAuth inside embedded WebViews (`disallowed_useragent`), so desktop sign-in delegates to the OS default browser and returns via a custom URL scheme (Deep Link). |
+| **Desktop** | **Tauri** (`apps/web` wrapper) | Google blocks OAuth inside embedded WebViews (`disallowed_useragent`), so desktop sign-in delegates to the OS default browser and returns via a custom URL scheme (Deep Link). |
 | **Datastore** | **Cloud Firestore (Standard Edition, Native Mode)** (`asia-northeast1`) | Covered by the Always Free daily tier (1 GiB, 50k reads, 20k writes, 20k deletes/day). Accessed server-side only via the Cloud Run runtime service account (ADC).[^firestore-pricing] |
 | **Ingress** | **Cloud Run default HTTPS URL (`*.run.app`)** | Cloud Load Balancing adds ~$18+/month in fixed hourly charges and exceeds the budget. Custom domains/CDN can optionally use **Firebase Hosting** (with a free tier) later. |
 | **Registry** | **Artifact Registry** + Cleanup Policy | Stores distroless images with automated cleanup keeping only the latest 2–3 versions inside the 0.5 GiB Always Free tier. |
@@ -146,9 +146,9 @@ Local development uses the official Google Cloud Firestore Emulator container wi
 
 ---
 
-## 6. Terraform Implementation (`web-app/infra/gcp/`)
+## 6. Terraform Implementation (`infra/gcp/`)
 
-Implemented under [web-app/infra/gcp/](../../web-app/infra/gcp/) in alignment with OKF v0.3 operational governance:[^okf-spec-v03]
+Implemented under [infra/gcp/](../../infra/gcp/) in alignment with OKF v0.3 operational governance:[^okf-spec-v03]
 
 - `versions.tf` / `providers.tf` — Terraform and `hashicorp/google` provider config (with GCS remote state guide)
 - `variables.tf` / `terraform.tfvars.example` — `project_id`, `region` (`asia-northeast1`), `service_name`, `budget_amount_usd` (`10`), `github_repository`, `auth_access_mode`, etc.

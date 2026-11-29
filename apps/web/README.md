@@ -1,4 +1,4 @@
-# web-app/app
+# apps/web
 
 Frontend and BFF application supporting both **Light** and **Standard** architectures:
 
@@ -56,11 +56,11 @@ bun run --bun dev
 # 1. Start local PostgreSQL 18 (from repo root)
 docker compose --profile standard up -d postgres
 
-# 2. Run migrations & start the Rust API in web-app/api/
-# (See web-app/api/README.md)
+# 2. Run migrations & start the Rust API in apps/api/
+# (See apps/api/README.md)
 
 # 3. Set ARCHITECTURE_VARIANT=standard, AUTH_DATABASE_URL, API_BASE_URL, and
-#    INTERNAL_API_JWT_SECRET in web-app/app/.env, then run:
+#    INTERNAL_API_JWT_SECRET in apps/web/.env, then run:
 bun install
 bun run --bun dev
 ```

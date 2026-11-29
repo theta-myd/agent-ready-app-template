@@ -1,4 +1,4 @@
-# web-app/infra/gcp
+# infra/gcp
 
 Terraform Infrastructure as Code for Google Cloud (`asia-northeast1`), organized into two independent root modules by architecture variant:
 

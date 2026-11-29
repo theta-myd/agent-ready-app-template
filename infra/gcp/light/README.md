@@ -1,4 +1,4 @@
-# web-app/infra/gcp/light
+# infra/gcp/light
 
 Terraform Infrastructure as Code for the **Light** architecture on Google Cloud (`<$10/month`, `min_instance_count = 0`).
 
@@ -57,7 +57,7 @@ terraform init -backend-config="bucket=YOUR_TFSTATE_BUCKET"
 
 ## Keyless CI/CD Deployment (GitHub Actions + WIF)
 
-[`.github/workflows/deploy-gcp.yml`](../../../../.github/workflows/deploy-gcp.yml) builds the distroless image from `web-app/app/Dockerfile`, pushes it to Artifact Registry, and deploys it to Cloud Run v2 using Workload Identity Federation (OIDC) with **zero static JSON service account keys**.
+[`.github/workflows/deploy-gcp.yml`](../../../.github/workflows/deploy-gcp.yml) builds the distroless image from `apps/web/Dockerfile`, pushes it to Artifact Registry, and deploys it to Cloud Run v2 using Workload Identity Federation (OIDC) with **zero static JSON service account keys**.
 
 ### 1. Provision WIF & Deployer IAM via Terraform
 
@@ -83,5 +83,5 @@ Add the following **Repository Variables** under **Settings → Secrets and vari
 
 ### 3. Triggers & Guardrails
 
-- **Triggers:** Manual via `workflow_dispatch`, and automatically on pushes to `main` touching `web-app/app/**` or `.github/workflows/deploy-gcp.yml` **only when** the three required `GCP_*` repository variables are configured (unconfigured template forks skip automatic deploys cleanly).
+- **Triggers:** Manual via `workflow_dispatch`, and automatically on pushes to `main` touching `apps/web/**` or `.github/workflows/deploy-gcp.yml` **only when** the three required `GCP_*` repository variables are configured (unconfigured template forks skip automatic deploys cleanly).
 - **Light cost & auth guardrails:** Deploys with `--min-instances=0 --cpu-throttling` (scale-to-zero) and enforces `ENABLE_E2E_PASSWORD_AUTH=false`, while preserving Terraform-managed `AUTH_ACCESS_MODE` (`allowlist` by default), `ALLOWED_EMAILS`, `ALLOWED_DOMAINS`, `GOOGLE_CLOUD_PROJECT`, Secret Manager mounts, and `allUsers` invoker IAM.

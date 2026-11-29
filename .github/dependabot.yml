@@ -6,17 +6,17 @@ updates:
       interval: "weekly"
 
   - package-ecosystem: "terraform"
-    directory: "/web-app/infra/gcp"
+    directory: "/infra/gcp"
     schedule:
       interval: "weekly"
 
   # Uncomment once respective project manifests are added:
   # - package-ecosystem: "npm"
-  #   directory: "/web-app/app"
+  #   directory: "/apps/web"
   #   schedule:
   #     interval: "weekly"
   #
   # - package-ecosystem: "cargo"
-  #   directory: "/desktop/src-tauri"
+  #   directory: "/apps/desktop/src-tauri"
   #   schedule:
   #     interval: "weekly"

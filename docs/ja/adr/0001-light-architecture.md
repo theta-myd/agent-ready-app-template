@@ -4,7 +4,7 @@
 
 - **ADR ID:** `ADR-0001` / **ステータス:** Accepted（OKF `stable`） / **決定日:** 2026-11-27
 - **関連図:** [gcp/light-architecture.drawio.svg](../../architecture/gcp/light-architecture.drawio.svg)（編集可能ソース: [gcp/light-architecture.drawio](../../architecture/gcp/light-architecture.drawio)）
-- **実装先:** [web-app/infra/gcp/](../../../web-app/infra/gcp/) / [compose.yaml](../../../compose.yaml) / [web-app/app/.env.example](../../../web-app/app/.env.example)
+- **実装先:** [infra/gcp/](../../../infra/gcp/) / [compose.yaml](../../../compose.yaml) / [apps/web/.env.example](../../../apps/web/.env.example)
 
 ---
 
@@ -27,7 +27,7 @@
 | **Web App / BFF** | **Svelte 5 + SvelteKit 3**（`adapter-bun`）+ **distroless** | 単一コンテナで SSR・BFF・認証を完結。distroless 非 root 実行でイメージサイズと攻撃面を最小化。 |
 | **UI** | **shadcn-svelte**（Home: `sidebar-07` / Login: `login-03`） | 折りたたみアイコン付きダッシュボードとログイン画面を標準ブロックベースで構築。 |
 | **認証** | **Better Auth（Stateless Cookie モード）** + **Google OAuth 2.0 のみ**（`openid`, `email`, `profile`） | Better Auth（MIT OSS）＋ Google OAuth 基本スコープはいずれも無料。Stateless 暗号化 HttpOnly Cookie により、セッション検証ごとの DB 読み取りをゼロ化。 |
-| **Desktop** | **Tauri**（`web-app/app` ラッパー） | Google は組込 WebView 内の OAuth をブロック（`disallowed_useragent`）するため、OS 標準ブラウザで認証しカスタム URL スキーム（Deep Link）でセッションを戻す設計とする。 |
+| **Desktop** | **Tauri**（`apps/web` ラッパー） | Google は組込 WebView 内の OAuth をブロック（`disallowed_useragent`）するため、OS 標準ブラウザで認証しカスタム URL スキーム（Deep Link）でセッションを戻す設計とする。 |
 | **データストア** | **Cloud Firestore（Standard Edition, Native Mode）**（`asia-northeast1`） | 永年無料枠（1 GiB / 日次 50,000 Read / 20,000 Write / 20,000 Delete）内で運用可能。Cloud Run ランタイム SA（ADC）経由でサーバーサイド専用アクセスとし、クライアントへ直接公開しない。 |
 | **Ingress** | **Cloud Run 標準 HTTPS URL（`*.run.app`）** | Cloud Load Balancing は固定費（月額約 $18〜）が発生し予算を超過するため不採用。独自ドメインや CDN が必要になった場合は、任意オプションとして **Firebase Hosting**（無料枠あり）を前段に追加する。 |
 | **Registry** | **Artifact Registry** + Cleanup Policy | distroless イメージを保管し、Cleanup Policy で最新 2〜3 世代のみ保持して無料枠（0.5 GiB）内に収める。 |
@@ -103,9 +103,9 @@ Playwright 等による E2E テストでは Google 本番 OAuth フローの自�
 
 ---
 
-## 6. Terraform リソース構成（`web-app/infra/gcp/`）
+## 6. Terraform リソース構成（`infra/gcp/`）
 
-[web-app/infra/gcp/](../../../web-app/infra/gcp/) に以下のリソースを実装済みです。
+[infra/gcp/](../../../infra/gcp/) に以下のリソースを実装済みです。
 
 - `versions.tf` / `providers.tf` — Terraform / `hashicorp/google` プロバイダ定義（Remote State 対応ガイド付き）
 - `variables.tf` / `terraform.tfvars.example` — `project_id`, `region`（`asia-northeast1`）, `service_name`, `budget_amount_usd`（`10`）, `github_repository`, `auth_access_mode` 等

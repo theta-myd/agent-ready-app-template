@@ -52,7 +52,7 @@ Options:
   --variant <light|standard>  Target architecture variant (prompted interactively if omitted)
   --cloud <gcp>               Target cloud provider (default: gcp; AWS: #54, Azure: #55)
   --name <slug>               Optional app slug (3-18 lowercase alphanumeric/hyphen chars, e.g. my-app)
-  --keep-api                  With --variant=light, keep web-app/api/ and proto/ as reference examples
+  --keep-api                  With --variant=light, keep apps/api/ and proto/ as reference examples
   --dry-run                   Preview planned file changes without modifying anything
   -y, --yes                   Skip interactive confirmation prompt
   --root <path>               Override repository root directory (primarily for testing)
@@ -415,11 +415,11 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "web-app/infra/**"
+      - "infra/**"
       - ".github/workflows/terraform-validate.yml"
   pull_request:
     paths:
-      - "web-app/infra/**"
+      - "infra/**"
       - ".github/workflows/terraform-validate.yml"
   workflow_dispatch:
 
@@ -432,7 +432,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: web-app/infra
+        working-directory: infra
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -490,9 +490,9 @@ function promoteInfraDirectory(
 			let content = readFileSync(src, 'utf8');
 			if (entry === 'README.md') {
 				content = content
-					.replaceAll('../../../../docs/', '../../docs/')
-					.replaceAll(`web-app/infra/${selectedCloud}/${selectedVariant}`, 'web-app/infra')
-					.replaceAll(`web-app/infra/${selectedCloud}`, 'web-app/infra');
+					.replaceAll('../../../docs/', '../docs/')
+					.replaceAll(`infra/${selectedCloud}/${selectedVariant}`, 'infra')
+					.replaceAll(`infra/${selectedCloud}`, 'infra');
 			}
 			writeFileSync(dest, content, 'utf8');
 		}
@@ -526,33 +526,33 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		actions.push({ kind: 'write', path: relPath, detail, execute });
 	};
 
-	const appPkgPath = join(root, 'web-app/app/package.json');
-	const backendPath = join(root, 'web-app/app/src/lib/server/backend.ts');
-	const envPath = join(root, 'web-app/app/src/lib/server/env.ts');
-	const envExamplePath = join(root, 'web-app/app/.env.example');
+	const appPkgPath = join(root, 'apps/web/package.json');
+	const backendPath = join(root, 'apps/web/src/lib/server/backend.ts');
+	const envPath = join(root, 'apps/web/src/lib/server/env.ts');
+	const envExamplePath = join(root, 'apps/web/.env.example');
 	const composePath = join(root, 'compose.yaml');
 	const tfValidatePath = join(root, '.github/workflows/terraform-validate.yml');
 	const dependabotPath = join(root, '.github/dependabot.yml');
-	const infraRoot = join(root, 'web-app/infra');
+	const infraRoot = join(root, 'infra');
 	const selectedInfraSource = join(infraRoot, options.cloud, options.variant);
 
 	if (options.variant === 'standard') {
 		// 1. Prune Light-only BFF code & tests (no direct Firestore CRUD from BFF!)
 		addDelete(
-			'web-app/app/src/lib/server/light',
+			'apps/web/src/lib/server/light',
 			'Remove Light direct-datastore BFF adapter (Cloud Firestore CRUD)'
 		);
-		addDelete('web-app/app/tests/server/light', 'Remove Light-only BFF unit tests');
+		addDelete('apps/web/tests/server/light', 'Remove Light-only BFF unit tests');
 
 		addWrite(
-			'web-app/app/src/lib/server/backend.ts',
+			'apps/web/src/lib/server/backend.ts',
 			'Lock BFF backend entry point to Standard adapter only',
 			() => writeTextFile(backendPath, standardBackendTs())
 		);
 
 		if (existsSync(envPath)) {
 			addWrite(
-				'web-app/app/src/lib/server/env.ts',
+				'apps/web/src/lib/server/env.ts',
 				'Set DEFAULT_ARCHITECTURE_VARIANT to "standard"',
 				() => {
 					const src = readFileSync(envPath, 'utf8');
@@ -567,7 +567,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 
 		if (existsSync(appPkgPath)) {
 			addWrite(
-				'web-app/app/package.json',
+				'apps/web/package.json',
 				'Remove @google-cloud/firestore dependency',
 				() => {
 					updateJsonFile(appPkgPath, (pkg) => {
@@ -581,7 +581,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		}
 
 		addWrite(
-			'web-app/app/.env.example',
+			'apps/web/.env.example',
 			'Write Standard-only environment variable template',
 			() => writeTextFile(envExamplePath, standardEnvExample())
 		);
@@ -593,8 +593,8 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		if (existsSync(selectedInfraSource)) {
 			actions.push({
 				kind: 'promote',
-				path: 'web-app/infra',
-				detail: `Promote web-app/infra/${options.cloud}/standard/ -> web-app/infra/ and remove provider subdirectories`,
+				path: 'infra',
+				detail: `Promote infra/${options.cloud}/standard/ -> infra/ and remove provider subdirectories`,
 				execute: () => promoteInfraDirectory(infraRoot, options.cloud, 'standard')
 			});
 		}
@@ -605,14 +605,14 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		if (existsSync(stdDeployPath)) {
 			addWrite(
 				'.github/workflows/deploy-gcp-standard.yml',
-				'Update promoted Terraform README path to web-app/infra/README.md',
+				'Update promoted Terraform README path to infra/README.md',
 				() => {
 					const src = readFileSync(stdDeployPath, 'utf8');
 					writeFileSync(
 						stdDeployPath,
 						src
-							.replaceAll('web-app/infra/gcp/standard/README.md', 'web-app/infra/README.md')
-							.replaceAll('web-app/infra/gcp/README.md', 'web-app/infra/README.md'),
+							.replaceAll('infra/gcp/standard/README.md', 'infra/README.md')
+							.replaceAll('infra/gcp/README.md', 'infra/README.md'),
 						'utf8'
 					);
 				}
@@ -621,27 +621,27 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 
 		addWrite(
 			'.github/workflows/terraform-validate.yml',
-			'Simplify Terraform CI workflow to validate web-app/infra',
+			'Simplify Terraform CI workflow to validate infra',
 			() => writeTextFile(tfValidatePath, singleTerraformValidateWorkflow(options.cloud, 'standard'))
 		);
 	} else {
 		// Light variant
 		addDelete(
-			'web-app/app/src/lib/server/standard',
+			'apps/web/src/lib/server/standard',
 			'Remove Standard BFF adapter (Connect RPC client, internal JWT, PG auth pool)'
 		);
-		addDelete('web-app/app/src/lib/gen', 'Remove generated Connect RPC / Protobuf stubs');
-		addDelete('web-app/app/tests/server/standard', 'Remove Standard-only BFF unit tests');
+		addDelete('apps/web/src/lib/gen', 'Remove generated Connect RPC / Protobuf stubs');
+		addDelete('apps/web/tests/server/standard', 'Remove Standard-only BFF unit tests');
 
 		addWrite(
-			'web-app/app/src/lib/server/backend.ts',
+			'apps/web/src/lib/server/backend.ts',
 			'Lock BFF backend entry point to Light adapter only',
 			() => writeTextFile(backendPath, lightBackendTs())
 		);
 
 		if (existsSync(envPath)) {
 			addWrite(
-				'web-app/app/src/lib/server/env.ts',
+				'apps/web/src/lib/server/env.ts',
 				'Ensure DEFAULT_ARCHITECTURE_VARIANT is "light"',
 				() => {
 					const src = readFileSync(envPath, 'utf8');
@@ -656,7 +656,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 
 		if (existsSync(appPkgPath)) {
 			addWrite(
-				'web-app/app/package.json',
+				'apps/web/package.json',
 				'Remove Standard-only packages (pg, @types/pg, @connectrpc/*, @bufbuild/*)',
 				() => {
 					updateJsonFile(appPkgPath, (pkg) => {
@@ -677,7 +677,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			);
 		}
 
-		addWrite('web-app/app/.env.example', 'Write Light-only environment variable template', () =>
+		addWrite('apps/web/.env.example', 'Write Light-only environment variable template', () =>
 			writeTextFile(envExamplePath, lightEnvExample())
 		);
 
@@ -687,7 +687,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		addDelete('docker', 'Remove PostgreSQL init scripts');
 
 		if (!options.keepApi) {
-			addDelete('web-app/api', 'Remove Standard Rust Connect RPC API');
+			addDelete('apps/api', 'Remove Standard Rust Connect RPC API');
 			addDelete('proto', 'Remove Protobuf definitions');
 			addDelete('buf.yaml', 'Remove Buf workspace config');
 			addDelete('buf.gen.yaml', 'Remove Buf codegen config');
@@ -697,8 +697,8 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		if (existsSync(selectedInfraSource)) {
 			actions.push({
 				kind: 'promote',
-				path: 'web-app/infra',
-				detail: `Promote web-app/infra/${options.cloud}/light/ -> web-app/infra/ and remove provider subdirectories`,
+				path: 'infra',
+				detail: `Promote infra/${options.cloud}/light/ -> infra/ and remove provider subdirectories`,
 				execute: () => promoteInfraDirectory(infraRoot, options.cloud, 'light')
 			});
 		}
@@ -712,14 +712,14 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		if (existsSync(lightDeployPath)) {
 			addWrite(
 				'.github/workflows/deploy-gcp.yml',
-				'Update promoted Terraform README path to web-app/infra/README.md',
+				'Update promoted Terraform README path to infra/README.md',
 				() => {
 					const src = readFileSync(lightDeployPath, 'utf8');
 					writeFileSync(
 						lightDeployPath,
 						src
-							.replaceAll('web-app/infra/gcp/light/README.md', 'web-app/infra/README.md')
-							.replaceAll('web-app/infra/gcp/README.md', 'web-app/infra/README.md'),
+							.replaceAll('infra/gcp/light/README.md', 'infra/README.md')
+							.replaceAll('infra/gcp/README.md', 'infra/README.md'),
 						'utf8'
 					);
 				}
@@ -728,7 +728,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 
 		addWrite(
 			'.github/workflows/terraform-validate.yml',
-			'Simplify Terraform CI workflow to validate web-app/infra',
+			'Simplify Terraform CI workflow to validate infra',
 			() => writeTextFile(tfValidatePath, singleTerraformValidateWorkflow(options.cloud, 'light'))
 		);
 	}
@@ -736,12 +736,12 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 	if (existsSync(dependabotPath)) {
 		addWrite(
 			'.github/dependabot.yml',
-			'Update Terraform Dependabot directory to /web-app/infra',
+			'Update Terraform Dependabot directory to /infra',
 			() => {
 				const src = readFileSync(dependabotPath, 'utf8');
 				writeFileSync(
 					dependabotPath,
-					src.replaceAll('directory: "/web-app/infra/gcp"', 'directory: "/web-app/infra"'),
+					src.replaceAll('directory: "/infra/gcp"', 'directory: "/infra"'),
 					'utf8'
 				);
 			}
@@ -774,17 +774,17 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		const scheme = toScheme(slug);
 
 		if (existsSync(appPkgPath)) {
-			addWrite('web-app/app/package.json', `Set package name to "${slug}"`, () => {
+			addWrite('apps/web/package.json', `Set package name to "${slug}"`, () => {
 				updateJsonFile(appPkgPath, (pkg) => {
 					pkg.name = slug;
 				});
 			});
 		}
 
-		const apiCargoPath = join(root, 'web-app/api/Cargo.toml');
+		const apiCargoPath = join(root, 'apps/api/Cargo.toml');
 		const willKeepApi = options.variant === 'standard' || options.keepApi;
 		if (willKeepApi && existsSync(apiCargoPath)) {
-			addWrite('web-app/api/Cargo.toml', `Set Rust API crate name to "${slug}-api"`, () => {
+			addWrite('apps/api/Cargo.toml', `Set Rust API crate name to "${slug}-api"`, () => {
 				const src = readFileSync(apiCargoPath, 'utf8');
 				writeFileSync(
 					apiCargoPath,
@@ -794,19 +794,19 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			});
 		}
 
-		const desktopPkgPath = join(root, 'desktop/package.json');
+		const desktopPkgPath = join(root, 'apps/desktop/package.json');
 		if (existsSync(desktopPkgPath)) {
-			addWrite('desktop/package.json', `Set desktop package name to "${slug}-desktop"`, () => {
+			addWrite('apps/desktop/package.json', `Set desktop package name to "${slug}-desktop"`, () => {
 				updateJsonFile(desktopPkgPath, (pkg) => {
 					pkg.name = `${slug}-desktop`;
 				});
 			});
 		}
 
-		const desktopCargoPath = join(root, 'desktop/src-tauri/Cargo.toml');
+		const desktopCargoPath = join(root, 'apps/desktop/src-tauri/Cargo.toml');
 		if (existsSync(desktopCargoPath)) {
 			addWrite(
-				'desktop/src-tauri/Cargo.toml',
+				'apps/desktop/src-tauri/Cargo.toml',
 				`Update Tauri crate/lib names to "${slug}-desktop"`,
 				() => {
 					const src = readFileSync(desktopCargoPath, 'utf8');
@@ -822,10 +822,10 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			);
 		}
 
-		const desktopMainPath = join(root, 'desktop/src-tauri/src/main.rs');
+		const desktopMainPath = join(root, 'apps/desktop/src-tauri/src/main.rs');
 		if (existsSync(desktopMainPath)) {
 			addWrite(
-				'desktop/src-tauri/src/main.rs',
+				'apps/desktop/src-tauri/src/main.rs',
 				`Update Tauri entrypoint crate reference to "${snake}_desktop_lib"`,
 				() => {
 					const src = readFileSync(desktopMainPath, 'utf8');
@@ -838,10 +838,10 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			);
 		}
 
-		const desktopConfigPath = join(root, 'desktop/src-tauri/src/config.rs');
+		const desktopConfigPath = join(root, 'apps/desktop/src-tauri/src/config.rs');
 		if (existsSync(desktopConfigPath)) {
 			addWrite(
-				'desktop/src-tauri/src/config.rs',
+				'apps/desktop/src-tauri/src/config.rs',
 				`Set DEEP_LINK_SCHEME to "${scheme}"`,
 				() => {
 					const src = readFileSync(desktopConfigPath, 'utf8');
@@ -857,10 +857,10 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			);
 		}
 
-		const desktopDeepLinkPath = join(root, 'desktop/src-tauri/src/deep_link.rs');
+		const desktopDeepLinkPath = join(root, 'apps/desktop/src-tauri/src/deep_link.rs');
 		if (existsSync(desktopDeepLinkPath)) {
 			addWrite(
-				'desktop/src-tauri/src/deep_link.rs',
+				'apps/desktop/src-tauri/src/deep_link.rs',
 				`Update deep-link scheme references to "${scheme}://"`,
 				() => {
 					const src = readFileSync(desktopDeepLinkPath, 'utf8');
@@ -873,10 +873,10 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			);
 		}
 
-		const tauriConfPath = join(root, 'desktop/src-tauri/tauri.conf.json');
+		const tauriConfPath = join(root, 'apps/desktop/src-tauri/tauri.conf.json');
 		if (existsSync(tauriConfPath)) {
 			addWrite(
-				'desktop/src-tauri/tauri.conf.json',
+				'apps/desktop/src-tauri/tauri.conf.json',
 				`Update Tauri productName ("${display}"), identifier, and deep-link scheme ("${scheme}")`,
 				() => {
 					updateJsonFile(tauriConfPath, (conf) => {
@@ -893,9 +893,9 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			);
 		}
 
-		// Infra files (operate on promoted web-app/infra/)
+		// Infra files (operate on promoted infra/)
 		addWrite(
-			'web-app/infra/terraform.tfvars.example',
+			'infra/terraform.tfvars.example',
 			`Set default service_name to "${slug}"`,
 			() => {
 				const tfvarsPath = join(infraRoot, 'terraform.tfvars.example');
@@ -910,7 +910,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			}
 		);
 
-		addWrite('web-app/infra/variables.tf', `Set service_name default to "${slug}"`, () => {
+		addWrite('infra/variables.tf', `Set service_name default to "${slug}"`, () => {
 			const varsPath = join(infraRoot, 'variables.tf');
 			if (existsSync(varsPath)) {
 				const src = readFileSync(varsPath, 'utf8');
@@ -986,7 +986,7 @@ async function promptMissingOptions(
 
 			if (variantStr === 'light' && !keepApi) {
 				const keepAnswer = (
-					await rl.question('Keep web-app/api/ & proto/ as reference examples? [y/N]: ')
+					await rl.question('Keep apps/api/ & proto/ as reference examples? [y/N]: ')
 				)
 					.trim()
 					.toLowerCase();
@@ -1061,16 +1061,16 @@ async function main(): Promise<void> {
 
 	console.log('\nInitialization complete!\n');
 	console.log('Next steps:');
-	console.log('  1. Sync lockfile & verify web-app/app:');
-	console.log('       cd web-app/app && bun install && bun --bun run check && bun --bun run test:unit');
+	console.log('  1. Sync lockfile & verify apps/web:');
+	console.log('       cd apps/web && bun install && bun --bun run check && bun --bun run test:unit');
 	if (options.variant === 'standard') {
 		console.log('  2. Start local PostgreSQL 18:');
 		console.log('       docker compose up -d');
-		console.log('  3. Configure web-app/app/.env and start the Rust API + SvelteKit dev server.');
+		console.log('  3. Configure apps/web/.env and start the Rust API + SvelteKit dev server.');
 	} else {
 		console.log('  2. Start local Firestore Emulator:');
 		console.log('       docker compose up -d');
-		console.log('  3. Configure web-app/app/.env and start the SvelteKit dev server.');
+		console.log('  3. Configure apps/web/.env and start the SvelteKit dev server.');
 	}
 }
 
