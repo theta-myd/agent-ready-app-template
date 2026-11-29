@@ -120,7 +120,10 @@ export function getDsqlStatus(
 ): LightDatastoreStatus {
 	const aws = getAwsLightConfig(env);
 	if (!aws.databaseUrlConfigured) {
-		return UNCONFIGURED_LIGHT_DATASTORE;
+		return {
+			...UNCONFIGURED_LIGHT_DATASTORE,
+			provider: 'dsql'
+		};
 	}
 
 	let host = '';
@@ -130,11 +133,15 @@ export function getDsqlStatus(
 		host = parsed.hostname;
 		port = parsed.port;
 	} catch {
-		return UNCONFIGURED_LIGHT_DATASTORE;
+		return {
+			...UNCONFIGURED_LIGHT_DATASTORE,
+			provider: 'dsql'
+		};
 	}
 
 	if (aws.databaseAuth === 'dsql') {
 		return {
+			provider: 'dsql',
 			mode: 'cloud',
 			projectId: host || 'aurora-dsql',
 			emulatorHost: null
@@ -142,6 +149,7 @@ export function getDsqlStatus(
 	}
 
 	return {
+		provider: 'dsql',
 		mode: 'emulator',
 		projectId: 'aurora-dsql-local',
 		emulatorHost: host ? `${host}:${port}` : 'localhost:5432'

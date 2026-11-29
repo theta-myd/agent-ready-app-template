@@ -6,6 +6,7 @@ import type { PageProps } from './$types';
 let { data }: PageProps = $props();
 
 const isStandard = $derived(data.architectureVariant === 'standard');
+const isDsql = $derived(!isStandard && data.firestore.provider === 'dsql');
 
 const sessionStorageLabel = $derived.by(() => {
 	if (data.authMode === 'postgres-db') return 'PostgreSQL DB Session (auth schema)';
@@ -67,6 +68,30 @@ const sessionStorageLabel = $derived.by(() => {
 				</div>
 			</Card.Content>
 		</Card.Root>
+	{:else if isDsql}
+		<Card.Root id="datastore">
+			<Card.Header>
+				<div class="flex items-center justify-between gap-2">
+					<Card.Title>Amazon Aurora DSQL</Card.Title>
+					<Badge variant={data.firestore.mode === 'unconfigured' ? 'outline' : 'secondary'}>
+						{data.firestore.mode}
+					</Badge>
+				</div>
+				<Card.Description>Serverless distributed PostgreSQL (IAM auth)</Card.Description>
+			</Card.Header>
+			<Card.Content class="flex flex-col gap-2 text-sm text-muted-foreground">
+				<div class="flex items-center justify-between gap-2">
+					<span>Cluster</span>
+					<span class="truncate font-mono text-xs">{data.firestore.projectId}</span>
+				</div>
+				<div class="flex items-center justify-between gap-2">
+					<span>Target</span>
+					<span class="font-mono text-xs">
+						{data.firestore.emulatorHost ?? 'AWS Aurora DSQL (IAM)'}
+					</span>
+				</div>
+			</Card.Content>
+		</Card.Root>
 	{:else}
 		<Card.Root id="datastore">
 			<Card.Header>
@@ -97,22 +122,24 @@ const sessionStorageLabel = $derived.by(() => {
 		<Card.Header>
 			<div class="flex items-center justify-between gap-2">
 				<Card.Title>{isStandard ? 'Standard Architecture' : 'Light Architecture'}</Card.Title>
-				<Badge variant="secondary">{isStandard ? 'BFF + API' : 'min = 0'}</Badge>
+				<Badge variant="secondary">{isStandard ? 'BFF + API' : 'scale-to-zero'}</Badge>
 			</div>
 			<Card.Description>
 				{isStandard
 					? 'SvelteKit BFF + Rust Connect RPC API'
-					: 'Scale-to-zero Cloud Run v2 template'}
+					: isDsql
+						? 'Scale-to-zero AWS Lambda Web Functions template'
+						: 'Scale-to-zero Cloud Run v2 template'}
 			</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-2 text-sm text-muted-foreground">
 			<div class="flex items-center justify-between">
 				<span>Runtime</span>
-				<span>SvelteKit 3 + adapter-bun</span>
+				<span>{isDsql ? 'SvelteKit 3 + adapter-node' : 'SvelteKit 3 + adapter-bun'}</span>
 			</div>
 			<div class="flex items-center justify-between">
-				<span>Container</span>
-				<span>oven/bun:distroless (nonroot)</span>
+				<span>{isDsql ? 'Compute' : 'Container'}</span>
+				<span>{isDsql ? 'Lambda Web Functions (ARM64)' : 'oven/bun:distroless (nonroot)'}</span>
 			</div>
 		</Card.Content>
 	</Card.Root>
@@ -131,8 +158,14 @@ const sessionStorageLabel = $derived.by(() => {
 			<p>
 				Running in <strong>Standard</strong> architecture mode: Better Auth persists revocable
 				sessions in PostgreSQL (<code>auth</code> schema), while SvelteKit server loaders and form
-				actions call the Rust Connect RPC API with short-lived HS256 internal user JWTs and GCP OIDC
-				service identity tokens.
+				actions call the Rust Connect RPC API with short-lived HS256 internal user JWTs.
+			</p>
+		{:else if isDsql}
+			<p>
+				Replace this panel with your domain views and Aurora DSQL server loaders. In production on
+				AWS Lambda Web Functions, keep <code>ENABLE_E2E_PASSWORD_AUTH=false</code> so Better Auth
+				runs in zero-DB Stateless Cookie mode with Amazon Cognito Managed Login (and optional Google
+				OAuth).
 			</p>
 		{:else}
 			<p>
@@ -148,6 +181,8 @@ const sessionStorageLabel = $derived.by(() => {
 			{#if isStandard}
 				<Badge variant="outline">Connect RPC</Badge>
 				<Badge variant="outline">PostgreSQL RLS</Badge>
+			{:else if isDsql}
+				<Badge variant="outline">Aurora DSQL Ready</Badge>
 			{:else}
 				<Badge variant="outline">Firestore Emulator Ready</Badge>
 			{/if}

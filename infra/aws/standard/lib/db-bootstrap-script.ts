@@ -13,7 +13,7 @@
  */
 
 export const DB_BOOTSTRAP_SCRIPT = `
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import pg from 'pg';
 
 const req = (name) => {
@@ -49,43 +49,54 @@ try {
   await client.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
 
   // 2. Create or update least-privilege roles (idempotent; passwords synced from Secrets Manager).
-  await client.query(
-    \`DO $do$
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'migrator') THEN
-        EXECUTE format('CREATE ROLE migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD %L', $1);
-      ELSE
-        EXECUTE format('ALTER ROLE migrator WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD %L', $1);
-      END IF;
-
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'auth_user') THEN
-        EXECUTE format('CREATE ROLE auth_user LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD %L', $2);
-      ELSE
-        EXECUTE format('ALTER ROLE auth_user WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD %L', $2);
-      END IF;
-
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
-        EXECUTE format('CREATE ROLE app_user LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD %L', $3);
-      ELSE
-        EXECUTE format('ALTER ROLE app_user WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD %L', $3);
-      END IF;
-    END
-    $do$;\`,
-    [migratorPass, authUserPass, appUserPass],
-  );
+  // PostgreSQL DO blocks cannot accept $1..$3 bind parameters, so check each role explicitly
+  // and escape the password literal via pg.escapeLiteral().
+  // On Aurora PostgreSQL (rds_superuser, not true SUPERUSER), ALTER ROLE rejects explicit
+  // NOSUPERUSER/NOREPLICATION/NOBYPASSRLS clauses even when already false; omit them on ALTER
+  // and assert the invariants directly from pg_roles.
+  for (const [role, pass] of [
+    ['migrator', migratorPass],
+    ['auth_user', authUserPass],
+    ['app_user', appUserPass],
+  ]) {
+    const existing = await client.query(
+      'SELECT rolsuper, rolbypassrls, rolreplication FROM pg_roles WHERE rolname = $1',
+      [role],
+    );
+    const roleIdent = pg.escapeIdentifier(role);
+    const passLiteral = pg.escapeLiteral(pass);
+    if (existing.rowCount === 0) {
+      await client.query(
+        'CREATE ROLE ' + roleIdent +
+          ' LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD ' + passLiteral,
+      );
+    } else {
+      const row = existing.rows[0];
+      if (row.rolsuper || row.rolbypassrls || row.rolreplication) {
+        throw new Error('Refusing to continue: role ' + role + ' has elevated PostgreSQL attributes');
+      }
+      await client.query(
+        'ALTER ROLE ' + roleIdent + ' WITH LOGIN NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD ' + passLiteral,
+      );
+    }
+  }
 
   // 3. Aurora master (rds_superuser) must hold membership in migrator to set schema ownership and default privileges.
   await client.query('GRANT migrator TO ' + pg.escapeIdentifier(masterUser));
   await client.query('GRANT CONNECT ON DATABASE ' + pg.escapeIdentifier(dbName) + ' TO migrator, auth_user, app_user');
   await client.query('GRANT CREATE ON DATABASE ' + pg.escapeIdentifier(dbName) + ' TO migrator');
 
-  // 4. Create isolated schemas owned by migrator.
+  // 4. Create isolated schemas owned by migrator (including a dedicated migrations schema
+  // so sqlx::_sqlx_migrations never requires CREATE on public and stays invisible to runtime roles).
+  await client.query('CREATE SCHEMA IF NOT EXISTS migrations AUTHORIZATION migrator');
   await client.query('CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION migrator');
   await client.query('CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION migrator');
+  await client.query('REVOKE ALL ON SCHEMA migrations FROM PUBLIC');
   await client.query('REVOKE ALL ON SCHEMA auth FROM PUBLIC');
   await client.query('REVOKE ALL ON SCHEMA app FROM PUBLIC');
 
   // 5. Pin per-role search_path.
+  await client.query('ALTER ROLE migrator IN DATABASE ' + pg.escapeIdentifier(dbName) + ' SET search_path = migrations');
   await client.query('ALTER ROLE auth_user IN DATABASE ' + pg.escapeIdentifier(dbName) + ' SET search_path = auth');
   await client.query('ALTER ROLE app_user IN DATABASE ' + pg.escapeIdentifier(dbName) + ' SET search_path = app');
 
@@ -116,7 +127,11 @@ const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const hmac = (key, data) => createHmac('sha256', key).update(data).digest();
 
 async function putSecret(secretId, payload) {
-  const body = JSON.stringify({ SecretId: secretId, SecretString: JSON.stringify(payload) });
+  const body = JSON.stringify({
+    SecretId: secretId,
+    ClientRequestToken: randomUUID(),
+    SecretString: JSON.stringify(payload),
+  });
   const endpointHost = 'secretsmanager.' + region + '.amazonaws.com';
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\\.\\d{3}/g, '');

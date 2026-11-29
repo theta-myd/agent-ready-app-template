@@ -118,3 +118,14 @@
 - `lib/auth-stack.ts`（`LightAuthStack`）— Cognito User Pool（Essentials、MFA 必須: TOTP + パスキー）+ 独自ドメイン未設定時の prefix domain。
 - `lib/web-stack.ts`（`LightWebStack`）— `CfnWebFunction` / `Revision` / `Endpoint`（`IamAuth`）、リソースポリシー、CloudFront + OAC（`always-amz-auth`）+ CloudFront Function、任意で Flat-Rate Free `CfnSubscription`、Cognito App Client + Secrets Manager + SSM パラメータ、`DbJob` Lambda。
 - `lib/github-oidc-stack.ts` / `lib/budget-stack.ts` / `lib/nag.ts` / `lib/password-login-guard.ts` / `test/` — GitHub OIDC、AWS Budgets、cdk-nag、本番 E2E ガード、Vitest テンプレートテスト。
+
+---
+
+## 7. 実機検証記録（`ap-northeast-1`、Issue #87）
+
+AWS 実環境（`ap-northeast-1`、`dev`、`wafMode = "none"`、独自ドメインなし `*.cloudfront.net`）にてデプロイ・ブラウザ操作検証・クリーン破棄を一貫確認し、本 ADR を `stable` / `accepted` へ昇格しました。
+
+- **オリジン直接アクセス遮断:** Lambda Web Function Endpoint（`*.lambda-web.ap-northeast-1.on.aws`）への未署名リクエストおよび IAM SigV4 署名付きリクエストの双方が `403 Forbidden` となる一方、CloudFront 経由はセキュリティヘッダー・HTTP/3 付きで `HTTP/2 200` を返却することを確認。
+- **Aurora DSQL `db-job` と CRUD:** 初回実行で非管理者 `app` ロール作成・マイグレーション適用（`migrated: 2`, `grantedTables: true`）、再実行での冪等性（`migrated: 0`, `skipped: 2`）、および `sslmode=verify-full` IAM 認証での認証済み Todo CRUD を確認。
+- **Cognito Managed Login v2 と UI 調整:** `CfnManagedLoginBranding` の `settings.categories.global.colorSchemeMode: "DYNAMIC"` によりブラウザ／OS のライト・ダークモードに自動追従すること、独自ドメインなしでの MFA / パスキーログイン、`/todos`・ホーム・サイドバーの Aurora DSQL 表記、および `shadcn-svelte` 製 `+error.svelte` の 404 表示を確認。
+- **クリーン破棄:** S3 コード／ログバケットを空にしたうえで全スタック（`Budget` / `Web` / `Auth` / `Data`）を削除し、課金残存リソースがゼロであることを確認。

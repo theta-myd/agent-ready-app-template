@@ -28,6 +28,7 @@ const currentTitle = $derived.by(() => {
 	<AppSidebar
 		user={data.user}
 		architectureVariant={data.architectureVariant}
+		lightDatastoreProvider={data.lightDatastoreProvider}
 		activeTenant={data.activeTenant}
 	/>
 	<Sidebar.Inset>

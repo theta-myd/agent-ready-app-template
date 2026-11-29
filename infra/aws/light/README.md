@@ -55,7 +55,7 @@ export CODE_KEY="app/$(git rev-parse --short HEAD).zip"
 bun x cdk deploy "${STACK_PREFIX}Data" "${STACK_PREFIX}Auth" "${STACK_PREFIX}Budget" --require-approval never
 
 # 2. Upload Lambda Web Function zip to CodeBucket
-aws s3 cp ../../../apps/web/dist/lambda-bundle.zip "s3://${CODE_BUCKET}/${CODE_KEY}"
+aws s3 cp ../../../apps/web/.lambda/app.zip "s3://${CODE_BUCKET}/${CODE_KEY}"
 
 # 3. Phase 1: Update and run DB bootstrap/migrations job (keeps live Web Function on previous revision)
 ./scripts/deploy-light.sh migrations

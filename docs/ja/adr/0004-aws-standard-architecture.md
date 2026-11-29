@@ -141,3 +141,14 @@ Browser / Tauri
 - `lib/auth-stack.ts`（`AuthStack`）— Cognito User Pool（Essentials、MFA 必須: TOTP + パスキー）+ prefix domain（独自ドメイン未設定時）。
 - `lib/service-stack.ts`（`ServiceStack`）— ECS Cluster（Container Insights Enhanced + Service Connect）、内部 ALB、CloudFront + VPC Origin + CloudFront Function + 任意 Flat-Rate プラン、Cognito App Client & カスタムドメイン、`app` / `api` Fargate サービス、単発タスク（`db-bootstrap`, `api-migrate`）。
 - `lib/github-oidc-stack.ts` / `lib/budget-stack.ts` / `lib/nag.ts` / `lib/password-login-guard.ts` / `test/` — GitHub OIDC、AWS Budgets、cdk-nag、本番 E2E ガード、Vitest テスト。
+
+---
+
+## 7. 実機検証記録（`ap-northeast-1` + `us-east-1`、Issue #87）
+
+AWS 実環境（`ap-northeast-1` + `us-east-1`、`dev`、独自ドメインなし `*.cloudfront.net`）にてデプロイ・ブラウザ操作検証・逆順クリーン破棄を一貫確認し、本 ADR を `stable` / `accepted` へ昇格しました。
+
+- **エッジ・WAF・プライベート入口経路:** CloudFront + AWS WAFv2（`us-east-1`、KnownBadInputs/Log4j プローブを `403` で遮断、`cookie`/`authorization` 伏せ字）→ CloudFront VPC Origin → 内部 ALB → ECS Fargate ARM64（`app`・`api` とも `readonlyRootFilesystem: true`、ECS Service Connect 連携）を確認。
+- **Aurora PostgreSQL 18 `db-bootstrap` & `api-migrate`:** 固定ピン留め済み `/certs/rds-global-bundle.pem` による `sslmode=verify-full` 接続のもと、Aurora `rds_superuser` 制約に対応した冪等ロール更新、Secrets Manager への `ClientRequestToken` 付き URL 同期、`public` スキーマを閉じたまま `sqlx::migrate!` を実行するための `migrator` 専用 `migrations` スキーマ（`search_path = migrations`）を検証・確定。
+- **Cognito Managed Login v2 & テナント RLS:** `colorSchemeMode: "DYNAMIC"` によるライト／ダーク自動追従、Better Auth PostgreSQL DB セッション（`auth` スキーマ）、内部 Connect RPC 経由の `FORCE ROW LEVEL SECURITY` テナント分離 CRUD を確認。
+- **逆順クリーン破棄:** ECR リポジトリおよび S3 ログバケットを空にしたうえで `Budget` → `Service` → `Auth` / `Edge`（`us-east-1`） / `Data` → `Network` の順に削除し、課金残存リソースがゼロであることを確認。

@@ -25,6 +25,8 @@ let editingTitle = $state('');
 let pendingActions = $state<Record<string, 'toggle' | 'update' | 'delete'>>({});
 
 const isStandard = $derived(data.architecture === 'standard');
+const isDsql = $derived(!isStandard && data.firestore.provider === 'dsql');
+const lightDatastoreLabel = $derived(isDsql ? 'Aurora DSQL' : 'Firestore');
 const isBackendUnconfigured = $derived(
 	isStandard ? !data.apiConfigured : data.firestore.mode === 'unconfigured'
 );
@@ -144,7 +146,9 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 		<Card.Header>
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<div>
-					<Card.Title>{isStandard ? 'TODO Sample' : 'Firestore TODO Sample'}</Card.Title>
+					<Card.Title>
+						{isStandard ? 'TODO Sample' : `${lightDatastoreLabel} TODO Sample`}
+					</Card.Title>
 					<Card.Description>
 						Create, Read, Update, and Delete items via SvelteKit <code>load()</code> and form
 						<code>actions</code>.
@@ -162,7 +166,7 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 							</Badge>
 						{/if}
 					{:else}
-						<Badge variant="outline">firestore</Badge>
+						<Badge variant="outline">{isDsql ? 'aurora-dsql' : 'firestore'}</Badge>
 						<Badge variant={data.firestore.mode === 'unconfigured' ? 'outline' : 'secondary'}>
 							{data.firestore.mode}
 						</Badge>
@@ -219,6 +223,13 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 							<code>INTERNAL_API_JWT_SECRET</code> in <code>.env</code> to persist tenant-scoped
 							TODO items via PostgreSQL RLS.
 						</Alert.Description>
+					{:else if isDsql}
+						<Alert.Title>Aurora DSQL not configured</Alert.Title>
+						<Alert.Description>
+							Set <code>DATABASE_URL</code> (e.g. local PostgreSQL 18 via
+							<code>docker compose --profile aws-light up -d postgres-dsql</code>) and
+							<code>LIGHT_DATASTORE=dsql</code> in <code>.env</code> to persist TODO items.
+						</Alert.Description>
 					{:else}
 						<Alert.Title>Firestore not configured</Alert.Title>
 						<Alert.Description>
@@ -232,7 +243,9 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 				<Alert.Root variant="destructive">
 					<CircleAlertIcon />
 					<Alert.Title>
-						{isStandard ? 'Connect RPC API connection issue' : 'Firestore connection issue'}
+						{isStandard
+							? 'Connect RPC API connection issue'
+							: `${lightDatastoreLabel} connection issue`}
 					</Alert.Title>
 					<Alert.Description>{data.connectionError}</Alert.Description>
 				</Alert.Root>
@@ -251,7 +264,7 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 					name="title"
 					placeholder={isStandard
 						? 'Add a task to verify Connect RPC + PostgreSQL RLS CRUD...'
-						: 'Add a task to verify Firestore CRUD...'}
+						: `Add a task to verify ${lightDatastoreLabel} CRUD...`}
 					bind:value={newTitle}
 					maxlength={200}
 					disabled={isBackendUnconfigured || creating}
@@ -273,6 +286,8 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 						{data.activeTenant
 							? `tenant/${data.activeTenant.slug}/todos`
 							: 'tenant/unresolved/todos'}
+					{:else if isDsql}
+						app.todos
 					{:else}
 						users/{data.user.id}/todos
 					{/if}
@@ -284,7 +299,7 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 				<p class="py-6 text-center text-sm text-muted-foreground">
 					{isStandard
 						? 'No tasks stored yet. Create one above to test Connect RPC + PostgreSQL RLS persistence.'
-						: 'No tasks stored yet. Create one above to test Firestore persistence.'}
+						: `No tasks stored yet. Create one above to test ${lightDatastoreLabel} persistence.`}
 				</p>
 			{:else}
 				<ul class="divide-y divide-border">

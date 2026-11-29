@@ -101,7 +101,7 @@ jobs:
             --query "Stacks[0].Outputs[?OutputKey=='CodeBucketName'].OutputValue | [0]" \
             --output text)
           bundle_zip=""
-          for candidate in apps/web/dist/lambda.zip apps/web/build/lambda.zip apps/web/lambda.zip; do
+          for candidate in apps/web/.lambda/app.zip apps/web/dist/lambda.zip apps/web/build/lambda.zip apps/web/lambda.zip; do
             if [ -f "$candidate" ]; then
               bundle_zip="$candidate"
               break

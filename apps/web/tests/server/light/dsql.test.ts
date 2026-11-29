@@ -121,6 +121,7 @@ describe('AWS Light Aurora DSQL config & provider resolution', () => {
 
 	it('reports cloud, local emulator, and unconfigured DSQL statuses accurately', () => {
 		expect(getDsqlStatus({})).toEqual({
+			provider: 'dsql',
 			mode: 'unconfigured',
 			projectId: 'not-set',
 			emulatorHost: null
@@ -131,6 +132,7 @@ describe('AWS Light Aurora DSQL config & provider resolution', () => {
 				DATABASE_URL: 'postgres://postgres:CHANGE_ME@localhost:5432/postgres'
 			})
 		).toEqual({
+			provider: 'dsql',
 			mode: 'unconfigured',
 			projectId: 'not-set',
 			emulatorHost: null
@@ -143,6 +145,7 @@ describe('AWS Light Aurora DSQL config & provider resolution', () => {
 				DATABASE_AUTH: 'dsql'
 			})
 		).toEqual({
+			provider: 'dsql',
 			mode: 'cloud',
 			projectId: 'abc123.dsql.ap-northeast-1.on.aws',
 			emulatorHost: null
@@ -154,6 +157,7 @@ describe('AWS Light Aurora DSQL config & provider resolution', () => {
 				DATABASE_AUTH: 'local'
 			})
 		).toEqual({
+			provider: 'dsql',
 			mode: 'emulator',
 			projectId: 'aurora-dsql-local',
 			emulatorHost: '127.0.0.1:5432'
@@ -490,6 +494,7 @@ describe('Aurora DSQL Todo CRUD & lightBackend dispatch', () => {
 			firestore: 'cloud'
 		});
 		expect(lightBackend.getLightDatastoreStatus(cfg)).toEqual({
+			provider: 'dsql',
 			mode: 'cloud',
 			projectId: 'cluster.dsql.ap-northeast-1.on.aws',
 			emulatorHost: null

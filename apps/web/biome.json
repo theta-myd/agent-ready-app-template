@@ -9,6 +9,7 @@
 			"!node_modules",
 			"!.agents",
 			"!build",
+			"!.lambda",
 			"!.svelte-kit",
 			"!src/lib/gen",
 			"!src/lib/generated",

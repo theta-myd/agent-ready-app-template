@@ -10,7 +10,10 @@ export interface AuthSessionStore {
 	close?: () => Promise<void>;
 }
 
+export type LightDatastoreProvider = 'firestore' | 'dsql';
+
 export interface LightDatastoreStatus {
+	provider?: LightDatastoreProvider;
 	mode: 'emulator' | 'cloud' | 'unconfigured';
 	projectId: string;
 	emulatorHost: string | null;

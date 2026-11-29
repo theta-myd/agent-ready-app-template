@@ -50,6 +50,43 @@ const lightNavData = {
 	]
 };
 
+const awsLightNavData = {
+	navMain: [
+		{
+			title: 'Workspace',
+			url: '/',
+			icon: LayoutDashboardIcon,
+			isActive: true,
+			items: [
+				{ title: 'Overview', url: '/', icon: HomeIcon },
+				{ title: 'TODO Sample', url: '/todos', icon: ListTodoIcon },
+				{ title: 'Health Check', url: '/api/health', icon: ActivityIcon }
+			]
+		},
+		{
+			title: 'Architecture',
+			url: '#architecture',
+			icon: BookOpenIcon,
+			items: [
+				{ title: 'Lambda Web Functions', url: '#compute', icon: ServerIcon },
+				{ title: 'Aurora DSQL', url: '#datastore', icon: DatabaseIcon },
+				{ title: 'Better Auth', url: '#auth', icon: KeyRoundIcon }
+			]
+		},
+		{
+			title: 'Settings',
+			url: '#settings',
+			icon: Settings2Icon,
+			items: [{ title: 'Access Control', url: '#auth', icon: UserCheckIcon }]
+		}
+	],
+	projects: [
+		{ name: 'Lambda (scale-to-zero)', url: '#compute', icon: CloudIcon },
+		{ name: 'Aurora DSQL', url: '#datastore', icon: DatabaseIcon },
+		{ name: 'Allowlist & Cognito', url: '#auth', icon: ShieldCheckIcon }
+	]
+};
+
 const standardNavData = {
 	navMain: [
 		{
@@ -68,7 +105,7 @@ const standardNavData = {
 			url: '#architecture',
 			icon: BookOpenIcon,
 			items: [
-				{ title: 'Cloud Run (BFF + API)', url: '#compute', icon: ServerIcon },
+				{ title: 'BFF + Rust API', url: '#compute', icon: ServerIcon },
 				{ title: 'PostgreSQL + RLS', url: '#datastore', icon: DatabaseIcon },
 				{ title: 'Better Auth (DB)', url: '#auth', icon: KeyRoundIcon }
 			]
@@ -83,7 +120,7 @@ const standardNavData = {
 	projects: [
 		{ name: 'Connect RPC API', url: '#compute', icon: CloudIcon },
 		{ name: 'PostgreSQL RLS', url: '#datastore', icon: DatabaseIcon },
-		{ name: 'DB Sessions & OAuth', url: '#auth', icon: ShieldCheckIcon }
+		{ name: 'DB Sessions & Auth', url: '#auth', icon: ShieldCheckIcon }
 	]
 };
 </script>
@@ -102,6 +139,7 @@ interface Props extends ComponentProps<typeof Sidebar.Root> {
 		image?: string | null;
 	};
 	architectureVariant?: 'light' | 'standard';
+	lightDatastoreProvider?: 'firestore' | 'dsql';
 	activeTenant?: {
 		name: string;
 		slug: string;
@@ -112,13 +150,20 @@ interface Props extends ComponentProps<typeof Sidebar.Root> {
 let {
 	user,
 	architectureVariant = 'light',
+	lightDatastoreProvider = 'firestore',
 	activeTenant = null,
 	ref = $bindable(null),
 	collapsible = 'icon',
 	...restProps
 }: Props = $props();
 
-const navData = $derived(architectureVariant === 'standard' ? standardNavData : lightNavData);
+const navData = $derived(
+	architectureVariant === 'standard'
+		? standardNavData
+		: lightDatastoreProvider === 'dsql'
+			? awsLightNavData
+			: lightNavData
+);
 </script>
 
 <Sidebar.Root bind:ref {collapsible} {...restProps}>
