@@ -33,6 +33,8 @@ build/
 dist/
 .output/
 apps/web/src/lib/generated/
+apps/web/src/lib/paraglide/
+apps/web/project.inlang/cache/
 
 # Rust / Tauri
 target/

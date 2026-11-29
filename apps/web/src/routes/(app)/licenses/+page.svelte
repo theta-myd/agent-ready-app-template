@@ -4,6 +4,7 @@ import ScaleIcon from '@lucide/svelte/icons/scale';
 import { Badge } from '#lib/components/ui/badge/index.js';
 import * as Card from '#lib/components/ui/card/index.js';
 import { Input } from '#lib/components/ui/input/index.js';
+import { m } from '#lib/paraglide/messages.js';
 import type { PageProps } from './$types';
 
 let { data }: PageProps = $props();
@@ -23,7 +24,7 @@ const filteredPackages = $derived.by(() => {
 </script>
 
 <svelte:head>
-	<title>Licenses — Agent Ready App</title>
+	<title>{m.licenses_page_title({ appName: m.app_name() })}</title>
 </svelte:head>
 
 <div class="flex flex-col gap-4">
@@ -31,24 +32,17 @@ const filteredPackages = $derived.by(() => {
 		<Card.Header>
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<div class="flex items-center gap-2">
-					<ScaleIcon class="size-5 text-muted-foreground" />
+					<ScaleIcon class="size-5 text-muted-foreground" aria-hidden="true" />
 					<div>
-						<Card.Title>Open-Source Licenses</Card.Title>
-						<Card.Description>
-							Third-party packages shipped to the browser. Full server &amp; client notices are
-							included in <code>licenses.txt</code> on build.
-						</Card.Description>
+						<Card.Title>{m.licenses_title()}</Card.Title>
+						<Card.Description>{m.licenses_description()}</Card.Description>
 					</div>
 				</div>
 				<Badge variant="secondary">{filteredPackages.length} / {data.packages.length}</Badge>
 			</div>
 		</Card.Header>
 		<Card.Content>
-			<Input
-				type="search"
-				placeholder="Filter packages by name, SPDX license, or author..."
-				bind:value={query}
-			/>
+			<Input type="search" placeholder={m.licenses_search_placeholder()} bind:value={query} />
 		</Card.Content>
 	</Card.Root>
 
@@ -69,19 +63,21 @@ const filteredPackages = $derived.by(() => {
 								rel="noopener noreferrer"
 								class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
 							>
-								<span>Repository</span>
-								<ExternalLinkIcon class="size-3" />
+								<span>{m.licenses_repository()}</span>
+								<ExternalLinkIcon class="size-3" aria-hidden="true" />
 							</a>
 						{/if}
 					</div>
 					{#if pkg.author}
-						<Card.Description class="text-xs">Author: {pkg.author}</Card.Description>
+						<Card.Description class="text-xs">
+							{m.licenses_author({ author: pkg.author })}
+						</Card.Description>
 					{/if}
 				</Card.Header>
 				<Card.Content class="pt-0">
 					<details class="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
 						<summary class="cursor-pointer font-medium text-muted-foreground select-none">
-							View license notice
+							{m.licenses_view_notice()}
 						</summary>
 						<pre
 							class="mt-2 max-h-64 overflow-auto font-mono leading-relaxed whitespace-pre-wrap text-foreground/90"

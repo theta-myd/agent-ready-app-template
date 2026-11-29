@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { m } from '#lib/paraglide/messages.js';
 import { getServerConfig } from '#lib/server/env.js';
 import {
 	ACTIVE_TENANT_COOKIE,
@@ -22,17 +23,17 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 
 export const actions: Actions = {
 	create: async ({ request, locals, cookies }) => {
-		if (!locals.user) return fail(401, { action: 'create', error: 'Unauthorized.' });
+		if (!locals.user) return fail(401, { action: 'create', error: m.todos_err_unauthorized() });
 
 		const data = await request.formData();
 		const title = String(data.get('title') ?? '').trim();
 		if (!title) {
-			return fail(400, { action: 'create', error: 'Please enter a task title.' });
+			return fail(400, { action: 'create', error: m.todos_err_enter_title() });
 		}
 		if (title.length > MAX_TITLE_LENGTH) {
 			return fail(400, {
 				action: 'create',
-				error: `Title must be ${MAX_TITLE_LENGTH} characters or fewer.`
+				error: m.todos_err_title_too_long({ max: String(MAX_TITLE_LENGTH) })
 			});
 		}
 
@@ -50,13 +51,13 @@ export const actions: Actions = {
 	},
 
 	toggle: async ({ request, locals, cookies }) => {
-		if (!locals.user) return fail(401, { action: 'toggle', error: 'Unauthorized.' });
+		if (!locals.user) return fail(401, { action: 'toggle', error: m.todos_err_unauthorized() });
 
 		const data = await request.formData();
 		const id = String(data.get('id') ?? '').trim();
 		const nextCompleted = String(data.get('completed') ?? '') === 'true';
 		if (!isValidTodoId(id)) {
-			return fail(400, { action: 'toggle', error: 'Invalid task id.' });
+			return fail(400, { action: 'toggle', error: m.todos_err_invalid_id() });
 		}
 
 		const config = getServerConfig();
@@ -73,21 +74,21 @@ export const actions: Actions = {
 	},
 
 	update: async ({ request, locals, cookies }) => {
-		if (!locals.user) return fail(401, { action: 'update', error: 'Unauthorized.' });
+		if (!locals.user) return fail(401, { action: 'update', error: m.todos_err_unauthorized() });
 
 		const data = await request.formData();
 		const id = String(data.get('id') ?? '').trim();
 		const title = String(data.get('title') ?? '').trim();
 		if (!isValidTodoId(id)) {
-			return fail(400, { action: 'update', error: 'Invalid task id.' });
+			return fail(400, { action: 'update', error: m.todos_err_invalid_id() });
 		}
 		if (!title) {
-			return fail(400, { action: 'update', error: 'Task id and title are required.' });
+			return fail(400, { action: 'update', error: m.todos_err_id_and_title_required() });
 		}
 		if (title.length > MAX_TITLE_LENGTH) {
 			return fail(400, {
 				action: 'update',
-				error: `Title must be ${MAX_TITLE_LENGTH} characters or fewer.`
+				error: m.todos_err_title_too_long({ max: String(MAX_TITLE_LENGTH) })
 			});
 		}
 
@@ -105,12 +106,12 @@ export const actions: Actions = {
 	},
 
 	delete: async ({ request, locals, cookies }) => {
-		if (!locals.user) return fail(401, { action: 'delete', error: 'Unauthorized.' });
+		if (!locals.user) return fail(401, { action: 'delete', error: m.todos_err_unauthorized() });
 
 		const data = await request.formData();
 		const id = String(data.get('id') ?? '').trim();
 		if (!isValidTodoId(id)) {
-			return fail(400, { action: 'delete', error: 'Invalid task id.' });
+			return fail(400, { action: 'delete', error: m.todos_err_invalid_id() });
 		}
 
 		const config = getServerConfig();
@@ -127,20 +128,22 @@ export const actions: Actions = {
 	},
 
 	switchTenant: async ({ request, locals, cookies }) => {
-		if (!locals.user) return fail(401, { action: 'switchTenant', error: 'Unauthorized.' });
+		if (!locals.user) {
+			return fail(401, { action: 'switchTenant', error: m.todos_err_unauthorized() });
+		}
 
 		const config = getServerConfig();
 		if (config.architectureVariant !== 'standard') {
 			return fail(400, {
 				action: 'switchTenant',
-				error: 'Tenant switching is only available in Standard architecture mode.'
+				error: m.todos_err_tenant_switch_standard_only()
 			});
 		}
 
 		const data = await request.formData();
 		const tenantId = String(data.get('tenantId') ?? '').trim();
 		if (!isValidTodoId(tenantId)) {
-			return fail(400, { action: 'switchTenant', error: 'Invalid tenant id.' });
+			return fail(400, { action: 'switchTenant', error: m.todos_err_invalid_tenant_id() });
 		}
 
 		try {

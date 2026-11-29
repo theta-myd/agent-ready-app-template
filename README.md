@@ -104,7 +104,7 @@ What `bun run init` does across the 4 supported `(cloud, variant)` combinations:
 
 - **Cost target:** **<$10/month** (typically **$0–$5/month**, idle **$0/month**) with `min_instance_count = 0` and zero always-on fixed-cost resources
 - **Compute (`apps/web`):** Cloud Run v2 single container (`asia-northeast1`, `min_instance_count = 0`, 1 vCPU / 512 MiB, `*.run.app`) running Svelte 5 + SvelteKit 3 (`adapter-bun`) on a hardened **distroless** image
-- **UI:** `shadcn-svelte` (Home: `sidebar-07`, Login: `login-03`) with `mode-watcher` (`light` / `dark` / `system`) + bundled `shadcn-svelte` and official Svelte skills under `apps/web/.agents/skills/`
+- **UI & i18n:** `shadcn-svelte` (Home: `sidebar-07`, Login: `login-03`) with `mode-watcher` (`light` / `dark` / `system`), **Paraglide JS** (`@inlang/paraglide-js`, `en` / `ja`, cookie-first strategy with SSR `Accept-Language` detection), and bundled `shadcn-svelte` and official Svelte skills under `apps/web/.agents/skills/`
 - **Authentication:** `better-auth` in **Stateless JWE Cookie** mode + **Google OAuth 2.0** (optional Cognito Managed Login toggle via env vars), env-based user/domain allowlist, and E2E-only password login (`ENABLE_E2E_PASSWORD_AUTH=false` in production)
 - **Datastore:** **Cloud Firestore (Standard Edition, Native Mode)** within the Always Free daily tier, accessed server-side only via the Cloud Run runtime service account (local dev uses the official Firestore Emulator via `compose.yaml`)
 - **Desktop (`apps/desktop`):** Tauri v2 wrapper around `apps/web` (delegates OAuth / Cognito Managed Login to the OS browser and returns via Deep Link)

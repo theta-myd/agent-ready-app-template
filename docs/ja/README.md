@@ -104,7 +104,7 @@ bun run init -- --variant=light --cloud=gcp --keep-api --yes
 
 - **コスト目標:** **月額 $10 未満**（小規模運用で **$0〜$5/月**、アイドル時は **$0/月**）。`min_instance_count = 0` とし、常時課金リソースを排除
 - **Compute (`apps/web`):** Cloud Run v2 単一コンテナ（`asia-northeast1`、`min_instance_count = 0`、1 vCPU / 512 MiB、`*.run.app`）上で Svelte 5 + SvelteKit 3（`adapter-bun`）＋ **distroless** イメージを稼働
-- **UI:** `shadcn-svelte`（Home: `sidebar-07` / Login: `login-03`）＋ `mode-watcher`（`light` / `dark` / `system`）＋ `apps/web/.agents/skills/` 配下に `shadcn-svelte` と公式 Svelte スキルを配置済み
+- **UI & 多言語対応 (i18n):** `shadcn-svelte`（Home: `sidebar-07` / Login: `login-03`）＋ `mode-watcher`（`light` / `dark` / `system`）＋ **Paraglide JS**（`@inlang/paraglide-js`、英語/日本語対応・Cookie 優先 + SSR `Accept-Language` 検出）＋ `apps/web/.agents/skills/` 配下に `shadcn-svelte` と公式 Svelte スキルを配置済み
 - **認証:** `better-auth`（**Stateless JWE Cookie モード**）＋ **Google OAuth 2.0**（環境変数で Cognito Managed Login の追加表示にも対応）、Allowlist 認可、E2E テスト専用パスワードログイン切替（本番は `ENABLE_E2E_PASSWORD_AUTH=false` 固定）
 - **データストア:** **Cloud Firestore（Standard Edition, Native Mode）** を永年無料枠内で利用。Cloud Run ランタイム SA 経由のサーバーサイド専用アクセスとし、ローカル開発では `compose.yaml` で公式 Firestore Emulator を使用
 - **Desktop (`apps/desktop`):** `apps/web` をラップする Tauri v2 アプリ（Google OAuth / Cognito Managed Login を OS 標準ブラウザへ委譲し Deep Link で復帰）

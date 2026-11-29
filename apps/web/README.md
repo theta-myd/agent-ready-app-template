@@ -4,6 +4,7 @@ Frontend and BFF application supporting both **Light** and **Standard** architec
 
 - **Framework:** Svelte 5 + SvelteKit 3 (`@sveltejs/adapter-bun`)
 - **UI & Theme:** `shadcn-svelte` (`sidebar-07` Home layout, `login-03` Login layout) with `mode-watcher` (`light` / `dark` / `system`), plus local agent skills in `.agents/skills/` (`shadcn-svelte`, `svelte-code-writer`, `svelte-core-bestpractices`)
+- **i18n:** Paraglide JS (`@inlang/paraglide-js`, `en` / `ja`) with cookie-first strategy (`['cookie', 'preferredLanguage', 'baseLocale']`), SSR-safe `paraglideMiddleware` in `src/hooks.server.ts`, message catalogs in `messages/{en,ja}.json`, and language switchers on `/login`, `/unauthorized`, and the user menu
 - **Data Loading & Mutations:** Prefer SvelteKit `load()` and form `actions` in `+page.server.ts`; reserve `+server.ts` API routes for health checks (`/api/health`), auth handlers (`/api/auth/*`), async jobs, or external webhooks
 - **Auth:** `better-auth` + Google OAuth 2.0 (Stateless encrypted JWE Cookie in Light GCP mode; PostgreSQL `auth` schema DB sessions in Standard mode; env-gated `bun:sqlite :memory:` email/password mode for local/E2E testing)
 - **Access Control:** `AUTH_ACCESS_MODE` (`allowlist` | `open`), `ALLOWED_EMAILS`, `ALLOWED_DOMAINS`

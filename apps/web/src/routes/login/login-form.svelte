@@ -4,6 +4,7 @@ import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 import type { HTMLAttributes } from 'svelte/elements';
 import { authClient } from '#lib/auth-client.js';
+import LanguageToggle from '#lib/components/language-toggle.svelte';
 import ThemeToggle from '#lib/components/theme-toggle.svelte';
 import * as Alert from '#lib/components/ui/alert/index.js';
 import { Button } from '#lib/components/ui/button/index.js';
@@ -16,6 +17,7 @@ import {
 	FieldSeparator
 } from '#lib/components/ui/field/index.js';
 import { Input } from '#lib/components/ui/input/index.js';
+import { m } from '#lib/paraglide/messages.js';
 import { cn } from '#lib/utils.js';
 import { goto } from '$app/navigation';
 import { getLoginProviderState, type SocialLoginProvider } from './providers.js';
@@ -59,10 +61,11 @@ async function handleSocialLogin(provider: SocialLoginProvider) {
 			callbackURL: '/'
 		});
 		if (res.error) {
-			errorMessage = res.error.message || `${label} sign-in failed.`;
+			errorMessage = res.error.message || m.login_provider_failed({ provider: label });
 		}
 	} catch (err) {
-		errorMessage = err instanceof Error ? err.message : `${label} sign-in failed.`;
+		errorMessage =
+			err instanceof Error ? err.message : m.login_provider_failed({ provider: label });
 	} finally {
 		pendingMode = null;
 	}
@@ -79,12 +82,12 @@ async function handlePasswordLogin(event: SubmitEvent) {
 			callbackURL: '/'
 		});
 		if (res.error) {
-			errorMessage = res.error.message || 'Invalid email or password.';
+			errorMessage = res.error.message || m.login_invalid_credentials();
 			return;
 		}
 		await goto('/');
 	} catch (err) {
-		errorMessage = err instanceof Error ? err.message : 'Sign-in failed.';
+		errorMessage = err instanceof Error ? err.message : m.login_sign_in_failed();
 	} finally {
 		pendingMode = null;
 	}
@@ -94,9 +97,10 @@ async function handlePasswordLogin(event: SubmitEvent) {
 <div class={cn('flex flex-col gap-6', className)} {...restProps}>
 	<Card.Root>
 		<Card.Header class="text-center">
-			<div class="relative flex items-center justify-center">
-				<Card.Title class="text-xl">Welcome back</Card.Title>
-				<div class="absolute end-0 top-1/2 -translate-y-1/2">
+			<div class="relative flex items-center justify-center px-16">
+				<Card.Title class="text-xl">{m.login_welcome_back()}</Card.Title>
+				<div class="absolute end-0 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+					<LanguageToggle />
 					<ThemeToggle />
 				</div>
 			</div>
@@ -106,7 +110,7 @@ async function handlePasswordLogin(event: SubmitEvent) {
 			{#if errorMessage}
 				<Alert.Root variant="destructive">
 					<CircleAlertIcon />
-					<Alert.Title>Authentication error</Alert.Title>
+					<Alert.Title>{m.login_auth_error_title()}</Alert.Title>
 					<Alert.Description>{errorMessage}</Alert.Description>
 				</Alert.Root>
 			{/if}
@@ -114,13 +118,14 @@ async function handlePasswordLogin(event: SubmitEvent) {
 			{#if providerState.showSetupNotice}
 				<Alert.Root>
 					<CircleAlertIcon />
-					<Alert.Title>No sign-in provider configured</Alert.Title>
+					<Alert.Title>{m.login_no_provider_title()}</Alert.Title>
 					<Alert.Description>
-						Configure Amazon Cognito (<code>COGNITO_CLIENT_ID</code>,
+						{m.login_no_provider_prefix()}<code>COGNITO_CLIENT_ID</code>,
 						<code>COGNITO_CLIENT_SECRET</code>, <code>COGNITO_DOMAIN</code>,
-						<code>COGNITO_REGION</code>, <code>COGNITO_USER_POOL_ID</code>) or Google OAuth (<code
+						<code>COGNITO_REGION</code>,
+						<code>COGNITO_USER_POOL_ID</code>{m.login_no_provider_middle()}<code
 							>GOOGLE_CLIENT_ID</code
-						>, <code>GOOGLE_CLIENT_SECRET</code>) in your environment to enable sign-in.
+						>, <code>GOOGLE_CLIENT_SECRET</code>{m.login_no_provider_suffix()}
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
@@ -141,7 +146,7 @@ async function handlePasswordLogin(event: SubmitEvent) {
 									{:else}
 										<ShieldCheckIcon data-icon="inline-start" />
 									{/if}
-									Sign in with Cognito
+									{m.login_sign_in_cognito()}
 								</Button>
 							</Field>
 						{/if}
@@ -169,7 +174,7 @@ async function handlePasswordLogin(event: SubmitEvent) {
 											/>
 										</svg>
 									{/if}
-									Sign in with Google
+									{m.login_sign_in_google()}
 								</Button>
 							</Field>
 						{/if}
@@ -177,11 +182,11 @@ async function handlePasswordLogin(event: SubmitEvent) {
 						{#if enableE2ePasswordAuth}
 							{#if providerState.showE2eSeparator}
 								<FieldSeparator class="*:data-[slot=field-separator-content]:bg-card">
-									Local / E2E Test Login
+									{m.login_e2e_separator()}
 								</FieldSeparator>
 							{/if}
 							<Field>
-								<FieldLabel for="email-{id}">Email</FieldLabel>
+								<FieldLabel for="email-{id}">{m.login_email_label()}</FieldLabel>
 								<Input
 									id="email-{id}"
 									type="email"
@@ -192,7 +197,7 @@ async function handlePasswordLogin(event: SubmitEvent) {
 								/>
 							</Field>
 							<Field>
-								<FieldLabel for="password-{id}">Password</FieldLabel>
+								<FieldLabel for="password-{id}">{m.login_password_label()}</FieldLabel>
 								<Input
 									id="password-{id}"
 									type="password"
@@ -206,7 +211,7 @@ async function handlePasswordLogin(event: SubmitEvent) {
 									{#if pendingMode === 'password'}
 										<LoaderCircleIcon data-icon="inline-start" class="animate-spin" />
 									{/if}
-									Sign in with Email
+									{m.login_sign_in_email()}
 								</Button>
 							</Field>
 						{/if}
@@ -216,6 +221,6 @@ async function handlePasswordLogin(event: SubmitEvent) {
 		</Card.Content>
 	</Card.Root>
 	<FieldDescription class="px-6 text-center">
-		Protected by Better Auth &amp; allowlist access control.
+		{m.login_footer_notice()}
 	</FieldDescription>
 </div>

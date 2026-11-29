@@ -7,6 +7,7 @@ import type { Component } from 'svelte';
 import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 import { useSidebar } from '#lib/components/ui/sidebar/context.svelte.js';
 import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+import { m } from '#lib/paraglide/messages.js';
 
 let {
 	projects
@@ -22,7 +23,7 @@ const sidebar = useSidebar();
 </script>
 
 <Sidebar.Group>
-	<Sidebar.GroupLabel>Projects</Sidebar.GroupLabel>
+	<Sidebar.GroupLabel>{m.nav_group_projects()}</Sidebar.GroupLabel>
 	<Sidebar.Menu>
 		{#each projects as item (item.name)}
 			<Sidebar.MenuItem>
@@ -38,8 +39,8 @@ const sidebar = useSidebar();
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
 							<Sidebar.MenuAction showOnHover {...props}>
-								<EllipsisIcon />
-								<span class="sr-only">More</span>
+								<EllipsisIcon aria-hidden="true" />
+								<span class="sr-only">{m.common_more()}</span>
 							</Sidebar.MenuAction>
 						{/snippet}
 					</DropdownMenu.Trigger>
@@ -49,26 +50,26 @@ const sidebar = useSidebar();
 						align={sidebar.isMobile ? 'end' : 'start'}
 					>
 						<DropdownMenu.Item>
-							<FolderIcon class="text-muted-foreground" />
-							<span>View Project</span>
+							<FolderIcon class="text-muted-foreground" aria-hidden="true" />
+							<span>{m.nav_project_view()}</span>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item>
-							<ForwardIcon class="text-muted-foreground" />
-							<span>Share Project</span>
+							<ForwardIcon class="text-muted-foreground" aria-hidden="true" />
+							<span>{m.nav_project_share()}</span>
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator />
 						<DropdownMenu.Item>
-							<Trash2Icon class="text-muted-foreground" />
-							<span>Delete Project</span>
+							<Trash2Icon class="text-muted-foreground" aria-hidden="true" />
+							<span>{m.nav_project_delete()}</span>
 						</DropdownMenu.Item>
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			</Sidebar.MenuItem>
 		{/each}
 		<Sidebar.MenuItem>
-			<Sidebar.MenuButton tooltipContent="More" class="text-sidebar-foreground/70">
-				<EllipsisIcon class="text-sidebar-foreground/70" />
-				<span>More</span>
+			<Sidebar.MenuButton tooltipContent={m.common_more()} class="text-sidebar-foreground/70">
+				<EllipsisIcon class="text-sidebar-foreground/70" aria-hidden="true" />
+				<span>{m.common_more()}</span>
 			</Sidebar.MenuButton>
 		</Sidebar.MenuItem>
 	</Sidebar.Menu>

@@ -56,7 +56,7 @@ function makeConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
 	};
 }
 
-function makeEvent(pathname: string) {
+function makeEvent(pathname: string, headers?: HeadersInit) {
 	const locals: App.Locals = {
 		user: null,
 		session: null,
@@ -65,7 +65,7 @@ function makeEvent(pathname: string) {
 	};
 	return {
 		url: new URL(`http://localhost:5173${pathname}`),
-		request: new Request(`http://localhost:5173${pathname}`),
+		request: new Request(`http://localhost:5173${pathname}`, { headers }),
 		locals
 	};
 }
@@ -227,5 +227,54 @@ describe('hooks.server handle', () => {
 				resolve
 			})
 		).rejects.toMatchObject({ status: 302, location: '/unauthorized' });
+	});
+
+	it('resolves locale from cookie and Accept-Language and injects html lang attribute', async () => {
+		const htmlResolve = vi.fn(
+			async (
+				_event: unknown,
+				opts?: { transformPageChunk?: (input: { html: string; done: boolean }) => string }
+			) => {
+				const raw = '<html lang="%paraglide.lang%"><body>ok</body></html>';
+				const transformed = opts?.transformPageChunk
+					? opts.transformPageChunk({ html: raw, done: true })
+					: raw;
+				return new Response(transformed, {
+					status: 200,
+					headers: { 'content-type': 'text/html' }
+				});
+			}
+		);
+
+		const defaultRes = await handle({
+			event: makeEvent('/login') as unknown as Parameters<Handle>[0]['event'],
+			resolve: htmlResolve as unknown as Parameters<Handle>[0]['resolve']
+		});
+		expect(await defaultRes.text()).toContain('<html lang="en">');
+
+		const acceptLangRes = await handle({
+			event: makeEvent('/login', {
+				'accept-language': 'ja-JP,ja;q=0.9,en;q=0.8'
+			}) as unknown as Parameters<Handle>[0]['event'],
+			resolve: htmlResolve as unknown as Parameters<Handle>[0]['resolve']
+		});
+		expect(await acceptLangRes.text()).toContain('<html lang="ja">');
+
+		const cookiePrecedenceRes = await handle({
+			event: makeEvent('/login', {
+				cookie: 'PARAGLIDE_LOCALE=en',
+				'accept-language': 'ja-JP,ja;q=0.9'
+			}) as unknown as Parameters<Handle>[0]['event'],
+			resolve: htmlResolve as unknown as Parameters<Handle>[0]['resolve']
+		});
+		expect(await cookiePrecedenceRes.text()).toContain('<html lang="en">');
+
+		const cookieJaRes = await handle({
+			event: makeEvent('/login', {
+				cookie: 'PARAGLIDE_LOCALE=ja'
+			}) as unknown as Parameters<Handle>[0]['event'],
+			resolve: htmlResolve as unknown as Parameters<Handle>[0]['resolve']
+		});
+		expect(await cookieJaRes.text()).toContain('<html lang="ja">');
 	});
 });
