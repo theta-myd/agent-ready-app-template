@@ -7,14 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Existing-Repository Scaffold CLI (`scripts/scaffold.ts`, `bunx github:theta-mynd/agent-ready-app-template`):**
+  - Zero-dependency CLI exposed via root `package.json` `bin` to place `web-app`, `desktop`, or `both` into an existing repository without npm publishing or cloning, with safe conflict skipping by default (`--force` to overwrite) and opt-in `--with-ci` / `--with-docs` flags.
+- **Upstream Template Feedback Rules (`scripts/upstream-feedback.ts`):**
+  - Both `bun run init` and `bunx` scaffolding now always place `.agents/upstream-template-feedback.md` and upsert a managed section in `AGENTS.md` (preserving existing `AGENTS.md` content) instructing agents to draft sanitized upstream Issues with user approval when encountering template-originated defects.
+
 ### Changed
 
 - Rebranded repository and default identifiers from `lean-cloud-app-template` (`lean-cloud-app`) to **`agent-ready-app-template`** (`agent-ready-app`) and refreshed the concept to focus on an agent-ready Light/Standard starter that helps AI coding agents avoid repetitive architecture boilerplate.
+- Promoted selected Terraform IaC directly into `web-app/infra/` (removing unused `aws/`, `azure/`, and `gcp/` provider subdirectories) in both `bun run init` and `bunx` scaffolding.
+- Renamed `compose/` directory to `docker/` and moved the local PostgreSQL init script to `docker/postgres/initdb.d/01-init.sql` (mounted as a directory in `compose.yaml`) while keeping `compose.yaml` at the repository root.
+
+### Fixed
+
+- Updated remaining `theta-myd` organization references across docs, ADRs, and `desktop/src-tauri/Cargo.toml` to `theta-mynd`.
+- Updated `--name` renaming in `scripts/init.ts` to also synchronize `desktop/src-tauri/src/main.rs`, `config.rs`, and `deep_link.rs` with the renamed crate and deep-link scheme.
 
 ### Planned
 
-- AWS Light & Standard support with AWS CDK ([#54](https://github.com/theta-myd/agent-ready-app-template/issues/54))
-- Azure Light & Standard support with Azure Bicep ([#55](https://github.com/theta-myd/agent-ready-app-template/issues/55))
+- AWS Light & Standard support with AWS CDK ([#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54))
+- Azure Light & Standard support with Azure Bicep ([#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55))
 
 ## [0.1.0] - 2026-11-28
 
@@ -41,5 +55,5 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-myd/agent-ready-app-template/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/theta-myd/agent-ready-app-template/releases/tag/v0.1.0
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/theta-mynd/agent-ready-app-template/releases/tag/v0.1.0
