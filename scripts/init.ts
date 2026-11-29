@@ -807,6 +807,8 @@ function gcpLightComposeYaml(): string {
 #
 # macOS / Linux (Docker Compose):
 #   docker compose up -d
+#   # Host port (override when 8080 is taken, e.g. by another checkout or worktree):
+#   FIRESTORE_EMULATOR_PORT=18080 docker compose up -d
 #
 # Windows (WSL Containers / \`wslc\` — standalone \`run\` until compose support lands):
 #   wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080
@@ -815,7 +817,7 @@ services:
   firestore-emulator:
     image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
     ports:
-      - "8080:8080"
+      - "\${FIRESTORE_EMULATOR_PORT:-8080}:8080"
     command:
       - gcloud
       - emulators
@@ -832,6 +834,8 @@ function awsLightComposeYaml(): string {
 #   docker compose up -d
 #   # Reset PostgreSQL volume:
 #   docker compose down -v
+#   # Host port (override when 5432 is taken, e.g. by another checkout or worktree):
+#   POSTGRES_PORT=55432 docker compose up -d
 #
 # Windows (WSL Containers / \`wslc\` — standalone \`run\` until compose support lands):
 #   wslc run -d --rm --name postgres-dsql -p 5432:5432 \\
@@ -844,7 +848,7 @@ services:
   postgres:
     image: postgres:18-alpine
     ports:
-      - "5432:5432"
+      - "\${POSTGRES_PORT:-5432}:5432"
     environment:
       # Local development dummy credentials only — never use in production.
       POSTGRES_DB: postgres
@@ -871,6 +875,8 @@ function standardComposeYaml(): string {
 #   docker compose up -d
 #   # Reset PostgreSQL volume (re-runs docker/postgres/initdb.d/*.sql):
 #   docker compose down -v
+#   # Host port (override when 5432 is taken, e.g. by another checkout or worktree):
+#   POSTGRES_PORT=55432 docker compose up -d
 #
 # Windows (WSL Containers / \`wslc\` — standalone \`run\` until compose support lands):
 #   wslc run -d --rm --name postgres -p 5432:5432 \\
@@ -884,7 +890,7 @@ services:
   postgres:
     image: postgres:18-alpine
     ports:
-      - "5432:5432"
+      - "\${POSTGRES_PORT:-5432}:5432"
     environment:
       # Local development dummy credentials only — never use in production.
       POSTGRES_DB: app

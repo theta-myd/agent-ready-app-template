@@ -201,6 +201,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(compose).toContain('postgres:18-alpine');
 				expect(compose).toContain('postgres-data:/var/lib/postgresql');
 				expect(compose).toContain('./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro');
+				expect(compose).toContain('"${POSTGRES_PORT:-5432}:5432"');
 				expect(compose).not.toContain('firestore-emulator');
 				expect(compose).not.toContain('profiles:');
 
@@ -309,6 +310,9 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/dsql.test.ts'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/gen'))).toBe(false);
+				expect(readFileSync(join(tempRoot, 'compose.yaml'), 'utf8')).toContain(
+					'"${FIRESTORE_EMULATOR_PORT:-8080}:8080"'
+				);
 				expect(existsSync(join(tempRoot, 'apps/web/tests/server/standard'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/api'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'proto'))).toBe(false);
@@ -447,6 +451,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 				const compose = readFileSync(join(tempRoot, 'compose.yaml'), 'utf8');
 				expect(compose).toContain('postgres:18-alpine');
 				expect(compose).toContain('POSTGRES_DB: postgres');
+				expect(compose).toContain('"${POSTGRES_PORT:-5432}:5432"');
 				expect(compose).not.toContain('firestore-emulator');
 				expect(compose).not.toContain('initdb.d');
 				expect(compose).not.toContain('profiles:');

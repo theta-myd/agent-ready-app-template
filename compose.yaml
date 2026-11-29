@@ -13,6 +13,12 @@
 #     docker compose --profile standard up -d postgres
 #     # Reset PostgreSQL volume (re-runs docker/postgres/initdb.d/*.sql):
 #     docker compose --profile standard down -v
+#   Host ports (override when the defaults are taken, e.g. by another checkout or worktree):
+#     FIRESTORE_EMULATOR_PORT (default 8080), POSTGRES_PORT (default 5432)
+#     POSTGRES_PORT=55432 docker compose --profile standard up -d postgres
+#     # Or put the variables in a root `.env` file; Compose reads it automatically.
+#   Compose names the project after this directory, so each checkout gets its own
+#   containers and volumes. Set COMPOSE_PROJECT_NAME when two checkouts share a directory name.
 #
 # Windows (WSL Containers / `wslc` — standalone `run` until compose support lands):
 #   GCP Light architecture (Firestore Emulator):
@@ -35,7 +41,7 @@ services:
   firestore-emulator:
     image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
     ports:
-      - "8080:8080"
+      - "${FIRESTORE_EMULATOR_PORT:-8080}:8080"
     command:
       - gcloud
       - emulators
@@ -48,7 +54,7 @@ services:
     profiles:
       - aws-light
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     environment:
       # Local development dummy credentials only — never use in production.
       POSTGRES_DB: postgres
@@ -68,7 +74,7 @@ services:
     profiles:
       - standard
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     environment:
       # Local development dummy credentials only — never use in production.
       POSTGRES_DB: app

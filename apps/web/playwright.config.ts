@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+// Set E2E_PORT when 4173 is taken, e.g. by another checkout or worktree running the E2E suite.
+const PORT = Number(process.env.E2E_PORT) || 4173;
 const BASE_URL = `http://localhost:${PORT}`;
 
 export default defineConfig({
