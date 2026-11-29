@@ -37,7 +37,7 @@ pub struct JwtVerifier {
 }
 
 impl JwtVerifier {
-    pub fn new(secret: &str) -> Self {
+    pub fn new(secret: &str) -> Result<Self, jsonwebtoken::errors::Error> {
         let mut validation = Validation::new(Algorithm::HS256);
         validation.leeway = EXP_LEEWAY_SECONDS;
         validation.validate_exp = true;
@@ -45,10 +45,10 @@ impl JwtVerifier {
         validation.set_audience(&[EXPECTED_AUDIENCE]);
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
 
-        Self {
-            decoding_key: DecodingKey::from_secret(secret.as_bytes()),
+        Ok(Self {
+            decoding_key: DecodingKey::from_secret(secret.as_bytes())?,
             validation,
-        }
+        })
     }
 
     pub fn verify(&self, token: &str) -> Result<UserClaims, ConnectError> {
@@ -106,7 +106,7 @@ mod tests {
         encode(
             &Header::new(Algorithm::HS256),
             claims,
-            &EncodingKey::from_secret(secret.as_bytes()),
+            &EncodingKey::from_secret(secret.as_bytes()).expect("valid HMAC encoding key"),
         )
         .expect("encode JWT")
     }
@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn accepts_valid_hs256_token() {
-        let verifier = JwtVerifier::new(TEST_SECRET);
+        let verifier = JwtVerifier::new(TEST_SECRET).expect("valid test verifier");
         let claims = base_claims();
         let token = sign(&claims, TEST_SECRET);
 
@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn accepts_token_within_ten_second_leeway() {
-        let verifier = JwtVerifier::new(TEST_SECRET);
+        let verifier = JwtVerifier::new(TEST_SECRET).expect("valid test verifier");
         let mut claims = base_claims();
         claims.exp = Utc::now().timestamp() - 5;
         let token = sign(&claims, TEST_SECRET);
@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn rejects_expired_token_past_leeway() {
-        let verifier = JwtVerifier::new(TEST_SECRET);
+        let verifier = JwtVerifier::new(TEST_SECRET).expect("valid test verifier");
         let mut claims = base_claims();
         claims.exp = Utc::now().timestamp() - 20;
         let token = sign(&claims, TEST_SECRET);
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn rejects_wrong_secret() {
-        let verifier = JwtVerifier::new(TEST_SECRET);
+        let verifier = JwtVerifier::new(TEST_SECRET).expect("valid test verifier");
         let token = sign(
             &base_claims(),
             "completely-different-secret-32-bytes-minimum",
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn rejects_wrong_issuer() {
-        let verifier = JwtVerifier::new(TEST_SECRET);
+        let verifier = JwtVerifier::new(TEST_SECRET).expect("valid test verifier");
         let mut claims = base_claims();
         claims.iss = "other-issuer".to_string();
         let token = sign(&claims, TEST_SECRET);
@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn rejects_wrong_audience() {
-        let verifier = JwtVerifier::new(TEST_SECRET);
+        let verifier = JwtVerifier::new(TEST_SECRET).expect("valid test verifier");
         let mut claims = base_claims();
         claims.aud = "other-audience".to_string();
         let token = sign(&claims, TEST_SECRET);
@@ -192,12 +192,17 @@ mod tests {
 
     #[test]
     fn rejects_empty_subject() {
-        let verifier = JwtVerifier::new(TEST_SECRET);
+        let verifier = JwtVerifier::new(TEST_SECRET).expect("valid test verifier");
         let mut claims = base_claims();
         claims.sub = "   ".to_string();
         let token = sign(&claims, TEST_SECRET);
 
         let err = verifier.verify(&token).unwrap_err();
         assert_eq!(err.code, crate::connect::ConnectCode::Unauthenticated);
+    }
+
+    #[test]
+    fn rejects_empty_secret() {
+        assert!(JwtVerifier::new("").is_err());
     }
 }
