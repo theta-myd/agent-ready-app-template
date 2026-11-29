@@ -7,14 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- Replaced `.agents/upstream-template-feedback.md` with the **`arat-feedback` Agent Skill** (`.agents/skills/arat-feedback/SKILL.md`) and updated the managed `AGENTS.md` section to instruct agents to use the `arat-feedback` skill (with a direct link to `SKILL.md`) when reporting template-originated issues.
-
 ### Planned
 
 - AWS Light & Standard support with AWS CDK ([#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54))
 - Azure Light & Standard support with Azure Bicep ([#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55))
+
+## [0.2.1] - 2026-11-29
+
+Packages the upstream template feedback workflow as a standard Agent Skill (`arat-feedback`) for progressive disclosure and automatic skill discovery across coding agents.
+
+### Changed
+
+- Replaced `.agents/upstream-template-feedback.md` with the **`arat-feedback` Agent Skill** (`.agents/skills/arat-feedback/SKILL.md`) and updated the managed `AGENTS.md` section to instruct agents to use the `arat-feedback` skill (with a direct link to `SKILL.md`) when reporting template-originated issues.
 
 ## [0.2.0] - 2026-11-29
 
@@ -63,6 +67,7 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/theta-mynd/agent-ready-app-template/releases/tag/v0.1.0
