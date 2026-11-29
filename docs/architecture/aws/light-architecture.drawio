@@ -1,0 +1,220 @@
+<mxGraphModel adaptiveColors="auto" dx="1520" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1520" pageHeight="900" math="0" shadow="0">
+  <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+
+    <mxCell id="title_banner" value="&lt;b style=&quot;font-size:16px;&quot;&gt;agent-ready-app-template — Light Architecture (AWS)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#475569;&quot;&gt;Target: &amp;lt;$10/month | Scale-to-Zero (No VPC / No NAT / No ALB) | Region: ap-northeast-1 | CloudFront + OAC (always-amz-auth) + Lambda Web Functions (nodejs24.x ARM64) + Aurora DSQL + Cognito / Google OAuth&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#cbd5e1;align=left;spacingLeft=16;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="15" width="1460" height="58" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="clients" value="&lt;b&gt;Clients&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="95" width="215" height="236" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_browser" value="&lt;b&gt;Web Browser&lt;/b&gt;&lt;br&gt;Home: shadcn-svelte (sidebar-07)&lt;br&gt;Login: shadcn-svelte (login-03)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=11;" vertex="1" parent="clients">
+      <mxGeometry x="12" y="38" width="191" height="84" as="geometry"/>
+    </mxCell>
+    <mxCell id="tauri_desktop" value="&lt;b&gt;Desktop App (Tauri)&lt;/b&gt;&lt;br&gt;Wraps apps/web&lt;br&gt;OAuth: OS Browser + Deep Link" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=11;" vertex="1" parent="clients">
+      <mxGeometry x="12" y="136" width="191" height="84" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="ext_id" value="&lt;b&gt;Optional External Identity&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;swimlaneFillColor=#ffffff;fontColor=#92400e;" vertex="1" parent="1">
+      <mxGeometry x="30" y="378" width="215" height="114" as="geometry"/>
+    </mxCell>
+    <mxCell id="google_oauth" value="&lt;b&gt;Google OAuth 2.0 (Optional)&lt;/b&gt;&lt;br&gt;Env-toggled on /login ($0)&lt;br&gt;openid / email / profile" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f59e0b;fontColor=#0f172a;fontSize=11;" vertex="1" parent="ext_id">
+      <mxGeometry x="12" y="36" width="191" height="66" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="cicd" value="&lt;b&gt;CI/CD (GitHub)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="516" width="215" height="289" as="geometry"/>
+    </mxCell>
+    <mxCell id="gh_actions" value="&lt;b&gt;GitHub Actions&lt;/b&gt;&lt;br&gt;Bundle adapter-node zip&lt;br&gt;Upload S3 &amp;amp; run db-job&lt;br&gt;AWS CDK Deploy &amp;amp; Gitleaks" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;verticalAlign=bottom;spacingBottom=16;fontColor=#0f172a;fontSize=11;" vertex="1" parent="cicd">
+      <mxGeometry x="12" y="38" width="191" height="234" as="geometry"/>
+    </mxCell>
+    <mxCell id="gh_icon" value="" style="dashed=0;outlineConnect=0;html=1;align=center;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;shape=mxgraph.weblogos.github;" vertex="1" parent="cicd">
+      <mxGeometry x="83" y="64" width="48" height="48" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="aws_account" value="&lt;b&gt;AWS Account (ap-northeast-1 Tokyo + us-east-1 Edge)&lt;/b&gt;" style="swimlane;startSize=32;rounded=1;whiteSpace=wrap;html=1;fillColor=#232F3E;strokeColor=#FF9900;fontColor=#ffffff;swimlaneFillColor=#fffcf7;" vertex="1" parent="1">
+      <mxGeometry x="320" y="95" width="1170" height="710" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="edge_box" value="&lt;b&gt;Edge Delivery &amp;amp; Origin Locking&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f3ff;strokeColor=#8C4FFF;swimlaneFillColor=#ffffff;fontColor=#5b21b6;" vertex="1" parent="aws_account">
+      <mxGeometry x="25" y="48" width="295" height="292" as="geometry"/>
+    </mxCell>
+    <mxCell id="cf_card" value="&lt;b&gt;Amazon CloudFront + CF Function&lt;/b&gt;&lt;br&gt;Always Free: 1 TB / 10M req ($0)&lt;br&gt;Injects x-client-ip / x-viewer-host / proto&lt;br&gt;OAC: always-amz-auth (No Lambda@Edge)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c4b5fd;spacingLeft=56;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="edge_box">
+      <mxGeometry x="14" y="40" width="267" height="114" as="geometry"/>
+    </mxCell>
+    <mxCell id="cf_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#8C4FFF;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cloudfront;" vertex="1" parent="edge_box">
+      <mxGeometry x="24" y="79" width="36" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="waf_card" value="&lt;b&gt;AWS WAF (Optional / us-east-1)&lt;/b&gt;&lt;br&gt;Default: none ($0 Pay-as-you-go)&lt;br&gt;Optional: Flat-Rate Free ($0, 5 rules)&lt;br&gt;or Pay-as-you-go (~$7.30/mo)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#fda4af;spacingLeft=56;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="edge_box">
+      <mxGeometry x="14" y="168" width="267" height="108" as="geometry"/>
+    </mxCell>
+    <mxCell id="waf_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#DD344C;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.waf;" vertex="1" parent="edge_box">
+      <mxGeometry x="24" y="204" width="36" height="36" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="auth_box" value="&lt;b&gt;Managed Identity (Primary AWS IdP)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff1f2;strokeColor=#DD344C;swimlaneFillColor=#ffffff;fontColor=#9f1239;" vertex="1" parent="aws_account">
+      <mxGeometry x="25" y="362" width="295" height="145" as="geometry"/>
+    </mxCell>
+    <mxCell id="cognito_card" value="&lt;b&gt;Amazon Cognito (Essentials)&lt;/b&gt;&lt;br&gt;Managed Login v2 | 10,000 MAU Free&lt;br&gt;MFA Required: TOTP + Passkey (WebAuthn)&lt;br&gt;Self-signup disabled (Admin-created users)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#fda4af;spacingLeft=56;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="auth_box">
+      <mxGeometry x="14" y="38" width="267" height="94" as="geometry"/>
+    </mxCell>
+    <mxCell id="cognito_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#DD344C;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cognito;" vertex="1" parent="auth_box">
+      <mxGeometry x="24" y="67" width="36" height="36" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="cicd_aws_box" value="&lt;b&gt;Supply Chain &amp;amp; IAM&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="aws_account">
+      <mxGeometry x="25" y="528" width="295" height="162" as="geometry"/>
+    </mxCell>
+    <mxCell id="oidc_card" value="&lt;b&gt;IAM OIDC &amp;amp; Least-Privilege Roles&lt;/b&gt;&lt;br&gt;GitHub Deployer | Web Role | DbJob Role" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#cbd5e1;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="cicd_aws_box">
+      <mxGeometry x="14" y="36" width="267" height="54" as="geometry"/>
+    </mxCell>
+    <mxCell id="oidc_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#DD344C;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.sts;" vertex="1" parent="cicd_aws_box">
+      <mxGeometry x="22" y="51" width="36" height="23" as="geometry"/>
+    </mxCell>
+    <mxCell id="s3_code_card" value="&lt;b&gt;S3 Versioned Code Bucket&lt;/b&gt;&lt;br&gt;app/&amp;lt;SHA&amp;gt;.zip | SourceArn scoped to Lambda" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#86efac;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="cicd_aws_box">
+      <mxGeometry x="14" y="98" width="267" height="54" as="geometry"/>
+    </mxCell>
+    <mxCell id="s3_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#7AA116;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.s3;" vertex="1" parent="cicd_aws_box">
+      <mxGeometry x="24" y="109" width="32" height="32" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="lambda_web_box" value="&lt;b&gt;Serverless Compute — AWS Lambda Web Functions (apps/web)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#ED7100;swimlaneFillColor=#ffffff;fontColor=#9a3412;" vertex="1" parent="aws_account">
+      <mxGeometry x="375" y="48" width="380" height="352" as="geometry"/>
+    </mxCell>
+    <mxCell id="lw_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#ED7100;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.lambda;" vertex="1" parent="lambda_web_box">
+      <mxGeometry x="16" y="38" width="36" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="lw_meta" value="&lt;b&gt;HomeRegion | authType: IamAuth (OAC Only)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10.5px;color:#475569;&quot;&gt;nodejs24.x ARM64 | Scale-to-Zero | Up to 64 conc/env&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="lambda_web_box">
+      <mxGeometry x="60" y="36" width="306" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="app_frontend" value="&lt;b&gt;Frontend &amp;amp; SSR (Svelte 5 + SvelteKit 3)&lt;/b&gt;&lt;br&gt;@sveltejs/adapter-node zip bundle&lt;br&gt;shadcn-svelte: sidebar-07 (Home) / login-03 (Login)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#0f172a;" vertex="1" parent="lambda_web_box">
+      <mxGeometry x="16" y="88" width="348" height="76" as="geometry"/>
+    </mxCell>
+    <mxCell id="app_bff" value="&lt;b&gt;BFF &amp;amp; Multi-Provider Auth (Stateless)&lt;/b&gt;&lt;br&gt;Better Auth Stateless JWE Cookie (0 DB Reads)&lt;br&gt;Env-toggled /login: Cognito and/or Google OAuth + Allowlist" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#6366f1;fontColor=#0f172a;" vertex="1" parent="lambda_web_box">
+      <mxGeometry x="16" y="176" width="348" height="80" as="geometry"/>
+    </mxCell>
+    <mxCell id="lambda_entry" value="&lt;b&gt;Lambda Entry &amp;amp; Security Guardrails&lt;/b&gt;&lt;br&gt;Fast listen (AWS_LAMBDA_HTTP_ENDPOINT) + async Secrets/SSM&lt;br&gt;Resource Policy: Explicit Deny non-distribution callers" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#fb923c;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="lambda_web_box">
+      <mxGeometry x="16" y="268" width="348" height="70" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="db_job_box" value="&lt;b&gt;DB Bootstrap &amp;amp; Migrate (One-off Event Function)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="aws_account">
+      <mxGeometry x="375" y="420" width="380" height="106" as="geometry"/>
+    </mxCell>
+    <mxCell id="db_job_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#ED7100;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.lambda_function;" vertex="1" parent="db_job_box">
+      <mxGeometry x="18" y="45" width="34" height="34" as="geometry"/>
+    </mxCell>
+    <mxCell id="db_job_meta" value="&lt;b&gt;db-job Lambda (nodejs24.x ARM64, No VPC)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10.5px;color:#475569;&quot;&gt;dsql:DbConnectAdmin | Deploy-time only&lt;br&gt;CREATE ROLE app + AWS IAM GRANT + DSQL-safe migrate&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="db_job_box">
+      <mxGeometry x="62" y="34" width="306" height="60" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="obs_box" value="&lt;b&gt;Observability &amp;amp; Cost Guardrails&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fdf2f8;strokeColor=#E7157B;swimlaneFillColor=#ffffff;fontColor=#9d174d;" vertex="1" parent="aws_account">
+      <mxGeometry x="375" y="548" width="380" height="142" as="geometry"/>
+    </mxCell>
+    <mxCell id="cw_card" value="&lt;b&gt;Amazon CloudWatch Logs&lt;/b&gt;&lt;br&gt;5 GB Free Tier | /aws/lambda/web/&amp;lt;name&amp;gt; + .local" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f9a8d4;spacingLeft=50;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="obs_box">
+      <mxGeometry x="14" y="36" width="352" height="44" as="geometry"/>
+    </mxCell>
+    <mxCell id="cw_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#E7157B;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cloudwatch_2;" vertex="1" parent="obs_box">
+      <mxGeometry x="22" y="44" width="28" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="budget_card" value="&lt;b&gt;AWS Budgets&lt;/b&gt;&lt;br&gt;Staged alerts at $5 / $8 / $10 per month" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#bbf7d0;spacingLeft=50;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="obs_box">
+      <mxGeometry x="14" y="88" width="352" height="44" as="geometry"/>
+    </mxCell>
+    <mxCell id="budget_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#7AA116;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.budgets_2;" vertex="1" parent="obs_box">
+      <mxGeometry x="22" y="96" width="28" height="28" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="dsql_box" value="&lt;b&gt;Serverless SQL — Amazon Aurora DSQL&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fdf4ff;strokeColor=#C925D1;swimlaneFillColor=#ffffff;fontColor=#86198f;" vertex="1" parent="aws_account">
+      <mxGeometry x="810" y="48" width="335" height="292" as="geometry"/>
+    </mxCell>
+    <mxCell id="dsql_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#C925D1;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.aurora;" vertex="1" parent="dsql_box">
+      <mxGeometry x="16" y="40" width="36" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="dsql_meta" value="&lt;b&gt;Single-Region Cluster (No VPC Required)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10.5px;color:#475569;&quot;&gt;Always Free: 100k DPU + 1 GB-mo | 0 DPU Idle&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="dsql_box">
+      <mxGeometry x="60" y="38" width="262" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="dsql_data" value="&lt;b&gt;App Data Only (postgres DB)&lt;/b&gt;&lt;br&gt;todos table | UUID PKs | OCC 40001 retry&lt;br&gt;No Better Auth session tables (0 auth DPU)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#faf5ff;strokeColor=#d8b4fe;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="dsql_box">
+      <mxGeometry x="16" y="92" width="303" height="84" as="geometry"/>
+    </mxCell>
+    <mxCell id="dsql_iam" value="&lt;b&gt;Passwordless IAM Auth (TLS verify-full)&lt;/b&gt;&lt;br&gt;@aws/aurora-dsql-postgresjs-connector&lt;br&gt;Role app (DML only) vs admin (db-job only)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#86efac;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="dsql_box">
+      <mxGeometry x="16" y="190" width="303" height="84" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="secrets_box" value="&lt;b&gt;Secrets &amp;amp; Runtime Config&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff1f2;strokeColor=#DD344C;swimlaneFillColor=#ffffff;fontColor=#9f1239;" vertex="1" parent="aws_account">
+      <mxGeometry x="810" y="362" width="335" height="328" as="geometry"/>
+    </mxCell>
+    <mxCell id="sm_card" value="&lt;b&gt;AWS Secrets Manager (~$0.80–$1.60/mo)&lt;/b&gt;&lt;br&gt;better-auth-secret&lt;br&gt;cognito-client-secret&lt;br&gt;Optional: google-client-id / secret&lt;br&gt;Fetched at runtime after listen" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#fda4af;spacingLeft=56;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="secrets_box">
+      <mxGeometry x="16" y="42" width="303" height="126" as="geometry"/>
+    </mxCell>
+    <mxCell id="sm_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#DD344C;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.secrets_manager;" vertex="1" parent="secrets_box">
+      <mxGeometry x="26" y="87" width="36" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="ssm_card" value="&lt;b&gt;SSM Parameter Store (Standard / $0)&lt;/b&gt;&lt;br&gt;/&amp;lt;prefix&amp;gt;/origin (*.cloudfront.net)&lt;br&gt;/&amp;lt;prefix&amp;gt;/cognito-client-id&lt;br&gt;Avoids CFN cycle without custom domain" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f9a8d4;spacingLeft=56;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="secrets_box">
+      <mxGeometry x="16" y="186" width="303" height="122" as="geometry"/>
+    </mxCell>
+    <mxCell id="ssm_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#E7157B;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.systems_manager;" vertex="1" parent="secrets_box">
+      <mxGeometry x="26" y="229" width="36" height="36" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="e_web_cf" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#8C4FFF;strokeWidth=2;labelBackgroundColor=#ffffff;fontColor=#0f172a;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;" edge="1" source="web_browser" target="cf_card" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_tauri_cf" value="HTTPS / Deep Link" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#8C4FFF;strokeWidth=2;labelBackgroundColor=#ffffff;fontColor=#0f172a;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;" edge="1" source="tauri_desktop" target="cf_card" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_tauri_google" value="OS Browser" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;strokeColor=#d97706;strokeWidth=1.5;labelBackgroundColor=#ffffff;fontColor=#92400e;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="tauri_desktop" target="google_oauth" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_gh_oidc" value="OIDC Deploy" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;labelBackgroundColor=#ffffff;fontColor=#0f172a;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="gh_actions" target="oidc_card" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="e_cf_lw" value="OAC SigV4&lt;br&gt;HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#ED7100;strokeWidth=2;labelBackgroundColor=#fffcf7;fontColor=#9a3412;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" edge="1" source="cf_card" target="lambda_web_box" parent="aws_account">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_bff_cognito" value="OIDC / OAuth" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;strokeColor=#DD344C;strokeWidth=1.5;labelBackgroundColor=#fffcf7;fontColor=#9f1239;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="app_bff" target="cognito_card" parent="aws_account">
+      <mxGeometry x="0.25" relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="350" y="264"/>
+          <mxPoint x="350" y="447"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="e_bff_dsql" value="IAM Token&lt;br&gt;(dsql:DbConnect)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#C925D1;strokeWidth=2;labelBackgroundColor=#fffcf7;fontColor=#86198f;exitX=1;exitY=0.35;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="lambda_web_box" target="dsql_box" parent="aws_account">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_job_dsql" value="Admin IAM" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;labelBackgroundColor=#fffcf7;fontColor=#0f172a;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0.35;entryY=1;entryDx=0;entryDy=0;" edge="1" source="db_job_box" target="dsql_box" parent="aws_account">
+      <mxGeometry x="0.25" relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="782" y="446"/>
+          <mxPoint x="782" y="352"/>
+          <mxPoint x="927" y="352"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="e_lw_secrets" value="Secrets /&lt;br&gt;SSM" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#DD344C;strokeWidth=1.5;labelBackgroundColor=#fffcf7;fontColor=#9f1239;exitX=1;exitY=0.88;exitDx=0;exitDy=0;entryX=0;entryY=0.38;entryDx=0;entryDy=0;" edge="1" source="lambda_web_box" target="secrets_box" parent="aws_account">
+      <mxGeometry x="0.4" relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="768" y="358"/>
+          <mxPoint x="768" y="486"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="e_s3_lw" value="Zip Code" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;labelBackgroundColor=#fffcf7;fontColor=#0f172a;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="s3_code_card" target="db_job_box" parent="aws_account">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="348" y="653"/>
+          <mxPoint x="348" y="473"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="e_lw_cw" value="Logs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#E7157B;strokeWidth=1.5;labelBackgroundColor=#fffcf7;fontColor=#9d174d;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="db_job_box" target="obs_box" parent="aws_account">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="footer_legend" value="&lt;b&gt;Legend &amp;amp; Notes:&lt;/b&gt;  Purple/Orange = Public HTTPS &amp;amp; OAC SigV4   |   Magenta = Passwordless DSQL IAM (TLS verify-full)   |   Dashed = OIDC / OAuth 2.0 (Cognito primary + optional Google OAuth on /login)   |   No Lambda@Edge, No VPC, No NAT   |   IaC: AWS CDK (infra/aws/light/)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#cbd5e1;align=left;spacingLeft=16;verticalAlign=middle;fontSize=11;fontColor=#334155;" vertex="1" parent="1">
+      <mxGeometry x="30" y="828" width="1460" height="52" as="geometry"/>
+    </mxCell>
+  </root>
+</mxGraphModel>

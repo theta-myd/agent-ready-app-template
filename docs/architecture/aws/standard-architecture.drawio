@@ -1,0 +1,260 @@
+<mxGraphModel adaptiveColors="auto" dx="1700" dy="1020" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1700" pageHeight="1020" math="0" shadow="0">
+  <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+
+    <mxCell id="title_banner" value="&lt;b style=&quot;font-size:16px;&quot;&gt;agent-ready-app-template — Standard Architecture (AWS)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#475569;&quot;&gt;AWS Well-Architected Baseline (Best Practices Priority) | Region: ap-northeast-1 | CloudFront VPC Origin + Internal ALB + ECS Fargate ARM64 + Service Connect + Aurora PostgreSQL 18 Serverless v2 (FORCE RLS) + Cognito / Google OAuth&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#cbd5e1;align=left;spacingLeft=16;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="15" width="1640" height="58" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="clients" value="&lt;b&gt;Clients&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="95" width="210" height="232" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_browser" value="&lt;b&gt;Web Browser&lt;/b&gt;&lt;br&gt;Home: shadcn-svelte (sidebar-07)&lt;br&gt;Login: shadcn-svelte (login-03)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=11;" vertex="1" parent="clients">
+      <mxGeometry x="12" y="38" width="186" height="82" as="geometry"/>
+    </mxCell>
+    <mxCell id="tauri_desktop" value="&lt;b&gt;Desktop App (Tauri)&lt;/b&gt;&lt;br&gt;Wraps apps/web&lt;br&gt;OAuth: OS Browser + Deep Link" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=11;" vertex="1" parent="clients">
+      <mxGeometry x="12" y="134" width="186" height="82" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="ext_id" value="&lt;b&gt;Optional External Identity&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;swimlaneFillColor=#ffffff;fontColor=#92400e;" vertex="1" parent="1">
+      <mxGeometry x="30" y="372" width="210" height="114" as="geometry"/>
+    </mxCell>
+    <mxCell id="google_oauth" value="&lt;b&gt;Google OAuth 2.0 (Optional)&lt;/b&gt;&lt;br&gt;Env-toggled on /login ($0)&lt;br&gt;openid / email / profile" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f59e0b;fontColor=#0f172a;fontSize=11;" vertex="1" parent="ext_id">
+      <mxGeometry x="12" y="36" width="186" height="66" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="cicd" value="&lt;b&gt;CI/CD (GitHub)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="655" width="210" height="255" as="geometry"/>
+    </mxCell>
+    <mxCell id="gh_actions" value="&lt;b&gt;GitHub Actions&lt;/b&gt;&lt;br&gt;Build ARM64 app &amp;amp; api images&lt;br&gt;Run db-bootstrap &amp;amp; api-migrate&lt;br&gt;CDK Deploy &amp;amp; Gitleaks scan" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;verticalAlign=bottom;spacingBottom=14;fontColor=#0f172a;fontSize=11;" vertex="1" parent="cicd">
+      <mxGeometry x="12" y="38" width="186" height="200" as="geometry"/>
+    </mxCell>
+    <mxCell id="gh_icon" value="" style="dashed=0;outlineConnect=0;html=1;align=center;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;shape=mxgraph.weblogos.github;" vertex="1" parent="cicd">
+      <mxGeometry x="81" y="56" width="48" height="48" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="aws_account" value="&lt;b&gt;AWS Account (ap-northeast-1 Tokyo + us-east-1 Edge)&lt;/b&gt;" style="swimlane;startSize=32;rounded=1;whiteSpace=wrap;html=1;fillColor=#232F3E;strokeColor=#FF9900;fontColor=#ffffff;swimlaneFillColor=#fffcf7;" vertex="1" parent="1">
+      <mxGeometry x="310" y="95" width="1360" height="815" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="edge_box" value="&lt;b&gt;Edge Delivery &amp;amp; WAF (us-east-1)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f3ff;strokeColor=#8C4FFF;swimlaneFillColor=#ffffff;fontColor=#5b21b6;" vertex="1" parent="aws_account">
+      <mxGeometry x="20" y="45" width="275" height="295" as="geometry"/>
+    </mxCell>
+    <mxCell id="cf_card" value="&lt;b&gt;Amazon CloudFront + CF Function&lt;/b&gt;&lt;br&gt;VPC Origin (Private ENI)&lt;br&gt;Injects x-client-ip / host / proto&lt;br&gt;Managed SecurityHeadersPolicy" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c4b5fd;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="edge_box">
+      <mxGeometry x="12" y="38" width="251" height="114" as="geometry"/>
+    </mxCell>
+    <mxCell id="cf_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#8C4FFF;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cloudfront;" vertex="1" parent="edge_box">
+      <mxGeometry x="20" y="77" width="36" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="waf_card" value="&lt;b&gt;AWS WAF (us-east-1)&lt;/b&gt;&lt;br&gt;Rate-based + Managed Rules&lt;br&gt;Redacts cookie &amp;amp; authorization&lt;br&gt;Pay-as-you-go or Flat-Rate Plan" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#fda4af;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="edge_box">
+      <mxGeometry x="12" y="168" width="251" height="110" as="geometry"/>
+    </mxCell>
+    <mxCell id="waf_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#DD344C;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.waf;" vertex="1" parent="edge_box">
+      <mxGeometry x="20" y="205" width="36" height="36" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="auth_box" value="&lt;b&gt;Managed Identity (Primary AWS IdP)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff1f2;strokeColor=#DD344C;swimlaneFillColor=#ffffff;fontColor=#9f1239;" vertex="1" parent="aws_account">
+      <mxGeometry x="20" y="362" width="275" height="145" as="geometry"/>
+    </mxCell>
+    <mxCell id="cognito_card" value="&lt;b&gt;Amazon Cognito (Essentials)&lt;/b&gt;&lt;br&gt;Managed Login v2 (Prefix / auth.&amp;lt;dom&amp;gt;)&lt;br&gt;MFA Required: TOTP + Passkey&lt;br&gt;Isolated AuthStack (Retains Users)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#fda4af;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="auth_box">
+      <mxGeometry x="12" y="38" width="251" height="94" as="geometry"/>
+    </mxCell>
+    <mxCell id="cognito_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#DD344C;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cognito;" vertex="1" parent="auth_box">
+      <mxGeometry x="20" y="67" width="36" height="36" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="supply_box" value="&lt;b&gt;Supply Chain &amp;amp; IAM&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="aws_account">
+      <mxGeometry x="20" y="530" width="275" height="265" as="geometry"/>
+    </mxCell>
+    <mxCell id="ecr_card" value="&lt;b&gt;Amazon ECR (app &amp;amp; api)&lt;/b&gt;&lt;br&gt;IMMUTABLE SHA tags | Scan on push&lt;br&gt;Lifecycle: keep latest 30 images" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#fdba74;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="supply_box">
+      <mxGeometry x="12" y="40" width="251" height="92" as="geometry"/>
+    </mxCell>
+    <mxCell id="ecr_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#ED7100;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.ecr;" vertex="1" parent="supply_box">
+      <mxGeometry x="20" y="68" width="36" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="oidc_card" value="&lt;b&gt;IAM OIDC &amp;amp; Task Roles&lt;/b&gt;&lt;br&gt;Keyless GitHub Deployer&lt;br&gt;Scoped app / api / job task roles" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#cbd5e1;spacingLeft=54;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="supply_box">
+      <mxGeometry x="12" y="152" width="251" height="96" as="geometry"/>
+    </mxCell>
+    <mxCell id="oidc_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#DD344C;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.sts;" vertex="1" parent="supply_box">
+      <mxGeometry x="20" y="188" width="36" height="23" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="vpc_box" value="&lt;b&gt;Custom 3-Tier VPC (2 AZs excluding apne1-az3 | Zero Public IP on ALB, ECS, and Aurora | VPC Flow Logs)&lt;/b&gt;" style="swimlane;startSize=30;rounded=1;dashed=1;dashPattern=8 4;whiteSpace=wrap;html=1;fillColor=#e6f4ea;strokeColor=#1e8e3e;swimlaneFillColor=#f7fcf8;fontColor=#137333;" vertex="1" parent="aws_account">
+      <mxGeometry x="325" y="45" width="1015" height="585" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="app_subnet" value="&lt;b&gt;Private App Subnets (PRIVATE_WITH_EGRESS — Zero Public IP)&lt;/b&gt;" style="swimlane;startSize=26;rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;swimlaneFillColor=#ffffff;fontColor=#1d4ed8;" vertex="1" parent="vpc_box">
+      <mxGeometry x="18" y="56" width="648" height="408" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="alb_box" value="&lt;b&gt;Internal ALB&lt;/b&gt;&lt;br&gt;No Public IP&lt;br&gt;SG: CloudFront&lt;br&gt;Prefix List / SG&lt;br&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;HTTP dev / HTTPS prod&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f3ff;strokeColor=#8C4FFF;verticalAlign=bottom;spacingBottom=16;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="app_subnet">
+      <mxGeometry x="14" y="44" width="142" height="240" as="geometry"/>
+    </mxCell>
+    <mxCell id="alb_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#8C4FFF;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.application_load_balancer;" vertex="1" parent="app_subnet">
+      <mxGeometry x="61" y="66" width="48" height="48" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="ecs_web_box" value="&lt;b&gt;ECS Fargate: apps/web&lt;/b&gt;" style="swimlane;startSize=24;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#ED7100;swimlaneFillColor=#ffffff;fontColor=#9a3412;" vertex="1" parent="app_subnet">
+      <mxGeometry x="184" y="44" width="215" height="240" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#ED7100;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.fargate;" vertex="1" parent="ecs_web_box">
+      <mxGeometry x="10" y="32" width="28" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_meta" value="&lt;b&gt;SvelteKit BFF (:3000)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;ARM64 | adapter-bun | RO root&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="ecs_web_box">
+      <mxGeometry x="44" y="29" width="164" height="34" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_auth_box" value="&lt;b&gt;Better Auth (PG Sessions)&lt;/b&gt;&lt;br&gt;Cognito / Google OAuth + Allowlist&lt;br&gt;Connects as auth_user" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#6366f1;fontColor=#0f172a;fontSize=10;" vertex="1" parent="ecs_web_box">
+      <mxGeometry x="10" y="72" width="195" height="72" as="geometry"/>
+    </mxCell>
+    <mxCell id="web_rpc_box" value="&lt;b&gt;Connect RPC Client&lt;/b&gt;&lt;br&gt;Signs x-app-user-token (HS256)&lt;br&gt;Calls http://api:8080" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontColor=#0f172a;fontSize=10;" vertex="1" parent="ecs_web_box">
+      <mxGeometry x="10" y="156" width="195" height="72" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="ecs_api_box" value="&lt;b&gt;ECS Fargate: apps/api&lt;/b&gt;" style="swimlane;startSize=24;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#ED7100;swimlaneFillColor=#ffffff;fontColor=#9a3412;" vertex="1" parent="app_subnet">
+      <mxGeometry x="430" y="44" width="210" height="240" as="geometry"/>
+    </mxCell>
+    <mxCell id="api_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#ED7100;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.ecs;" vertex="1" parent="ecs_api_box">
+      <mxGeometry x="10" y="32" width="28" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="api_meta" value="&lt;b&gt;Rust API (:8080)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;ARM64 | Distroless | No ALB&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="ecs_api_box">
+      <mxGeometry x="44" y="29" width="158" height="34" as="geometry"/>
+    </mxCell>
+    <mxCell id="api_mw" value="&lt;b&gt;Connect RPC + Axum&lt;/b&gt;&lt;br&gt;SG: apps/web only (Service Connect)&lt;br&gt;Verify JWT + tenant_memberships" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f3ff;strokeColor=#7c3aed;fontColor=#0f172a;fontSize=10;" vertex="1" parent="ecs_api_box">
+      <mxGeometry x="10" y="72" width="190" height="72" as="geometry"/>
+    </mxCell>
+    <mxCell id="api_sqlx" value="&lt;b&gt;sqlx TX + Tenant RLS&lt;/b&gt;&lt;br&gt;set_config(current_tenant_id, true)&lt;br&gt;Connects as app_user (NOBYPASSRLS)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#0f172a;fontSize=10;" vertex="1" parent="ecs_api_box">
+      <mxGeometry x="10" y="156" width="190" height="72" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="ecs_job_box" value="&lt;b&gt;One-off ECS Fargate Tasks (run-task before rollout)&lt;/b&gt;" style="swimlane;startSize=24;rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="app_subnet">
+      <mxGeometry x="184" y="300" width="452" height="94" as="geometry"/>
+    </mxCell>
+    <mxCell id="job_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#ED7100;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.fargate;" vertex="1" parent="ecs_job_box">
+      <mxGeometry x="14" y="40" width="32" height="32" as="geometry"/>
+    </mxCell>
+    <mxCell id="job_meta" value="&lt;b&gt;db-bootstrap &amp;amp; api-migrate (ARM64, RO root)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10.5px;color:#475569;&quot;&gt;db-bootstrap creates auth/app schemas &amp;amp; roles (dbadmin) | api-migrate runs sqlx migrations (migrator)&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="ecs_job_box">
+      <mxGeometry x="56" y="30" width="384" height="54" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="db_subnet" value="&lt;b&gt;Isolated DB Subnets (PRIVATE_ISOLATED)&lt;/b&gt;" style="swimlane;startSize=26;rounded=1;whiteSpace=wrap;html=1;fillColor=#fdf4ff;strokeColor=#C925D1;swimlaneFillColor=#ffffff;fontColor=#86198f;" vertex="1" parent="vpc_box">
+      <mxGeometry x="712" y="56" width="285" height="408" as="geometry"/>
+    </mxCell>
+    <mxCell id="aurora_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#C925D1;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.aurora;" vertex="1" parent="db_subnet">
+      <mxGeometry x="12" y="38" width="34" height="34" as="geometry"/>
+    </mxCell>
+    <mxCell id="aurora_meta" value="&lt;b&gt;Aurora PostgreSQL 18 Serverless v2&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;dev: 0–2 ACU (auto-pause) | prod: 0.5–8 ACU HA&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="db_subnet">
+      <mxGeometry x="52" y="34" width="224" height="42" as="geometry"/>
+    </mxCell>
+    <mxCell id="pg_auth" value="&lt;b&gt;auth schema (role: auth_user)&lt;/b&gt;&lt;br&gt;Better Auth: user, session, account, verification&lt;br&gt;Zero access to app schema" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#6366f1;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="db_subnet">
+      <mxGeometry x="12" y="92" width="261" height="76" as="geometry"/>
+    </mxCell>
+    <mxCell id="pg_app" value="&lt;b&gt;app schema (role: app_user, NOBYPASSRLS)&lt;/b&gt;&lt;br&gt;tenants, tenant_memberships, todos&lt;br&gt;&lt;b&gt;ENABLE &amp;amp; FORCE ROW LEVEL SECURITY&lt;/b&gt;&lt;br&gt;Policy: tenant_id = app.current_tenant_id" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="db_subnet">
+      <mxGeometry x="12" y="182" width="261" height="98" as="geometry"/>
+    </mxCell>
+    <mxCell id="pg_sec" value="&lt;b&gt;Encryption &amp;amp; SG Controls&lt;/b&gt;&lt;br&gt;rds.force_ssl = 1 | sslmode=verify-full (rds-ca)&lt;br&gt;SG: app / api / job TCP 5432 only" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#86efac;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="db_subnet">
+      <mxGeometry x="12" y="294" width="261" height="98" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="public_subnet" value="&lt;b&gt;Public Subnets (Egress Only — No Public App / ALB Endpoints)&lt;/b&gt;" style="swimlane;startSize=24;rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="vpc_box">
+      <mxGeometry x="18" y="480" width="979" height="88" as="geometry"/>
+    </mxCell>
+    <mxCell id="nat_card" value="&lt;b&gt;NAT Gateway (1 dev / 2 prod) + IGW&lt;/b&gt;&lt;br&gt;Outbound egress for Cognito/Google OAuth, ECR API, Secrets, Logs | IGW required by VPC Origin" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c4b5fd;spacingLeft=50;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="public_subnet">
+      <mxGeometry x="14" y="32" width="560" height="46" as="geometry"/>
+    </mxCell>
+    <mxCell id="nat_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#8C4FFF;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.nat_gateway;" vertex="1" parent="public_subnet">
+      <mxGeometry x="22" y="40" width="30" height="30" as="geometry"/>
+    </mxCell>
+    <mxCell id="s3_ep_card" value="&lt;b&gt;S3 Gateway VPC Endpoint ($0)&lt;/b&gt;&lt;br&gt;Offloads ECR image layer pulls from NAT Gateway" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#86efac;spacingLeft=50;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="public_subnet">
+      <mxGeometry x="594" y="32" width="371" height="46" as="geometry"/>
+    </mxCell>
+    <mxCell id="s3_ep_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#7AA116;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.s3;" vertex="1" parent="public_subnet">
+      <mxGeometry x="602" y="40" width="30" height="30" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="secrets_box" value="&lt;b&gt;AWS Secrets Manager (ECS secrets injection)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff1f2;strokeColor=#DD344C;swimlaneFillColor=#ffffff;fontColor=#9f1239;" vertex="1" parent="aws_account">
+      <mxGeometry x="325" y="652" width="495" height="143" as="geometry"/>
+    </mxCell>
+    <mxCell id="sm_card" value="&lt;b&gt;Scoped Runtime &amp;amp; DB Secrets&lt;/b&gt;&lt;br&gt;db/master (bootstrap only), db/migrator, db/auth_user, db/app_user&lt;br&gt;better-auth-secret, internal-api-jwt-secret, cognito-client-secret&lt;br&gt;Optional: google-client-id / google-client-secret" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#fda4af;spacingLeft=56;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="secrets_box">
+      <mxGeometry x="14" y="36" width="467" height="94" as="geometry"/>
+    </mxCell>
+    <mxCell id="sm_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#DD344C;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.secrets_manager;" vertex="1" parent="secrets_box">
+      <mxGeometry x="24" y="65" width="36" height="36" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="obs_box" value="&lt;b&gt;Observability &amp;amp; Cost Guardrails&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fdf2f8;strokeColor=#E7157B;swimlaneFillColor=#ffffff;fontColor=#9d174d;" vertex="1" parent="aws_account">
+      <mxGeometry x="845" y="652" width="495" height="143" as="geometry"/>
+    </mxCell>
+    <mxCell id="cw_card" value="&lt;b&gt;Amazon CloudWatch Logs &amp;amp; Container Insights&lt;/b&gt;&lt;br&gt;ECS Enhanced Insights, Aurora PG logs, VPC Flow Logs, WAF logs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f9a8d4;spacingLeft=50;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="obs_box">
+      <mxGeometry x="14" y="36" width="467" height="44" as="geometry"/>
+    </mxCell>
+    <mxCell id="cw_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#E7157B;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cloudwatch_2;" vertex="1" parent="obs_box">
+      <mxGeometry x="22" y="44" width="28" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="budget_card" value="&lt;b&gt;AWS Budgets &amp;amp; Cost Controls&lt;/b&gt;&lt;br&gt;Alerts at 50% / 75% / 100% ($100 dev) | Stop via desiredCount=0 or destroy" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#bbf7d0;spacingLeft=50;align=left;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="obs_box">
+      <mxGeometry x="14" y="88" width="467" height="44" as="geometry"/>
+    </mxCell>
+    <mxCell id="budget_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#7AA116;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.budgets_2;" vertex="1" parent="obs_box">
+      <mxGeometry x="22" y="96" width="28" height="28" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="e_web_cf" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#8C4FFF;strokeWidth=2;labelBackgroundColor=#ffffff;fontColor=#0f172a;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;" edge="1" source="web_browser" target="cf_card" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_tauri_cf" value="HTTPS / Deep Link" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#8C4FFF;strokeWidth=2;labelBackgroundColor=#ffffff;fontColor=#0f172a;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;" edge="1" source="tauri_desktop" target="cf_card" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_tauri_google" value="OS Browser" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;strokeColor=#d97706;strokeWidth=1.5;labelBackgroundColor=#ffffff;fontColor=#92400e;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="tauri_desktop" target="google_oauth" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_gh_oidc" value="OIDC Deploy" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;labelBackgroundColor=#ffffff;fontColor=#0f172a;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="gh_actions" target="oidc_card" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="e_cf_alb" value="VPC Origin" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#8C4FFF;strokeWidth=2;labelBackgroundColor=#fffcf7;fontColor=#5b21b6;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="cf_card" target="alb_box" parent="aws_account">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="310" y="140"/>
+          <mxPoint x="310" y="251"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="e_alb_web" value=":3000" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1d4ed8;strokeWidth=2;labelBackgroundColor=#ffffff;fontColor=#1d4ed8;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="alb_box" target="ecs_web_box" parent="app_subnet">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_web_api" value="Service Connect&lt;br&gt;JWT" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#137333;strokeWidth=2;labelBackgroundColor=#ffffff;fontColor=#137333;exitX=1;exitY=0.72;exitDx=0;exitDy=0;entryX=0;entryY=0.45;entryDx=0;entryDy=0;" edge="1" source="ecs_web_box" target="ecs_api_box" parent="app_subnet">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_web_pg" value="auth_user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6366f1;strokeWidth=1.5;labelBackgroundColor=#f7fcf8;fontColor=#4338ca;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="ecs_web_box" target="pg_auth" parent="vpc_box">
+      <mxGeometry x="-0.15" relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="310" y="42"/>
+          <mxPoint x="688" y="42"/>
+          <mxPoint x="688" y="186"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="e_api_pg" value="SQL + RLS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#137333;strokeWidth=2;labelBackgroundColor=#f7fcf8;fontColor=#137333;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="ecs_api_box" target="pg_app" parent="vpc_box">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_job_pg" value="DDL" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;labelBackgroundColor=#f7fcf8;fontColor=#0f172a;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="ecs_job_box" target="pg_sec" parent="vpc_box">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_vpc_cognito" value="OIDC via NAT" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;strokeColor=#DD344C;strokeWidth=1.5;labelBackgroundColor=#fffcf7;fontColor=#9f1239;exitX=0;exitY=0.68;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" source="vpc_box" target="cognito_card" parent="aws_account">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_oidc_ecr" value="Push Images" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;labelBackgroundColor=#ffffff;fontColor=#0f172a;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" source="oidc_card" target="ecr_card" parent="supply_box">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_vpc_secrets" value="ECS Secrets" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#DD344C;strokeWidth=1.5;labelBackgroundColor=#fffcf7;fontColor=#9f1239;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="vpc_box" target="secrets_box" parent="aws_account">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="e_vpc_obs" value="Logs / Metrics" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#E7157B;strokeWidth=1.5;labelBackgroundColor=#fffcf7;fontColor=#9d174d;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" source="vpc_box" target="obs_box" parent="aws_account">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="footer_legend" value="&lt;b&gt;Legend &amp;amp; Notes:&lt;/b&gt;  Purple = CloudFront &amp;amp; VPC Origin   |   Green = Private VPC / ECS Service Connect ($0) / PostgreSQL FORCE RLS   |   Dashed = OIDC / OAuth 2.0 (Cognito + optional Google OAuth)   |   4-Layer Defense: Private Subnet &amp;amp; SG → Service Connect → Signed x-app-user-token JWT + tenant_memberships → PostgreSQL FORCE RLS   |   IaC: AWS CDK (infra/aws/standard/)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#cbd5e1;align=left;spacingLeft=16;verticalAlign=middle;fontSize=11;fontColor=#334155;" vertex="1" parent="1">
+      <mxGeometry x="30" y="935" width="1640" height="55" as="geometry"/>
+    </mxCell>
+  </root>
+</mxGraphModel>

@@ -23,6 +23,24 @@
 - **ロードマップ管理:** [Issue #2](https://github.com/theta-mynd/agent-ready-app-template/issues/2)（サブ Issue #30〜#38）
 - **概要:** 月額目安 `$12〜$20`、Cloud Run v2（`min_instance_count = 0`, `asia-northeast1`）+ **Direct VPC Egress（コンピュート・同一リージョン転送 `$0`）**、2 サービス構成（公開 HTTPS の `apps/web` SvelteKit BFF + **`INGRESS_TRAFFIC_INTERNAL_ONLY`** かつ Cloud Run IAM `roles/run.invoker` で保護された `apps/api` Rust Connect RPC / Axum / `sqlx`）、**Better Auth PostgreSQL DB セッション**（`auth` スキーマ / `auth_user`、HttpOnly Cookie + 即時失効対応）、**Cloud SQL for PostgreSQL**（Enterprise `db-f1-micro` Zonal、Private Services Access による **Private IP 専用**）、テナント単位の **PostgreSQL `ENABLE & FORCE ROW LEVEL SECURITY`**（`app_user` `NOBYPASSRLS`、署名付き `x-app-user-token` 検証＋`tenant_memberships` 所属確認）、および `sqlx` マイグレーション用 Cloud Run Job。
 
-## AWS / Azure（`aws/`, `azure/` — 将来予定）
+## AWS（`aws/` — アーキテクチャ設計済み、実装は [Issue #54](https://github.com/theta-mynd/agent-ready-app-template/issues/54) で管理）
 
-- `infra/aws/`（AWS CDK）・`infra/azure/`（Azure Bicep）に対応するマルチクラウド構成図は [Issue #2](https://github.com/theta-mynd/agent-ready-app-template/issues/2) で将来ロードマップとして管理しています。
+### Light 構成
+
+![Light Architecture (AWS)](../../architecture/aws/light-architecture.drawio.svg)
+
+- **編集可能な構成図:** [aws/light-architecture.drawio](../../architecture/aws/light-architecture.drawio)
+- **ADR（日本語ミラー）:** [ADR-0003: Light 構成アーキテクチャ設計（AWS）](../adr/0003-aws-light-architecture.md)
+- **概要:** 月額 `$10` 未満（アイドル `~$0.80–$1.40`、低利用 `~$1–$6`）、`ap-northeast-1`、VPC/NAT/ALB なし、**Amazon CloudFront** + **CloudFront Functions** + **OAC（`always-amz-auth`, Lambda@Edge 不要）**（既定は Pay-as-you-go WAF なし、任意で Flat-Rate Free `$0` WAF 込みまたは従量 WAF）、**AWS Lambda Web Functions**（`nodejs24.x` ARM64, SvelteKit `adapter-node` zip, Scale-to-Zero）、**Better Auth Stateless JWE Cookie** + **Amazon Cognito Managed Login**（Essentials, MFA 必須: TOTP + パスキー、`/login` は環境変数で Cognito / Google OAuth を動的切替）、**Amazon Aurora DSQL**（永年無料 100k DPU + 1 GB、パスワードレス IAM 認証、アプリデータ専用）、Secrets Manager、`infra/aws/light/` AWS CDK。
+
+### Standard 構成
+
+![Standard Architecture (AWS)](../../architecture/aws/standard-architecture.drawio.svg)
+
+- **編集可能な構成図:** [aws/standard-architecture.drawio](../../architecture/aws/standard-architecture.drawio)
+- **ADR（日本語ミラー）:** [ADR-0004: Standard 構成アーキテクチャ設計（AWS）](../adr/0004-aws-standard-architecture.md)
+- **概要:** 費用より AWS Well-Architected ベストプラクティス優先（`dev` 目安 `~$85–$95/月`、`prod` 2AZ HA `~$300+/月`）、**CloudFront** + **AWS WAF（`us-east-1`）** + **VPC Origin** → **内部 ALB**（Public IP なし）→ **ECS Fargate ARM64**（`apps/web` SvelteKit `adapter-bun` BFF → **ECS Service Connect** `$0` → 内部 `apps/api` Rust Connect RPC / Axum / `sqlx` + 単発 `db-bootstrap`/`api-migrate` タスク）、**Better Auth PostgreSQL DB セッション** + **Amazon Cognito Managed Login**（任意で Google OAuth 併用可）、**Amazon Aurora PostgreSQL 18 Serverless v2**（`PRIVATE_ISOLATED`、`dev`: `minAcu: 0` / `prod`: `0.5`、`rds.force_ssl=1`、4 層防御 & `FORCE ROW LEVEL SECURITY`）、`infra/aws/standard/` AWS CDK。
+
+## Azure（`azure/` — 将来予定）
+
+- `infra/azure/`（Azure Bicep）に対応するアーキテクチャ図と IaC は [Issue #55](https://github.com/theta-mynd/agent-ready-app-template/issues/55) で管理しています。
