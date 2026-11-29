@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-11-29
+* **Creation**: Authored [ADR-0003: Light Architecture Design (AWS)](0003-aws-light-architecture.md) and [ADR-0004: Standard Architecture Design (AWS)](0004-aws-standard-architecture.md) (`draft` / `proposed`) along with their synchronized Japanese mirrors ([docs/ja/adr/0003-aws-light-architecture.md](../ja/adr/0003-aws-light-architecture.md), [docs/ja/adr/0004-aws-standard-architecture.md](../ja/adr/0004-aws-standard-architecture.md)) and AWS architecture diagrams under `docs/architecture/aws/`, and registered them in [index.md](index.md) for [Issue #54](https://github.com/theta-mynd/agent-ready-app-template/issues/54).
 * **Update**: Updated monorepo paths (`apps/web`, `apps/api`, `apps/desktop`, `infra/`) and Japanese mirror links (`docs/ja/`) across [index.md](index.md), [README.md](README.md), [ADR-0001: Light Architecture Design](0001-light-architecture.md), [ADR-0002: Standard Architecture Design](0002-standard-architecture.md), and their Japanese mirrors.
 
 ## 2026-11-28

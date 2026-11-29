@@ -23,6 +23,24 @@ Architecture Decision Records (ADRs) are maintained in [../adr/index.md](../adr/
 - **Roadmap Tracking:** [Issue #2](https://github.com/theta-mynd/agent-ready-app-template/issues/2) (sub-issues #30–#38)
 - **Summary:** `~$12–$20/month`, Cloud Run v2 (`min_instance_count = 0`, `asia-northeast1`) with **Direct VPC Egress (`$0` compute & intra-region transfer)**, two services (`apps/web` SvelteKit BFF public HTTPS + `apps/api` Rust Connect RPC / Axum / `sqlx` on **`INGRESS_TRAFFIC_INTERNAL_ONLY`** with Cloud Run IAM `roles/run.invoker`), **Better Auth PostgreSQL DB sessions** (`auth` schema / `auth_user`, HttpOnly Cookie with immediate revocation), **Cloud SQL for PostgreSQL** (Enterprise `db-f1-micro` Zonal, **Private IP only** via Private Services Access), tenant-scoped **PostgreSQL `ENABLE & FORCE ROW LEVEL SECURITY`** (`app_user` `NOBYPASSRLS`, verified against `tenant_memberships` via signed `x-app-user-token`), and a Cloud Run Job for `sqlx` migrations.
 
-## AWS & Azure (`aws/`, `azure/` — Planned)
+## AWS (`aws/` — Architecture Designed, Implementation Tracked in [#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54))
 
-- Multi-cloud architecture diagrams matching `infra/aws/` (AWS CDK) and `infra/azure/` (Azure Bicep) are tracked as future roadmap items in [Issue #2](https://github.com/theta-mynd/agent-ready-app-template/issues/2).
+### Light Architecture
+
+![Light Architecture (AWS)](./aws/light-architecture.drawio.svg)
+
+- **Editable Diagram:** [aws/light-architecture.drawio](./aws/light-architecture.drawio)
+- **ADR (OKF v0.3):** [ADR-0003: Light Architecture Design (AWS)](../adr/0003-aws-light-architecture.md)
+- **Summary:** `<$10/month` (`~$0.80–$1.40` idle, `~$1–$6` light), `ap-northeast-1`, zero VPC/NAT/ALB, **Amazon CloudFront** + **CloudFront Functions** + **OAC (`always-amz-auth`, no Lambda@Edge)** (default Pay-as-you-go WAF off, optional Flat-Rate Free `$0` with WAF or Pay-as-you-go WAF), **AWS Lambda Web Functions** (`nodejs24.x` ARM64, SvelteKit `adapter-node` zip, scale-to-zero), **Better Auth Stateless JWE Cookie** + **Amazon Cognito Managed Login** (Essentials, MFA required: TOTP + Passkey; `/login` dynamically toggles Cognito and/or Google OAuth), **Amazon Aurora DSQL** (Always Free 100k DPU + 1 GB, passwordless IAM auth, app data only), Secrets Manager, and `infra/aws/light/` AWS CDK.
+
+### Standard Architecture
+
+![Standard Architecture (AWS)](./aws/standard-architecture.drawio.svg)
+
+- **Editable Diagram:** [aws/standard-architecture.drawio](./aws/standard-architecture.drawio)
+- **ADR (OKF v0.3):** [ADR-0004: Standard Architecture Design (AWS)](../adr/0004-aws-standard-architecture.md)
+- **Summary:** AWS Well-Architected baseline (`~$85–$95/month` `dev` / `~$300+/month` `prod` 2-AZ HA, prioritizing AWS best practices over minimum cost), **CloudFront** + **AWS WAF (`us-east-1`)** + **VPC Origin** -> **Internal ALB** (zero Public IP) -> **ECS Fargate ARM64** (`apps/web` SvelteKit `adapter-bun` BFF -> **ECS Service Connect** `$0` -> internal `apps/api` Rust Connect RPC / Axum / `sqlx` + one-off `db-bootstrap`/`api-migrate` tasks), **Better Auth PostgreSQL DB sessions** + **Amazon Cognito Managed Login** (with env-toggled Google OAuth), **Amazon Aurora PostgreSQL 18 Serverless v2** (`PRIVATE_ISOLATED`, `minAcu: 0` dev / `0.5` prod, `rds.force_ssl=1`, 4-layer defense & `FORCE ROW LEVEL SECURITY`), and `infra/aws/standard/` AWS CDK.
+
+## Azure (`azure/` — Planned)
+
+- Azure Bicep architecture diagrams and IaC (`infra/azure/`) are tracked in [Issue #55](https://github.com/theta-mynd/agent-ready-app-template/issues/55).
