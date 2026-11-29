@@ -1,33 +1,33 @@
 <script lang="ts">
-	import type { Component } from 'svelte';
-	import { page } from '$app/state';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
-	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+import type { Component } from 'svelte';
+import * as Collapsible from '#lib/components/ui/collapsible/index.js';
+import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+import { page } from '$app/state';
 
-	interface NavItem {
+interface NavItem {
+	title: string;
+	url: string;
+	icon?: Component<{ class?: string }>;
+	isActive?: boolean;
+	items?: {
 		title: string;
 		url: string;
 		icon?: Component<{ class?: string }>;
-		isActive?: boolean;
-		items?: {
-			title: string;
-			url: string;
-			icon?: Component<{ class?: string }>;
-		}[];
-	}
+	}[];
+}
 
-	let { items }: { items: NavItem[] } = $props();
+let { items }: { items: NavItem[] } = $props();
 
-	function isRouteActive(url: string, pathname: string): boolean {
-		if (url.startsWith('#')) return false;
-		if (url === '/') return pathname === '/';
-		return pathname === url || pathname.startsWith(`${url}/`);
-	}
+function isRouteActive(url: string, pathname: string): boolean {
+	if (url.startsWith('#')) return false;
+	if (url === '/') return pathname === '/';
+	return pathname === url || pathname.startsWith(`${url}/`);
+}
 
-	function hasActiveChild(item: NavItem, pathname: string): boolean {
-		return item.items?.some((subItem) => isRouteActive(subItem.url, pathname)) ?? false;
-	}
+function hasActiveChild(item: NavItem, pathname: string): boolean {
+	return item.items?.some((subItem) => isRouteActive(subItem.url, pathname)) ?? false;
+}
 </script>
 
 <Sidebar.Group>

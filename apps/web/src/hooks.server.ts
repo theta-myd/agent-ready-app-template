@@ -1,4 +1,3 @@
-import { building } from '$app/env';
 import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
@@ -7,6 +6,7 @@ import { getAuth } from '#lib/server/auth.js';
 import { getBackendAuthMode } from '#lib/server/backend.js';
 import { getServerConfig } from '#lib/server/env.js';
 import { applySecurityHeaders } from '#lib/server/security-headers.js';
+import { building } from '$app/env';
 
 const PUBLIC_PATHS = ['/login', '/unauthorized', '/api/health'];
 

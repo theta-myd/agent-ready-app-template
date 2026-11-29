@@ -63,7 +63,8 @@ describe('createApiAuthInterceptor', () => {
 
 		const userToken = headers.get('x-app-user-token');
 		expect(userToken).toBeTruthy();
-		const claims = verifyInternalUserToken(userToken!, config.internalApiJwtSecret);
+		if (!userToken) throw new Error('Expected x-app-user-token header');
+		const claims = verifyInternalUserToken(userToken, config.internalApiJwtSecret);
 		expect(claims.sub).toBe('user-7');
 		expect(claims.email).toBe('dev@example.com');
 		expect(claims.name).toBe('Dev User');

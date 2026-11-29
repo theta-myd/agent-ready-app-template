@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import type { PageProps } from './$types';
+import { Badge } from '#lib/components/ui/badge/index.js';
+import * as Card from '#lib/components/ui/card/index.js';
+import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+let { data }: PageProps = $props();
 
-	const isStandard = $derived(data.architectureVariant === 'standard');
+const isStandard = $derived(data.architectureVariant === 'standard');
 
-	const sessionStorageLabel = $derived.by(() => {
-		if (data.authMode === 'postgres-db') return 'PostgreSQL DB Session (auth schema)';
-		if (data.authMode === 'e2e-memory-sqlite') return 'In-Memory SQLite (E2E)';
-		return 'Encrypted JWE Cookie';
-	});
+const sessionStorageLabel = $derived.by(() => {
+	if (data.authMode === 'postgres-db') return 'PostgreSQL DB Session (auth schema)';
+	if (data.authMode === 'e2e-memory-sqlite') return 'In-Memory SQLite (E2E)';
+	return 'Encrypted JWE Cookie';
+});
 </script>
 
 <svelte:head>
@@ -60,7 +60,9 @@
 				<div class="flex items-center justify-between">
 					<span>Active tenant</span>
 					<span class="font-mono text-xs">
-						{data.activeTenant ? `${data.activeTenant.name} (@${data.activeTenant.slug})` : 'not-resolved'}
+						{data.activeTenant
+							? `${data.activeTenant.name} (@${data.activeTenant.slug})`
+							: 'not-resolved'}
 					</span>
 				</div>
 			</Card.Content>
@@ -134,9 +136,9 @@
 			</p>
 		{:else}
 			<p>
-				Replace this panel with your domain views and Firestore server loaders. In production on Cloud
-				Run, set <code>ENABLE_E2E_PASSWORD_AUTH=false</code> so Better Auth runs in zero-DB Stateless
-				Cookie mode with Google OAuth.
+				Replace this panel with your domain views and Firestore server loaders. In production on
+				Cloud Run, set <code>ENABLE_E2E_PASSWORD_AUTH=false</code> so Better Auth runs in zero-DB
+				Stateless Cookie mode with Google OAuth.
 			</p>
 		{/if}
 		<div class="flex flex-wrap gap-2">

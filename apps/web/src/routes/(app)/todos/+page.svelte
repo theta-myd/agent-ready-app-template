@@ -1,103 +1,100 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import Building2Icon from '@lucide/svelte/icons/building-2';
-	import CheckIcon from '@lucide/svelte/icons/check';
-	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import PlusIcon from '@lucide/svelte/icons/plus';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import XIcon from '@lucide/svelte/icons/x';
-	import type { PageProps } from './$types';
+import Building2Icon from '@lucide/svelte/icons/building-2';
+import CheckIcon from '@lucide/svelte/icons/check';
+import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+import PencilIcon from '@lucide/svelte/icons/pencil';
+import PlusIcon from '@lucide/svelte/icons/plus';
+import Trash2Icon from '@lucide/svelte/icons/trash-2';
+import XIcon from '@lucide/svelte/icons/x';
+import * as Alert from '#lib/components/ui/alert/index.js';
+import { Badge } from '#lib/components/ui/badge/index.js';
+import { Button } from '#lib/components/ui/button/index.js';
+import * as Card from '#lib/components/ui/card/index.js';
+import { Input } from '#lib/components/ui/input/index.js';
+import { Spinner } from '#lib/components/ui/spinner/index.js';
+import { enhance, type SubmitFunction } from '$app/forms';
+import type { PageProps } from './$types';
 
-	let { data, form }: PageProps = $props();
+let { data, form }: PageProps = $props();
 
-	let newTitle = $state('');
-	let creating = $state(false);
-	let switchingTenantId = $state<string | null>(null);
-	let editingId = $state<string | null>(null);
-	let editingTitle = $state('');
-	let pendingActions = $state<Record<string, 'toggle' | 'update' | 'delete'>>({});
+let newTitle = $state('');
+let creating = $state(false);
+let switchingTenantId = $state<string | null>(null);
+let editingId = $state<string | null>(null);
+let editingTitle = $state('');
+let pendingActions = $state<Record<string, 'toggle' | 'update' | 'delete'>>({});
 
-	const isStandard = $derived(data.architecture === 'standard');
-	const isBackendUnconfigured = $derived(
-		isStandard ? !data.apiConfigured : data.firestore.mode === 'unconfigured'
-	);
-	const isSavingEdit = $derived(editingId !== null && pendingActions[editingId] === 'update');
+const isStandard = $derived(data.architecture === 'standard');
+const isBackendUnconfigured = $derived(
+	isStandard ? !data.apiConfigured : data.firestore.mode === 'unconfigured'
+);
+const isSavingEdit = $derived(editingId !== null && pendingActions[editingId] === 'update');
 
-	function startEditing(id: string, title: string) {
-		if (isSavingEdit || pendingActions[id]) return;
-		editingId = id;
-		editingTitle = title;
+function startEditing(id: string, title: string) {
+	if (isSavingEdit || pendingActions[id]) return;
+	editingId = id;
+	editingTitle = title;
+}
+
+function cancelEditing() {
+	editingId = null;
+	editingTitle = '';
+}
+
+const handleCreate: SubmitFunction = ({ cancel }) => {
+	if (creating) {
+		cancel();
+		return;
 	}
+	creating = true;
+	return async ({ result, update }) => {
+		try {
+			await update();
+			if (result.type === 'success') {
+				newTitle = '';
+			}
+		} finally {
+			creating = false;
+		}
+	};
+};
 
-	function cancelEditing() {
-		editingId = null;
-		editingTitle = '';
-	}
-
-	const handleCreate: SubmitFunction = ({ cancel }) => {
-		if (creating) {
+function handleSwitchTenant(tenantId: string): SubmitFunction {
+	return ({ cancel }) => {
+		if (switchingTenantId) {
 			cancel();
 			return;
 		}
-		creating = true;
-		return async ({ result, update }) => {
+		switchingTenantId = tenantId;
+		return async ({ update }) => {
 			try {
 				await update();
-				if (result.type === 'success') {
-					newTitle = '';
-				}
 			} finally {
-				creating = false;
+				switchingTenantId = null;
 			}
 		};
 	};
+}
 
-	function handleSwitchTenant(tenantId: string): SubmitFunction {
-		return ({ cancel }) => {
-			if (switchingTenantId) {
-				cancel();
-				return;
-			}
-			switchingTenantId = tenantId;
-			return async ({ update }) => {
-				try {
-					await update();
-				} finally {
-					switchingTenantId = null;
+function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): SubmitFunction {
+	return ({ cancel }) => {
+		if (pendingActions[id]) {
+			cancel();
+			return;
+		}
+		pendingActions[id] = kind;
+		return async ({ result, update }) => {
+			try {
+				await update();
+				if (kind === 'update' && result.type === 'success') {
+					cancelEditing();
 				}
-			};
-		};
-	}
-
-	function handleRowAction(
-		id: string,
-		kind: 'toggle' | 'update' | 'delete'
-	): SubmitFunction {
-		return ({ cancel }) => {
-			if (pendingActions[id]) {
-				cancel();
-				return;
+			} finally {
+				delete pendingActions[id];
 			}
-			pendingActions[id] = kind;
-			return async ({ result, update }) => {
-				try {
-					await update();
-					if (kind === 'update' && result.type === 'success') {
-						cancelEditing();
-					}
-				} finally {
-					delete pendingActions[id];
-				}
-			};
 		};
-	}
+	};
+}
 </script>
 
 <svelte:head>
@@ -170,7 +167,9 @@
 							{data.firestore.mode}
 						</Badge>
 						{#if data.firestore.emulatorHost}
-							<Badge variant="outline" class="font-mono text-xs">{data.firestore.emulatorHost}</Badge>
+							<Badge variant="outline" class="font-mono text-xs"
+								>{data.firestore.emulatorHost}</Badge
+							>
 						{/if}
 					{/if}
 				</div>
@@ -178,7 +177,9 @@
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-4">
 			{#if isStandard && data.tenants.length > 1}
-				<div class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 p-3">
+				<div
+					class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 p-3"
+				>
 					<span class="text-xs font-medium text-muted-foreground">Workspace tenant:</span>
 					<div class="flex flex-wrap items-center gap-1.5">
 						{#each data.tenants as tenant (tenant.id)}
@@ -188,7 +189,7 @@
 								action="?/switchTenant"
 								use:enhance={handleSwitchTenant(tenant.id)}
 							>
-								<input type="hidden" name="tenantId" value={tenant.id} />
+								<input type="hidden" name="tenantId" value={tenant.id}>
 								<Button
 									type="submit"
 									size="sm"
@@ -257,14 +258,7 @@
 					required
 				/>
 				<Button type="submit" disabled={isBackendUnconfigured || creating}>
-					{@render stableSubmitLabel(
-						creating,
-						'Add',
-						'Adding...',
-						'gap-1.5',
-						'size-4',
-						PlusIcon
-					)}
+					{@render stableSubmitLabel(creating, 'Add', 'Adding...', 'gap-1.5', 'size-4', PlusIcon)}
 				</Button>
 			</form>
 		</Card.Content>
@@ -276,7 +270,9 @@
 				<Card.Title class="text-base">Tasks ({data.todos.length})</Card.Title>
 				<span class="font-mono text-xs text-muted-foreground">
 					{#if isStandard}
-						{data.activeTenant ? `tenant/${data.activeTenant.slug}/todos` : 'tenant/unresolved/todos'}
+						{data.activeTenant
+							? `tenant/${data.activeTenant.slug}/todos`
+							: 'tenant/unresolved/todos'}
 					{:else}
 						users/{data.user.id}/todos
 					{/if}
@@ -302,7 +298,7 @@
 									class="flex flex-1 items-center gap-2"
 									use:enhance={handleRowAction(todo.id, 'update')}
 								>
-									<input type="hidden" name="id" value={todo.id} />
+									<input type="hidden" name="id" value={todo.id}>
 									<Input
 										name="title"
 										bind:value={editingTitle}
@@ -333,9 +329,13 @@
 								</form>
 							{:else}
 								<div class="flex min-w-0 flex-1 items-center gap-3">
-									<form method="POST" action="?/toggle" use:enhance={handleRowAction(todo.id, 'toggle')}>
-										<input type="hidden" name="id" value={todo.id} />
-										<input type="hidden" name="completed" value={String(!todo.completed)} />
+									<form
+										method="POST"
+										action="?/toggle"
+										use:enhance={handleRowAction(todo.id, 'toggle')}
+									>
+										<input type="hidden" name="id" value={todo.id}>
+										<input type="hidden" name="completed" value={String(!todo.completed)}>
 										<Button
 											type="submit"
 											variant={todo.completed ? 'secondary' : 'outline'}
@@ -375,8 +375,12 @@
 									>
 										<PencilIcon />
 									</Button>
-									<form method="POST" action="?/delete" use:enhance={handleRowAction(todo.id, 'delete')}>
-										<input type="hidden" name="id" value={todo.id} />
+									<form
+										method="POST"
+										action="?/delete"
+										use:enhance={handleRowAction(todo.id, 'delete')}
+									>
+										<input type="hidden" name="id" value={todo.id}>
 										<Button
 											type="submit"
 											variant="ghost"

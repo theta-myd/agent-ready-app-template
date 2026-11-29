@@ -67,7 +67,10 @@ function normalizeAuthor(author: PackageJson['author']): string | null {
 function normalizeRepository(repository: PackageJson['repository']): string | null {
 	const raw = typeof repository === 'string' ? repository : repository?.url;
 	if (!raw) return null;
-	let url = raw.trim().replace(/^git\+/, '').replace(/\.git$/, '');
+	let url = raw
+		.trim()
+		.replace(/^git\+/, '')
+		.replace(/\.git$/, '');
 	if (url.startsWith('git://github.com/')) {
 		url = `https://github.com/${url.slice('git://github.com/'.length)}`;
 	} else if (url.startsWith('ssh://git@github.com/')) {
@@ -118,7 +121,8 @@ function collectPackages(roots: string[], excludeServerOnly: boolean): LicenseRe
 	}));
 
 	while (queue.length > 0) {
-		const next = queue.shift()!;
+		const next = queue.shift();
+		if (!next) continue;
 		if (excludeServerOnly && SERVER_ONLY_PREFIXES.some((prefix) => next.name.startsWith(prefix))) {
 			continue;
 		}
@@ -169,10 +173,7 @@ function formatLicensesTxt(records: LicenseRecord[], generatedAt: string): strin
 
 	const body = records
 		.map((pkg) => {
-			const lines = [
-				`Package: ${pkg.name}@${pkg.version}`,
-				`License: ${pkg.license}`
-			];
+			const lines = [`Package: ${pkg.name}@${pkg.version}`, `License: ${pkg.license}`];
 			if (pkg.author) lines.push(`Author: ${pkg.author}`);
 			if (pkg.repository) lines.push(`Repository: ${pkg.repository}`);
 			lines.push('-'.repeat(40), pkg.licenseText, '', '='.repeat(72), '');
@@ -212,7 +213,9 @@ function main() {
 		const allPackages = collectPackages(allRoots, false);
 		mkdirSync(dirname(txtOutPath), { recursive: true });
 		writeFileSync(txtOutPath, formatLicensesTxt(allPackages, generatedAt), 'utf8');
-		console.log(`Generated ${clientPackages.length} client notices and ${allPackages.length} total notices in ${txtOutPath}`);
+		console.log(
+			`Generated ${clientPackages.length} client notices and ${allPackages.length} total notices in ${txtOutPath}`
+		);
 	} else {
 		console.log(`Generated ${clientPackages.length} client license notices in ${jsonOutPath}`);
 	}

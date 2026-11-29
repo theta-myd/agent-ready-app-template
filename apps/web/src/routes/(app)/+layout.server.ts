@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { resolveOptionalActiveTenant } from '#lib/server/backend.js';
-import { getServerConfig, type ArchitectureVariant } from '#lib/server/env.js';
+import { type ArchitectureVariant, getServerConfig } from '#lib/server/env.js';
 import { ACTIVE_TENANT_COOKIE } from '#lib/server/todos-repo.js';
 import type { LayoutServerLoad } from './$types';
 

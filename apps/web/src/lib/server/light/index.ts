@@ -1,9 +1,9 @@
 import type { ServerConfig } from '../env.js';
 import type { ApiCaller, BackendAdapter, TodoItem, TodosLoadResult } from '../types.js';
 import {
-	FirestoreUnavailableError,
 	createTodo as createFirestoreTodo,
 	deleteTodo as deleteFirestoreTodo,
+	FirestoreUnavailableError,
 	getFirestoreStatus,
 	listTodos as listFirestoreTodos,
 	toggleTodo as toggleFirestoreTodo,

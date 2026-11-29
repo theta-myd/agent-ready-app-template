@@ -47,7 +47,7 @@ This file defines shared rules for all AI coding agents and contributors working
 
 ## 4. Tooling & Development Conventions
 
-- **JavaScript / TypeScript:** Prefer `bun` and `bunx` (`adapter-bun` for SvelteKit).
+- **JavaScript / TypeScript:** Prefer `bun` and `bunx` (`adapter-bun` for SvelteKit). Format and lint `apps/web/` with **Biome** (`bun run lint` / `bun run format`), and follow root `.editorconfig`.
 - **Local development containers:**
   - **macOS / Linux:** Use `docker compose up -d` (Light: Firestore Emulator) or `docker compose --profile standard up -d` (Standard: PostgreSQL 18) with root `compose.yaml`.
   - **Windows (`wslc` — WSL Containers):** Until `wslc` supports `compose`, start containers directly with `wslc run` (see the Windows section in root `compose.yaml`).

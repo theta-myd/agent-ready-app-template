@@ -1,25 +1,25 @@
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import ScaleIcon from '@lucide/svelte/icons/scale';
-	import type { PageProps } from './$types';
+import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+import ScaleIcon from '@lucide/svelte/icons/scale';
+import { Badge } from '#lib/components/ui/badge/index.js';
+import * as Card from '#lib/components/ui/card/index.js';
+import { Input } from '#lib/components/ui/input/index.js';
+import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+let { data }: PageProps = $props();
 
-	let query = $state('');
+let query = $state('');
 
-	const filteredPackages = $derived.by(() => {
-		const normalized = query.trim().toLowerCase();
-		if (!normalized) return data.packages;
-		return data.packages.filter(
-			(pkg) =>
-				pkg.name.toLowerCase().includes(normalized) ||
-				pkg.license.toLowerCase().includes(normalized) ||
-				(pkg.author?.toLowerCase().includes(normalized) ?? false)
-		);
-	});
+const filteredPackages = $derived.by(() => {
+	const normalized = query.trim().toLowerCase();
+	if (!normalized) return data.packages;
+	return data.packages.filter(
+		(pkg) =>
+			pkg.name.toLowerCase().includes(normalized) ||
+			pkg.license.toLowerCase().includes(normalized) ||
+			(pkg.author?.toLowerCase().includes(normalized) ?? false)
+	);
+});
 </script>
 
 <svelte:head>
@@ -83,7 +83,9 @@
 						<summary class="cursor-pointer font-medium text-muted-foreground select-none">
 							View license notice
 						</summary>
-						<pre class="mt-2 max-h-64 overflow-auto font-mono leading-relaxed whitespace-pre-wrap text-foreground/90">{pkg.licenseText}</pre>
+						<pre
+							class="mt-2 max-h-64 overflow-auto font-mono leading-relaxed whitespace-pre-wrap text-foreground/90"
+						>{pkg.licenseText}</pre>
 					</details>
 				</Card.Content>
 			</Card.Root>

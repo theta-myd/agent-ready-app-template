@@ -1,8 +1,8 @@
-import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import { type Timestamp, timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, createClient, type Interceptor } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
-import { TenantRole, TenantService, type Tenant } from '#lib/gen/tenant/v1/tenant_pb.js';
-import { TodoService, type Todo } from '#lib/gen/todo/v1/todo_pb.js';
+import { type Tenant, TenantRole, TenantService } from '#lib/gen/tenant/v1/tenant_pb.js';
+import { type Todo, TodoService } from '#lib/gen/todo/v1/todo_pb.js';
 import { getServerConfig, type ServerConfig } from '../env.js';
 import type { ActiveTenantContext, ApiCaller, TenantSummary } from '../types.js';
 import { getGcpIdToken } from './gcp-id-token.js';

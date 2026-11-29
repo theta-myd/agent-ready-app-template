@@ -1,41 +1,41 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { authClient } from '#lib/auth-client.js';
-	import * as Avatar from '#lib/components/ui/avatar/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { useSidebar } from '#lib/components/ui/sidebar/index.js';
-	import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
-	import EllipsisVerticalIcon from '@lucide/svelte/icons/ellipsis-vertical';
-	import LogOutIcon from '@lucide/svelte/icons/log-out';
-	import MoonIcon from '@lucide/svelte/icons/moon';
-	import ScaleIcon from '@lucide/svelte/icons/scale';
-	import SunIcon from '@lucide/svelte/icons/sun';
-	import ThemeMenuItems from './theme-menu-items.svelte';
+import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
+import EllipsisVerticalIcon from '@lucide/svelte/icons/ellipsis-vertical';
+import LogOutIcon from '@lucide/svelte/icons/log-out';
+import MoonIcon from '@lucide/svelte/icons/moon';
+import ScaleIcon from '@lucide/svelte/icons/scale';
+import SunIcon from '@lucide/svelte/icons/sun';
+import { authClient } from '#lib/auth-client.js';
+import * as Avatar from '#lib/components/ui/avatar/index.js';
+import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+import { useSidebar } from '#lib/components/ui/sidebar/index.js';
+import { goto } from '$app/navigation';
+import ThemeMenuItems from './theme-menu-items.svelte';
 
-	interface UserSummary {
-		name: string;
-		email: string;
-		image?: string | null;
-	}
+interface UserSummary {
+	name: string;
+	email: string;
+	image?: string | null;
+}
 
-	let { user }: { user: UserSummary } = $props();
-	const sidebar = useSidebar();
+let { user }: { user: UserSummary } = $props();
+const sidebar = useSidebar();
 
-	const initials = $derived(
-		user.name
-			.split(/\s+/)
-			.map((part) => part[0])
-			.filter(Boolean)
-			.slice(0, 2)
-			.join('')
-			.toUpperCase() || 'U'
-	);
+const initials = $derived(
+	user.name
+		.split(/\s+/)
+		.map((part) => part[0])
+		.filter(Boolean)
+		.slice(0, 2)
+		.join('')
+		.toUpperCase() || 'U'
+);
 
-	async function handleSignOut() {
-		await authClient.signOut();
-		await goto('/login');
-	}
+async function handleSignOut() {
+	await authClient.signOut();
+	await goto('/login');
+}
 </script>
 
 <Sidebar.Menu>
