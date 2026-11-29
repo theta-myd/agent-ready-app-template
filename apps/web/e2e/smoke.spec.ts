@@ -72,4 +72,44 @@ test.describe('Light architecture smoke tests', () => {
 		await page.goto('/');
 		await expect(page).toHaveURL(/\/login$/);
 	});
+
+	test('language switching persists via cookie across login and app shell', async ({ page }) => {
+		const loginPage = new LoginPage(page);
+		const appShell = new AppShellPage(page);
+
+		await loginPage.goto();
+		await expect(loginPage.html).toHaveAttribute('lang', 'en');
+		await expect(loginPage.heading).toBeVisible();
+
+		await loginPage.selectLanguage('日本語');
+		await expect(loginPage.html).toHaveAttribute('lang', 'ja');
+		await expect(page.getByText('おかえりなさい')).toBeVisible();
+
+		await page.reload();
+		await expect(loginPage.html).toHaveAttribute('lang', 'ja');
+		await expect(page.getByText('おかえりなさい')).toBeVisible();
+
+		await loginPage.signInWithEmail(E2E_EMAIL, E2E_PASSWORD);
+		await expect(page).toHaveURL(/\/$/);
+		await expect(appShell.html).toHaveAttribute('lang', 'ja');
+		await expect(appShell.breadcrumbItem('概要')).toBeVisible();
+
+		await appShell.selectLanguage('English');
+		await expect(appShell.html).toHaveAttribute('lang', 'en');
+		await expect(appShell.breadcrumbItem('Overview')).toBeVisible();
+	});
+
+	test('detects Japanese locale from Accept-Language header on first SSR load', async ({
+		browser
+	}) => {
+		const context = await browser.newContext({ locale: 'ja-JP' });
+		const page = await context.newPage();
+		try {
+			await page.goto('/login');
+			await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+			await expect(page.getByText('おかえりなさい')).toBeVisible();
+		} finally {
+			await context.close();
+		}
+	});
 });

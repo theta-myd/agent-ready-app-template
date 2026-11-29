@@ -4,23 +4,24 @@ import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 import { Separator } from '#lib/components/ui/separator/index.js';
 import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+import { m } from '#lib/paraglide/messages.js';
 import { navigating, page } from '$app/state';
 import type { LayoutProps } from './$types';
 
 let { data, children }: LayoutProps = $props();
 
-const pageTitles: Record<string, string> = {
-	'/': 'Overview',
-	'/todos': 'TODO Sample',
-	'/licenses': 'Licenses'
-};
+const pageTitles = $derived<Record<string, string>>({
+	'/': m.nav_overview(),
+	'/todos': m.nav_todo_sample(),
+	'/licenses': m.nav_user_licenses()
+});
 
 const activePathname = $derived(navigating.to?.url.pathname ?? page.url.pathname);
 
 const currentTitle = $derived.by(() => {
 	if (activePathname in pageTitles) return pageTitles[activePathname];
 	const segment = activePathname.split('/').filter(Boolean).pop();
-	return segment ? segment.charAt(0).toUpperCase() + segment.slice(1) : 'Overview';
+	return segment ? segment.charAt(0).toUpperCase() + segment.slice(1) : m.nav_overview();
 });
 </script>
 
@@ -39,7 +40,7 @@ const currentTitle = $derived.by(() => {
 				<Breadcrumb.Root>
 					<Breadcrumb.List>
 						<Breadcrumb.Item class="hidden md:block">
-							<Breadcrumb.Link href="/">Agent Ready App</Breadcrumb.Link>
+							<Breadcrumb.Link href="/">{m.app_name()}</Breadcrumb.Link>
 						</Breadcrumb.Item>
 						<Breadcrumb.Separator class="hidden md:block" />
 						<Breadcrumb.Item>
@@ -56,7 +57,7 @@ const currentTitle = $derived.by(() => {
 					class="flex flex-1 flex-col gap-4"
 					role="status"
 					aria-busy="true"
-					aria-label="Loading page"
+					aria-label={m.common_loading_page()}
 				>
 					<div class="grid gap-4 md:grid-cols-3">
 						<Skeleton class="h-36 w-full rounded-xl" />

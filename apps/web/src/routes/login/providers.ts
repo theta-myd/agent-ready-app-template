@@ -1,3 +1,5 @@
+import { m } from '#lib/paraglide/messages.js';
+
 export type SocialLoginProvider = 'cognito' | 'google';
 
 export interface LoginProviderFlags {
@@ -27,15 +29,15 @@ export function getLoginProviderState(flags: LoginProviderFlags): LoginProviderS
 	const showSetupNotice = !hasSocialProvider && !flags.enableE2ePasswordAuth;
 	const showE2eSeparator = hasSocialProvider && flags.enableE2ePasswordAuth;
 
-	let description = 'Configure an identity provider to sign in';
+	let description = m.login_desc_unconfigured();
 	if (flags.cognitoConfigured && flags.googleOAuthConfigured) {
-		description = 'Sign in with your authorized account';
+		description = m.login_desc_multi();
 	} else if (flags.cognitoConfigured) {
-		description = 'Sign in with your authorized Cognito account';
+		description = m.login_desc_cognito();
 	} else if (flags.googleOAuthConfigured) {
-		description = 'Sign in with your authorized Google account';
+		description = m.login_desc_google();
 	} else if (flags.enableE2ePasswordAuth) {
-		description = 'Sign in with your local E2E test account';
+		description = m.login_desc_e2e();
 	}
 
 	return {

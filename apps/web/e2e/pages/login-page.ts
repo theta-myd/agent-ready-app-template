@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 export type ThemeOption = 'Light' | 'Dark' | 'System';
+export type LanguageOption = 'English' | '日本語';
 
 export class LoginPage {
 	readonly page: Page;
@@ -10,6 +11,7 @@ export class LoginPage {
 	readonly cognitoSignInButton: Locator;
 	readonly localLoginSeparator: Locator;
 	readonly themeToggleButton: Locator;
+	readonly languageToggleButton: Locator;
 	readonly emailInput: Locator;
 	readonly passwordInput: Locator;
 	readonly emailSignInButton: Locator;
@@ -21,10 +23,17 @@ export class LoginPage {
 		this.googleSignInButton = page.getByRole('button', { name: 'Sign in with Google' });
 		this.cognitoSignInButton = page.getByRole('button', { name: 'Sign in with Cognito' });
 		this.localLoginSeparator = page.getByText('Local / E2E Test Login');
-		this.themeToggleButton = page.getByRole('button', { name: 'Toggle theme' });
-		this.emailInput = page.getByLabel('Email');
-		this.passwordInput = page.getByLabel('Password');
-		this.emailSignInButton = page.getByRole('button', { name: 'Sign in with Email' });
+		this.themeToggleButton = page.getByRole('button', {
+			name: /^(Toggle theme|テーマを切り替え)$/
+		});
+		this.languageToggleButton = page.getByRole('button', {
+			name: /^(Change language|言語を切り替え)$/
+		});
+		this.emailInput = page.getByLabel(/^(Email|メールアドレス)$/);
+		this.passwordInput = page.getByLabel(/^(Password|パスワード)$/);
+		this.emailSignInButton = page.getByRole('button', {
+			name: /^(Sign in with Email|メールアドレスでサインイン)$/
+		});
 	}
 
 	async goto(): Promise<void> {
@@ -35,9 +44,18 @@ export class LoginPage {
 		return this.page.getByRole('menuitem', { name: option });
 	}
 
+	languageMenuItem(option: LanguageOption): Locator {
+		return this.page.getByRole('menuitem', { name: option });
+	}
+
 	async selectTheme(option: ThemeOption): Promise<void> {
 		await this.themeToggleButton.click();
 		await this.themeMenuItem(option).click();
+	}
+
+	async selectLanguage(option: LanguageOption): Promise<void> {
+		await this.languageToggleButton.click();
+		await this.languageMenuItem(option).click();
 	}
 
 	async signInWithEmail(email: string, password: string): Promise<void> {

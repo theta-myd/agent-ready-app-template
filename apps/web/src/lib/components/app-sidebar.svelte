@@ -1,4 +1,4 @@
-<script lang="ts" module>
+<script lang="ts">
 import ActivityIcon from '@lucide/svelte/icons/activity';
 import BookOpenIcon from '@lucide/svelte/icons/book-open';
 import CloudIcon from '@lucide/svelte/icons/cloud';
@@ -12,122 +12,9 @@ import ServerIcon from '@lucide/svelte/icons/server';
 import Settings2Icon from '@lucide/svelte/icons/settings-2';
 import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 import UserCheckIcon from '@lucide/svelte/icons/user-check';
-
-const lightNavData = {
-	navMain: [
-		{
-			title: 'Workspace',
-			url: '/',
-			icon: LayoutDashboardIcon,
-			isActive: true,
-			items: [
-				{ title: 'Overview', url: '/', icon: HomeIcon },
-				{ title: 'TODO Sample', url: '/todos', icon: ListTodoIcon },
-				{ title: 'Health Check', url: '/api/health', icon: ActivityIcon }
-			]
-		},
-		{
-			title: 'Architecture',
-			url: '#architecture',
-			icon: BookOpenIcon,
-			items: [
-				{ title: 'Cloud Run v2', url: '#compute', icon: ServerIcon },
-				{ title: 'Firestore Standard', url: '#datastore', icon: DatabaseIcon },
-				{ title: 'Better Auth', url: '#auth', icon: KeyRoundIcon }
-			]
-		},
-		{
-			title: 'Settings',
-			url: '#settings',
-			icon: Settings2Icon,
-			items: [{ title: 'Access Control', url: '#auth', icon: UserCheckIcon }]
-		}
-	],
-	projects: [
-		{ name: 'Cloud Run (min=0)', url: '#compute', icon: CloudIcon },
-		{ name: 'Firestore Native', url: '#datastore', icon: DatabaseIcon },
-		{ name: 'Allowlist & OAuth', url: '#auth', icon: ShieldCheckIcon }
-	]
-};
-
-const awsLightNavData = {
-	navMain: [
-		{
-			title: 'Workspace',
-			url: '/',
-			icon: LayoutDashboardIcon,
-			isActive: true,
-			items: [
-				{ title: 'Overview', url: '/', icon: HomeIcon },
-				{ title: 'TODO Sample', url: '/todos', icon: ListTodoIcon },
-				{ title: 'Health Check', url: '/api/health', icon: ActivityIcon }
-			]
-		},
-		{
-			title: 'Architecture',
-			url: '#architecture',
-			icon: BookOpenIcon,
-			items: [
-				{ title: 'Lambda Web Functions', url: '#compute', icon: ServerIcon },
-				{ title: 'Aurora DSQL', url: '#datastore', icon: DatabaseIcon },
-				{ title: 'Better Auth', url: '#auth', icon: KeyRoundIcon }
-			]
-		},
-		{
-			title: 'Settings',
-			url: '#settings',
-			icon: Settings2Icon,
-			items: [{ title: 'Access Control', url: '#auth', icon: UserCheckIcon }]
-		}
-	],
-	projects: [
-		{ name: 'Lambda (scale-to-zero)', url: '#compute', icon: CloudIcon },
-		{ name: 'Aurora DSQL', url: '#datastore', icon: DatabaseIcon },
-		{ name: 'Allowlist & Cognito', url: '#auth', icon: ShieldCheckIcon }
-	]
-};
-
-const standardNavData = {
-	navMain: [
-		{
-			title: 'Workspace',
-			url: '/',
-			icon: LayoutDashboardIcon,
-			isActive: true,
-			items: [
-				{ title: 'Overview', url: '/', icon: HomeIcon },
-				{ title: 'TODO Sample', url: '/todos', icon: ListTodoIcon },
-				{ title: 'Health Check', url: '/api/health', icon: ActivityIcon }
-			]
-		},
-		{
-			title: 'Architecture',
-			url: '#architecture',
-			icon: BookOpenIcon,
-			items: [
-				{ title: 'BFF + Rust API', url: '#compute', icon: ServerIcon },
-				{ title: 'PostgreSQL + RLS', url: '#datastore', icon: DatabaseIcon },
-				{ title: 'Better Auth (DB)', url: '#auth', icon: KeyRoundIcon }
-			]
-		},
-		{
-			title: 'Settings',
-			url: '#settings',
-			icon: Settings2Icon,
-			items: [{ title: 'Access Control', url: '#auth', icon: UserCheckIcon }]
-		}
-	],
-	projects: [
-		{ name: 'Connect RPC API', url: '#compute', icon: CloudIcon },
-		{ name: 'PostgreSQL RLS', url: '#datastore', icon: DatabaseIcon },
-		{ name: 'DB Sessions & Auth', url: '#auth', icon: ShieldCheckIcon }
-	]
-};
-</script>
-
-<script lang="ts">
 import type { ComponentProps } from 'svelte';
 import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+import { m } from '#lib/paraglide/messages.js';
 import NavMain from './nav-main.svelte';
 import NavProjects from './nav-projects.svelte';
 import NavUser from './nav-user.svelte';
@@ -157,13 +44,96 @@ let {
 	...restProps
 }: Props = $props();
 
-const navData = $derived(
-	architectureVariant === 'standard'
-		? standardNavData
-		: lightDatastoreProvider === 'dsql'
-			? awsLightNavData
-			: lightNavData
-);
+const navData = $derived.by(() => {
+	const workspaceGroup = {
+		title: m.nav_workspace(),
+		url: '/',
+		icon: LayoutDashboardIcon,
+		isActive: true,
+		items: [
+			{ title: m.nav_overview(), url: '/', icon: HomeIcon },
+			{ title: m.nav_todo_sample(), url: '/todos', icon: ListTodoIcon },
+			{ title: m.nav_health_check(), url: '/api/health', icon: ActivityIcon }
+		]
+	};
+
+	const settingsGroup = {
+		title: m.nav_settings(),
+		url: '#settings',
+		icon: Settings2Icon,
+		items: [{ title: m.nav_access_control(), url: '#auth', icon: UserCheckIcon }]
+	};
+
+	if (architectureVariant === 'standard') {
+		return {
+			navMain: [
+				workspaceGroup,
+				{
+					title: m.nav_architecture(),
+					url: '#architecture',
+					icon: BookOpenIcon,
+					items: [
+						{ title: 'BFF + Rust API', url: '#compute', icon: ServerIcon },
+						{ title: 'PostgreSQL + RLS', url: '#datastore', icon: DatabaseIcon },
+						{ title: 'Better Auth (DB)', url: '#auth', icon: KeyRoundIcon }
+					]
+				},
+				settingsGroup
+			],
+			projects: [
+				{ name: 'Connect RPC API', url: '#compute', icon: CloudIcon },
+				{ name: 'PostgreSQL RLS', url: '#datastore', icon: DatabaseIcon },
+				{ name: 'DB Sessions & Auth', url: '#auth', icon: ShieldCheckIcon }
+			]
+		};
+	}
+
+	if (lightDatastoreProvider === 'dsql') {
+		return {
+			navMain: [
+				workspaceGroup,
+				{
+					title: m.nav_architecture(),
+					url: '#architecture',
+					icon: BookOpenIcon,
+					items: [
+						{ title: 'Lambda Web Functions', url: '#compute', icon: ServerIcon },
+						{ title: 'Aurora DSQL', url: '#datastore', icon: DatabaseIcon },
+						{ title: 'Better Auth', url: '#auth', icon: KeyRoundIcon }
+					]
+				},
+				settingsGroup
+			],
+			projects: [
+				{ name: 'Lambda (scale-to-zero)', url: '#compute', icon: CloudIcon },
+				{ name: 'Aurora DSQL', url: '#datastore', icon: DatabaseIcon },
+				{ name: 'Allowlist & Cognito', url: '#auth', icon: ShieldCheckIcon }
+			]
+		};
+	}
+
+	return {
+		navMain: [
+			workspaceGroup,
+			{
+				title: m.nav_architecture(),
+				url: '#architecture',
+				icon: BookOpenIcon,
+				items: [
+					{ title: 'Cloud Run v2', url: '#compute', icon: ServerIcon },
+					{ title: 'Firestore Standard', url: '#datastore', icon: DatabaseIcon },
+					{ title: 'Better Auth', url: '#auth', icon: KeyRoundIcon }
+				]
+			},
+			settingsGroup
+		],
+		projects: [
+			{ name: 'Cloud Run (min=0)', url: '#compute', icon: CloudIcon },
+			{ name: 'Firestore Native', url: '#datastore', icon: DatabaseIcon },
+			{ name: 'Allowlist & OAuth', url: '#auth', icon: ShieldCheckIcon }
+		]
+	};
+});
 </script>
 
 <Sidebar.Root bind:ref {collapsible} {...restProps}>
@@ -175,7 +145,7 @@ const navData = $derived(
 						<a href="/" {...props}>
 							<GalleryVerticalEndIcon class="size-5!" />
 							<span class="truncate text-base font-semibold">
-								{activeTenant ? activeTenant.name : 'Agent Ready App'}
+								{activeTenant ? activeTenant.name : m.app_name()}
 							</span>
 						</a>
 					{/snippet}

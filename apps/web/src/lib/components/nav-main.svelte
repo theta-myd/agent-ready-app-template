@@ -3,6 +3,7 @@ import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 import type { Component } from 'svelte';
 import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+import { m } from '#lib/paraglide/messages.js';
 import { page } from '$app/state';
 
 interface NavItem {
@@ -31,9 +32,9 @@ function hasActiveChild(item: NavItem, pathname: string): boolean {
 </script>
 
 <Sidebar.Group>
-	<Sidebar.GroupLabel>Platform</Sidebar.GroupLabel>
+	<Sidebar.GroupLabel>{m.nav_group_platform()}</Sidebar.GroupLabel>
 	<Sidebar.Menu>
-		{#each items as item (item.title)}
+		{#each items as item (item.url)}
 			{@const groupActive = hasActiveChild(item, page.url.pathname)}
 			<Collapsible.Root open={Boolean(item.isActive) || groupActive} class="group/collapsible">
 				{#snippet child({ props })}
@@ -53,7 +54,7 @@ function hasActiveChild(item: NavItem, pathname: string): boolean {
 						</Collapsible.Trigger>
 						<Collapsible.Content>
 							<Sidebar.MenuSub>
-								{#each item.items ?? [] as subItem (subItem.title)}
+								{#each item.items ?? [] as subItem (`${subItem.url}:${subItem.title}`)}
 									<Sidebar.MenuSubItem>
 										<Sidebar.MenuSubButton
 											isActive={isRouteActive(subItem.url, page.url.pathname)}

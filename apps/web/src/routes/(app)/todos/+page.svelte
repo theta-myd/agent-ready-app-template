@@ -12,6 +12,8 @@ import { Button } from '#lib/components/ui/button/index.js';
 import * as Card from '#lib/components/ui/card/index.js';
 import { Input } from '#lib/components/ui/input/index.js';
 import { Spinner } from '#lib/components/ui/spinner/index.js';
+import { m } from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import { enhance, type SubmitFunction } from '$app/forms';
 import type { PageProps } from './$types';
 
@@ -31,6 +33,17 @@ const isBackendUnconfigured = $derived(
 	isStandard ? !data.apiConfigured : data.firestore.mode === 'unconfigured'
 );
 const isSavingEdit = $derived(editingId !== null && pendingActions[editingId] === 'update');
+
+function formatUpdatedAt(value: string): string {
+	const parsed = new Date(value);
+	if (Number.isNaN(parsed.getTime())) {
+		return value;
+	}
+	return new Intl.DateTimeFormat(getLocale(), {
+		dateStyle: 'medium',
+		timeStyle: 'short'
+	}).format(parsed);
+}
 
 function startEditing(id: string, title: string) {
 	if (isSavingEdit || pendingActions[id]) return;
@@ -100,7 +113,7 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 </script>
 
 <svelte:head>
-	<title>TODO Sample — Agent Ready App</title>
+	<title>{m.todos_page_title({ appName: m.app_name() })}</title>
 </svelte:head>
 
 {#snippet stableSubmitLabel(
@@ -147,12 +160,11 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<div>
 					<Card.Title>
-						{isStandard ? 'TODO Sample' : `${lightDatastoreLabel} TODO Sample`}
+						{isStandard
+							? m.todos_title_standard()
+							: m.todos_title_light({ datastore: lightDatastoreLabel })}
 					</Card.Title>
-					<Card.Description>
-						Create, Read, Update, and Delete items via SvelteKit <code>load()</code> and form
-						<code>actions</code>.
-					</Card.Description>
+					<Card.Description>{m.todos_description()}</Card.Description>
 				</div>
 				<div class="flex flex-wrap items-center gap-2">
 					{#if isStandard}
@@ -184,7 +196,9 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 				<div
 					class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 p-3"
 				>
-					<span class="text-xs font-medium text-muted-foreground">Workspace tenant:</span>
+					<span class="text-xs font-medium text-muted-foreground"
+						>{m.todos_workspace_tenant()}</span
+					>
 					<div class="flex flex-wrap items-center gap-1.5">
 						{#each data.tenants as tenant (tenant.id)}
 							{@const isActive = data.activeTenant?.id === tenant.id}
@@ -217,26 +231,14 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 				<Alert.Root>
 					<CircleAlertIcon />
 					{#if isStandard}
-						<Alert.Title>Connect RPC API not configured</Alert.Title>
-						<Alert.Description>
-							Set <code>API_BASE_URL=http://localhost:8081</code> and
-							<code>INTERNAL_API_JWT_SECRET</code> in <code>.env</code> to persist tenant-scoped
-							TODO items via PostgreSQL RLS.
-						</Alert.Description>
+						<Alert.Title>{m.todos_unconfigured_standard_title()}</Alert.Title>
+						<Alert.Description>{m.todos_unconfigured_standard_desc()}</Alert.Description>
 					{:else if isDsql}
-						<Alert.Title>Aurora DSQL not configured</Alert.Title>
-						<Alert.Description>
-							Set <code>DATABASE_URL</code> (e.g. local PostgreSQL 18 via
-							<code>docker compose --profile aws-light up -d postgres-dsql</code>) and
-							<code>LIGHT_DATASTORE=dsql</code> in <code>.env</code> to persist TODO items.
-						</Alert.Description>
+						<Alert.Title>{m.todos_unconfigured_dsql_title()}</Alert.Title>
+						<Alert.Description>{m.todos_unconfigured_dsql_desc()}</Alert.Description>
 					{:else}
-						<Alert.Title>Firestore not configured</Alert.Title>
-						<Alert.Description>
-							Set <code>FIRESTORE_EMULATOR_HOST=localhost:8080</code> (via
-							<code>docker compose up -d</code> on macOS/Linux or <code>wslc</code> on Windows) or
-							<code>GOOGLE_CLOUD_PROJECT</code> in <code>.env</code> to persist TODO items.
-						</Alert.Description>
+						<Alert.Title>{m.todos_unconfigured_firestore_title()}</Alert.Title>
+						<Alert.Description>{m.todos_unconfigured_firestore_desc()}</Alert.Description>
 					{/if}
 				</Alert.Root>
 			{:else if data.connectionError}
@@ -244,8 +246,8 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 					<CircleAlertIcon />
 					<Alert.Title>
 						{isStandard
-							? 'Connect RPC API connection issue'
-							: `${lightDatastoreLabel} connection issue`}
+							? m.todos_connection_issue_standard()
+							: m.todos_connection_issue_light({ datastore: lightDatastoreLabel })}
 					</Alert.Title>
 					<Alert.Description>{data.connectionError}</Alert.Description>
 				</Alert.Root>
@@ -254,7 +256,7 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 			{#if form?.error}
 				<Alert.Root variant="destructive">
 					<CircleAlertIcon />
-					<Alert.Title>Operation failed</Alert.Title>
+					<Alert.Title>{m.todos_operation_failed()}</Alert.Title>
 					<Alert.Description>{form.error}</Alert.Description>
 				</Alert.Root>
 			{/if}
@@ -263,15 +265,22 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 				<Input
 					name="title"
 					placeholder={isStandard
-						? 'Add a task to verify Connect RPC + PostgreSQL RLS CRUD...'
-						: `Add a task to verify ${lightDatastoreLabel} CRUD...`}
+						? m.todos_placeholder_standard()
+						: m.todos_placeholder_light({ datastore: lightDatastoreLabel })}
 					bind:value={newTitle}
 					maxlength={200}
 					disabled={isBackendUnconfigured || creating}
 					required
 				/>
 				<Button type="submit" disabled={isBackendUnconfigured || creating}>
-					{@render stableSubmitLabel(creating, 'Add', 'Adding...', 'gap-1.5', 'size-4', PlusIcon)}
+					{@render stableSubmitLabel(
+						creating,
+						m.todos_add(),
+						m.todos_adding(),
+						'gap-1.5',
+						'size-4',
+						PlusIcon
+					)}
 				</Button>
 			</form>
 		</Card.Content>
@@ -280,7 +289,9 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 	<Card.Root>
 		<Card.Header>
 			<div class="flex items-center justify-between gap-2">
-				<Card.Title class="text-base">Tasks ({data.todos.length})</Card.Title>
+				<Card.Title class="text-base">
+					{m.todos_tasks_heading({ count: String(data.todos.length) })}
+				</Card.Title>
 				<span class="font-mono text-xs text-muted-foreground">
 					{#if isStandard}
 						{data.activeTenant
@@ -298,8 +309,8 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 			{#if data.todos.length === 0}
 				<p class="py-6 text-center text-sm text-muted-foreground">
 					{isStandard
-						? 'No tasks stored yet. Create one above to test Connect RPC + PostgreSQL RLS persistence.'
-						: `No tasks stored yet. Create one above to test ${lightDatastoreLabel} persistence.`}
+						? m.todos_empty_standard()
+						: m.todos_empty_light({ datastore: lightDatastoreLabel })}
 				</p>
 			{:else}
 				<ul class="divide-y divide-border">
@@ -324,8 +335,8 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 									<Button type="submit" size="sm" disabled={rowPending === 'update'}>
 										{@render stableSubmitLabel(
 											rowPending === 'update',
-											'Save',
-											'Saving...',
+											m.common_save(),
+											m.common_saving(),
 											'gap-1',
 											'size-3.5',
 											CheckIcon
@@ -339,7 +350,7 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 										onclick={cancelEditing}
 									>
 										<XIcon data-icon="inline-start" />
-										Cancel
+										{m.common_cancel()}
 									</Button>
 								</form>
 							{:else}
@@ -356,7 +367,9 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 											variant={todo.completed ? 'secondary' : 'outline'}
 											size="icon-sm"
 											disabled={Boolean(rowPending)}
-											aria-label={todo.completed ? 'Mark as incomplete' : 'Mark as complete'}
+											aria-label={todo.completed
+												? m.todos_mark_incomplete()
+												: m.todos_mark_complete()}
 										>
 											{#if rowPending === 'toggle'}
 												<Spinner />
@@ -375,7 +388,9 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 											{todo.title}
 										</p>
 										{#if todo.updatedAt}
-											<p class="text-xs text-muted-foreground">Updated {todo.updatedAt}</p>
+											<p class="text-xs text-muted-foreground">
+												{m.todos_updated_at({ timestamp: formatUpdatedAt(todo.updatedAt) })}
+											</p>
 										{/if}
 									</div>
 								</div>
@@ -384,7 +399,7 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 										type="button"
 										variant="ghost"
 										size="icon-sm"
-										aria-label="Edit task"
+										aria-label={m.todos_edit_task()}
 										disabled={Boolean(rowPending) || isSavingEdit}
 										onclick={() => startEditing(todo.id, todo.title)}
 									>
@@ -400,7 +415,7 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 											type="submit"
 											variant="ghost"
 											size="icon-sm"
-											aria-label="Delete task"
+											aria-label={m.todos_delete_task()}
 											disabled={Boolean(rowPending)}
 											class="text-destructive hover:text-destructive"
 										>

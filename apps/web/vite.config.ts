@@ -1,8 +1,10 @@
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import bunAdapter from '@sveltejs/adapter-bun';
 import nodeAdapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
+import { paraglideOptions } from './paraglide.config.js';
 
 const adapterName = process.env.SVELTEKIT_ADAPTER?.trim().toLowerCase() || 'bun';
 if (adapterName !== 'bun' && adapterName !== 'node') {
@@ -14,6 +16,7 @@ const adapter = adapterName === 'node' ? nodeAdapter() : bunAdapter();
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
+		paraglideVitePlugin(paraglideOptions),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.

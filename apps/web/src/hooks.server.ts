@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
+import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isEmailAllowed } from '#lib/server/allowlist.js';
 import { getAuth } from '#lib/server/auth.js';
 import { getBackendAuthMode } from '#lib/server/backend.js';
@@ -14,7 +15,7 @@ function isPublicPath(pathname: string): boolean {
 	return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
-export const handle: Handle = async ({ event, resolve }) => {
+const handleAuth: Handle = async ({ event, resolve }) => {
 	const config = getServerConfig();
 	const auth = await getAuth();
 	const { pathname } = event.url;
@@ -85,3 +86,23 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	return applySecurityHeaders(await resolve(event), event.url, securityOptions);
 };
+
+export const handle: Handle = ({ event, resolve }) =>
+	paraglideMiddleware(event.request, ({ locale }) => {
+		const localizedResolve: Parameters<Handle>[0]['resolve'] = (ev, opts) =>
+			resolve(ev, {
+				...opts,
+				transformPageChunk: ({ html, done }) => {
+					if (opts?.transformPageChunk) {
+						const result = opts.transformPageChunk({ html, done });
+						return typeof result === 'string'
+							? result.replace('%paraglide.lang%', locale)
+							: Promise.resolve(result).then((chunk) =>
+									chunk ? chunk.replace('%paraglide.lang%', locale) : chunk
+								);
+					}
+					return html.replace('%paraglide.lang%', locale);
+				}
+			});
+		return handleAuth({ event, resolve: localizedResolve });
+	});
