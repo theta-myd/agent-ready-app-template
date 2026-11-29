@@ -21,9 +21,11 @@ ENV NODE_ENV=production
 ENV PORT=8080
 ENV PROTOCOL_HEADER=x-forwarded-proto
 ENV HOST_HEADER=x-forwarded-host
+ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 COPY --from=builder /app/build ./build
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
+COPY certs/rds-global-bundle.pem /certs/rds-global-bundle.pem
 EXPOSE 8080
 USER nonroot
 ENTRYPOINT ["bun", "./build"]
