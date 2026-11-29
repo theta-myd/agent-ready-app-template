@@ -11,12 +11,21 @@ const getServerConfigMock = vi.hoisted(() =>
 );
 
 const resolveOptionalActiveTenantMock = vi.hoisted(() => vi.fn());
+const getLightDatastoreStatusMock = vi.hoisted(() =>
+	vi.fn(() => ({
+		provider: 'firestore' as 'firestore' | 'dsql',
+		mode: 'emulator' as const,
+		projectId: 'agent-ready-app-local',
+		emulatorHost: 'localhost:8080'
+	}))
+);
 
 vi.mock('#lib/server/env.js', () => ({
 	getServerConfig: getServerConfigMock
 }));
 
 vi.mock('#lib/server/backend.js', () => ({
+	getLightDatastoreStatus: getLightDatastoreStatusMock,
 	resolveOptionalActiveTenant: resolveOptionalActiveTenantMock
 }));
 
@@ -35,6 +44,12 @@ describe('route server load guards', () => {
 			cognitoConfigured: false
 		});
 		resolveOptionalActiveTenantMock.mockResolvedValue(null);
+		getLightDatastoreStatusMock.mockReturnValue({
+			provider: 'firestore',
+			mode: 'emulator',
+			projectId: 'agent-ready-app-local',
+			emulatorHost: 'localhost:8080'
+		});
 	});
 
 	it('login load exposes E2E, Google OAuth, and Cognito flags', () => {
@@ -69,6 +84,7 @@ describe('route server load guards', () => {
 		).resolves.toEqual({
 			user,
 			architectureVariant: 'light',
+			lightDatastoreProvider: 'firestore',
 			activeTenant: null
 		});
 	});
@@ -98,6 +114,7 @@ describe('route server load guards', () => {
 		).resolves.toEqual({
 			user,
 			architectureVariant: 'standard',
+			lightDatastoreProvider: 'firestore',
 			activeTenant: tenant
 		});
 	});

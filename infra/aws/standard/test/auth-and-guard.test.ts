@@ -31,7 +31,9 @@ describe('Cognito auth hardening, custom domain ordering, and PasswordLoginGuard
       AllowedOAuthFlows: ['code'],
       AllowedOAuthScopes: ['openid', 'profile', 'email'],
     });
-    stacks.AgentReadyAppDevService.resourceCountIs('AWS::Cognito::ManagedLoginBranding', 1);
+    stacks.AgentReadyAppDevService.hasResourceProperties('AWS::Cognito::ManagedLoginBranding', {
+      Settings: { categories: { global: { colorSchemeMode: 'DYNAMIC' } } },
+    });
   });
 
   it('orders Cognito custom domain after parent Route 53 alias and AppTaskDef after auth alias in prod', () => {

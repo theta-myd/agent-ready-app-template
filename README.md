@@ -4,7 +4,7 @@
 
 An **agent-ready** full-stack cloud web & desktop application template (**Light** `<$10/month` & **Standard** Rust Connect RPC + PostgreSQL 18 RLS) for **Google Cloud** and **AWS**, built around **Svelte 5 + SvelteKit 3** and **Tauri** — designed so AI coding agents skip repetitive architecture boilerplate and spend tokens on your product.
 
-> **Status:** **GCP** Light & Standard architectures are live-verified end-to-end on Google Cloud. **AWS** Light (CloudFront + Lambda Web Functions + Aurora DSQL + Cognito) and Standard (CloudFront VPC Origin + ECS Fargate + Service Connect + Aurora PostgreSQL 18 Serverless v2) architectures are implemented across app, CDK, CI/CD, and CLI (`--cloud=aws`; live AWS E2E verification tracked in [#87](https://github.com/theta-mynd/agent-ready-app-template/issues/87)). Supports both `bunx` scaffolding for existing repositories and `bun run init` for new repositories. See [CHANGELOG.md](./CHANGELOG.md).
+> **Status:** Both **GCP** (Light & Standard) and **AWS** (Light: CloudFront + Lambda Web Functions + Aurora DSQL + Cognito; Standard: CloudFront VPC Origin + ECS Fargate + Service Connect + Aurora PostgreSQL 18 Serverless v2) architectures are implemented and **live-verified end-to-end** across app, IaC, CI/CD, and CLI (`--cloud=gcp|aws`). Supports both `bunx` scaffolding for existing repositories and `bun run init` for new repositories. See [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 

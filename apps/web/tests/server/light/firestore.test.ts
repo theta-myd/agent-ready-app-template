@@ -56,6 +56,7 @@ describe('Light GCP Firestore adapter', () => {
 			baseConfig({ firestoreEmulatorHost: 'localhost:8080', googleCloudProject: '' })
 		);
 		expect(getFirestoreStatus()).toEqual({
+			provider: 'firestore',
 			mode: 'emulator',
 			projectId: 'agent-ready-app-local',
 			emulatorHost: 'localhost:8080'
@@ -65,6 +66,7 @@ describe('Light GCP Firestore adapter', () => {
 	it('detects cloud mode when GOOGLE_CLOUD_PROJECT is real', () => {
 		getServerConfigMock.mockReturnValue(baseConfig({ googleCloudProject: 'my-prod-project-123' }));
 		expect(getFirestoreStatus()).toEqual({
+			provider: 'firestore',
 			mode: 'cloud',
 			projectId: 'my-prod-project-123',
 			emulatorHost: null
@@ -74,6 +76,7 @@ describe('Light GCP Firestore adapter', () => {
 	it('returns unconfigured for empty or placeholder project IDs and throws on getFirestore()', () => {
 		getServerConfigMock.mockReturnValue(baseConfig({ googleCloudProject: 'your-gcp-project-id' }));
 		expect(getFirestoreStatus()).toEqual({
+			provider: 'firestore',
 			mode: 'unconfigured',
 			projectId: 'not-set',
 			emulatorHost: null

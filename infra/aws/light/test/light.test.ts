@@ -138,7 +138,9 @@ describe('dev default (wafMode=none, no custom domain)', () => {
     expect(JSON.stringify(client.Properties.CallbackURLs)).toContain('/api/auth/callback/cognito');
     expect(JSON.stringify(client.Properties.LogoutURLs)).toContain('/login');
 
-    web.hasResourceProperties('AWS::Cognito::ManagedLoginBranding', { UseCognitoProvidedValues: true });
+    web.hasResourceProperties('AWS::Cognito::ManagedLoginBranding', {
+      Settings: { categories: { global: { colorSchemeMode: 'DYNAMIC' } } },
+    });
 
     const [[, clientSecret]] = resources(web, 'AWS::SecretsManager::Secret').filter(([id]) =>
       id.startsWith('CognitoClientSecret'),

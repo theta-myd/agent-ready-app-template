@@ -17,6 +17,7 @@ export class FirestoreUnavailableError extends Error {
 export function getFirestoreStatus(config: ServerConfig = getServerConfig()): FirestoreStatus {
 	if (config.firestoreEmulatorHost) {
 		return {
+			provider: 'firestore',
 			mode: 'emulator',
 			projectId: config.googleCloudProject || 'agent-ready-app-local',
 			emulatorHost: config.firestoreEmulatorHost
@@ -25,6 +26,7 @@ export function getFirestoreStatus(config: ServerConfig = getServerConfig()): Fi
 
 	if (config.googleCloudProject && !config.googleCloudProject.startsWith('your-gcp-project-id')) {
 		return {
+			provider: 'firestore',
 			mode: 'cloud',
 			projectId: config.googleCloudProject,
 			emulatorHost: null
@@ -32,6 +34,7 @@ export function getFirestoreStatus(config: ServerConfig = getServerConfig()): Fi
 	}
 
 	return {
+		provider: 'firestore',
 		mode: 'unconfigured',
 		projectId: 'not-set',
 		emulatorHost: null

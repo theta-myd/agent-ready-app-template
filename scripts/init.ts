@@ -955,6 +955,10 @@ jobs:
 
 function singleAwsCdkCiWorkflow(variant: ArchitectureVariant): string {
 	const variantLabel = variant === 'standard' ? 'Standard' : 'Light';
+	const prodSynthCmd =
+		variant === 'standard'
+			? 'bun run synth -- -c env=prod -c domainName=app.example.com -c hostedZoneId=Z0000000EXAMPLE -c zoneName=example.com'
+			: 'bun run synth -- -c env=prod';
 	return `name: AWS CDK CI
 
 on:
@@ -1009,7 +1013,7 @@ jobs:
 
       - name: Offline Synth & cdk-nag (prod)
         run: |
-          bun run synth -- -c env=prod
+          ${prodSynthCmd}
           bun run nag
 `;
 }

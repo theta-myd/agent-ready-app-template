@@ -13,14 +13,17 @@ tags:
   - better-auth
   - tauri
   - cdk
-status: draft
+status: stable
 x-adr-id: "ADR-0003"
-x-adr-status: "proposed"
+x-adr-status: "accepted"
 x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-11-29T15:00:00+09:00"
+  at: "2026-11-29T20:45:00+09:00"
+verified:
+  - by: "human:theta"
+    at: "2026-11-29T20:41:00+09:00"
 stale_after: "2027-05-29T00:00:00Z"
 sources:
   - id: lambda-web-functions-overview
@@ -203,6 +206,17 @@ Symmetric with [infra/gcp/light/](../../infra/gcp/light/) so `bun run init --clo
 - `lib/github-oidc-stack.ts` (`GithubOidcStack`) — Keyless GitHub Actions OIDC provider & least-privilege deploy role.
 - `lib/budget-stack.ts` (`BudgetStack`) — AWS Budgets alerts at `$5` / `$8` / `$10`.
 - `lib/nag.ts` / `lib/password-login-guard.ts` / `test/` — `cdk-nag` (`AwsSolutions`) checks, prod E2E guard Aspect, and Vitest CloudFormation template assertions.
+
+---
+
+## 7. Live Verification Record (`ap-northeast-1`, Issue #87)
+
+End-to-end deployment, interactive browser verification, and clean stack teardown were verified on AWS (`ap-northeast-1`, `dev`, `wafMode = "none"`, domainless `*.cloudfront.net`):
+
+- **Origin lockdown:** Unauthenticated and IAM SigV4-signed direct requests to the Lambda Web Function Endpoint (`*.lambda-web.ap-northeast-1.on.aws`) both returned `403 Forbidden`, while CloudFront requests returned `HTTP/2 200` with security headers and HTTP/3 enabled.
+- **Aurora DSQL `db-job` & CRUD:** First invocation bootstrapped the non-admin `app` role, applied DSQL migrations (`migrated: 2`, `grantedTables: true`), and verified idempotent re-execution (`migrated: 0`, `skipped: 2`); authenticated Todo CRUD persisted cleanly over `sslmode=verify-full` IAM auth.
+- **Cognito Managed Login v2 & UI polish:** Confirmed `CfnManagedLoginBranding` with `settings.categories.global.colorSchemeMode: "DYNAMIC"` adapts automatically to browser/OS Light & Dark modes, MFA/Passkey sign-in works without a custom domain, `/todos` and overview views reflect Amazon Aurora DSQL, and unmatched routes render the `shadcn-svelte` `+error.svelte` page.
+- **Clean teardown:** Emptied S3 code/log buckets and deleted all stacks (`Budget`, `Web`, `Auth`, `Data`) with zero residual billable resources.
 
 [^lambda-web-functions-overview]: AWS Lambda Compute Primitives & Lambda Web Functions
 [^lambda-web-functions-oac]: Lambda Web Function Endpoint Access Control & CloudFront OAC

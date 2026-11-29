@@ -52,7 +52,7 @@ jobs:
 
       - name: Offline Synth & cdk-nag (prod)
         run: |
-          bun run synth -- -c env=prod
+          bun run synth -- -c env=prod -c domainName=app.example.com -c hostedZoneId=Z0000000EXAMPLE -c zoneName=example.com
           bun run nag
 
   standard:
@@ -86,5 +86,5 @@ jobs:
           bun run test
           bun run synth
           bun run nag
-          bun run synth -- -c env=prod
+          bun run synth -- -c env=prod -c domainName=app.example.com -c hostedZoneId=Z0000000EXAMPLE -c zoneName=example.com
           bun run nag

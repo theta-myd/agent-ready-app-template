@@ -20,6 +20,7 @@ import {
 function getFirestoreStatusSync(config: ServerConfig): LightDatastoreStatus {
 	if (config.firestoreEmulatorHost) {
 		return {
+			provider: 'firestore',
 			mode: 'emulator',
 			projectId: config.googleCloudProject || 'agent-ready-app-local',
 			emulatorHost: config.firestoreEmulatorHost
@@ -28,6 +29,7 @@ function getFirestoreStatusSync(config: ServerConfig): LightDatastoreStatus {
 
 	if (config.googleCloudProject && !config.googleCloudProject.startsWith('your-gcp-project-id')) {
 		return {
+			provider: 'firestore',
 			mode: 'cloud',
 			projectId: config.googleCloudProject,
 			emulatorHost: null
@@ -35,6 +37,7 @@ function getFirestoreStatusSync(config: ServerConfig): LightDatastoreStatus {
 	}
 
 	return {
+		provider: 'firestore',
 		mode: 'unconfigured',
 		projectId: 'not-set',
 		emulatorHost: null

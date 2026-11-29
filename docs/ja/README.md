@@ -4,7 +4,7 @@
 
 **AI コーディングエージェントがそのまま開発を始められる** Google Cloud / AWS 対応 Web & デスクトップアプリテンプレートです（**Svelte 5 + SvelteKit 3 + Tauri** ベース、**Light** 月額 $10 未満 / **Standard** Rust Connect RPC + PostgreSQL 18 RLS の 2 構成に対応）。毎回のアーキテクチャ設計や試行錯誤によるトークン消費を抑え、ビジネスロジックとカスタマイズに集中できます。
 
-> **ステータス:** **GCP** の Light / Standard 両構成は Google Cloud 実機にて E2E 検証済みです。**AWS** の Light 構成（CloudFront + Lambda Web Functions + Aurora DSQL + Cognito）および Standard 構成（CloudFront VPC Origin + ECS Fargate + Service Connect + Aurora PostgreSQL 18 Serverless v2）もアプリ・CDK・CI/CD・CLI（`--cloud=aws`）まで実装済みです（AWS 実機 E2E 検証は [#87](https://github.com/theta-mynd/agent-ready-app-template/issues/87) で追跡中）。既存リポジトリへの `bunx` 配置と新規リポジトリ向けの `bun run init` の両方に対応しています。変更履歴は [CHANGELOG.md](../../CHANGELOG.md) を参照してください。
+> **ステータス:** **GCP**（Light / Standard）および **AWS**（Light: CloudFront + Lambda Web Functions + Aurora DSQL + Cognito、Standard: CloudFront VPC Origin + ECS Fargate + Service Connect + Aurora PostgreSQL 18 Serverless v2）の 4 構成すべてがアプリ・IaC・CI/CD・CLI（`--cloud=gcp|aws`）まで実装済み・**実機 E2E 検証済み**です。既存リポジトリへの `bunx` 配置と新規リポジトリ向けの `bun run init` の両方に対応しています。変更履歴は [CHANGELOG.md](../../CHANGELOG.md) を参照してください。
 
 ---
 

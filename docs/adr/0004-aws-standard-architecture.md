@@ -20,14 +20,17 @@ tags:
   - better-auth
   - tauri
   - cdk
-status: draft
+status: stable
 x-adr-id: "ADR-0004"
-x-adr-status: "proposed"
+x-adr-status: "accepted"
 x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-11-29T15:00:00+09:00"
+  at: "2026-11-29T20:45:00+09:00"
+verified:
+  - by: "human:theta"
+    at: "2026-11-29T20:41:00+09:00"
 stale_after: "2027-05-29T00:00:00Z"
 sources:
   - id: cloudfront-vpc-origins
@@ -255,6 +258,17 @@ Symmetric with [infra/gcp/standard/](../../infra/gcp/standard/) so `bun run init
 - `lib/github-oidc-stack.ts` (`GithubOidcStack`) — Keyless GitHub Actions OIDC provider & deploy role.
 - `lib/budget-stack.ts` (`BudgetStack`) — AWS Budgets alerts.
 - `lib/nag.ts` / `lib/password-login-guard.ts` / `test/` — `cdk-nag` (`AwsSolutions`) validation, prod E2E guard Aspect, and Vitest template tests.
+
+---
+
+## 7. Live Verification Record (`ap-northeast-1` + `us-east-1`, Issue #87)
+
+End-to-end deployment, interactive browser verification, and clean reverse-order stack teardown were verified on AWS (`ap-northeast-1` + `us-east-1`, `dev`, domainless `*.cloudfront.net`):
+
+- **Edge, WAF & Private Ingress:** Verified CloudFront + AWS WAFv2 (`us-east-1`, actively blocking Log4j/KnownBadInputs probes with `403` and redacting `cookie`/`authorization`) → CloudFront VPC Origin → Internal ALB → ECS Fargate ARM64 (`app` & `api`, `readonlyRootFilesystem: true`) communicating over ECS Service Connect.
+- **Aurora PostgreSQL 18 `db-bootstrap` & `api-migrate`:** Verified least-privilege role/schema creation over `sslmode=verify-full` with pinned `/certs/rds-global-bundle.pem`, including Aurora `rds_superuser` idempotent `ALTER ROLE` handling, Secrets Manager `ClientRequestToken` UUID sync, and a dedicated `migrations` schema (`search_path = migrations` for `migrator`) so `sqlx::migrate!` runs without granting `CREATE` on `public`.
+- **Cognito Managed Login v2 & Tenant RLS:** Verified `colorSchemeMode: "DYNAMIC"` adaptive Light/Dark branding, Better Auth PostgreSQL DB sessions (`auth` schema), internal Connect RPC calls, and tenant-scoped Todo CRUD under `FORCE ROW LEVEL SECURITY`.
+- **Clean reverse-order teardown:** Emptied ECR repositories and S3 log buckets and deleted `Budget`, `Service`, `Auth`, `Edge` (`us-east-1`), `Data`, and `Network` with zero residual billable resources.
 
 [^cloudfront-vpc-origins]: Amazon CloudFront VPC Origins
 [^cloudfront-flat-rate]: Amazon CloudFront Flat-Rate Pricing Plans

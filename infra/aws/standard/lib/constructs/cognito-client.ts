@@ -67,10 +67,18 @@ export function cognitoAppClient(scope: Construct, props: CognitoAppClientProps)
   cfnClient.explicitAuthFlows = ['ALLOW_USER_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'];
 
   // Managed Login v2 requires a branding resource per App Client.
+  // Set colorSchemeMode to DYNAMIC so Managed Login automatically adapts to the browser/OS
+  // light & dark mode preference while inheriting Cognito's default light/dark palettes.
   new CfnManagedLoginBranding(scope, 'CognitoLoginBranding', {
     userPoolId: props.userPool.userPoolId,
     clientId: client.userPoolClientId,
-    useCognitoProvidedValues: true,
+    settings: {
+      categories: {
+        global: {
+          colorSchemeMode: 'DYNAMIC',
+        },
+      },
+    },
   });
 
   const clientSecret = new Secret(scope, 'CognitoClientSecret', {
