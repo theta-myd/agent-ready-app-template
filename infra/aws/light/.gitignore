@@ -1,0 +1,7 @@
+cdk.out/
+cdk.context.json
+node_modules/
+.env
+.env.*
+!.env.example
+*.log

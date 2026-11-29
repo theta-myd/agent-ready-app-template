@@ -1,0 +1,67 @@
+# AWS Light CDK (`infra/aws/light/`)
+
+Standalone AWS CDK (TypeScript executed with `bun`) implementing the `<$10/month` scale-to-zero **AWS Light** architecture defined in [ADR-0003](../../../docs/adr/0003-aws-light-architecture.md).
+
+## Architecture & Stacks
+
+| Stack | Region | Resources |
+|---|---|---|
+| `<Prefix>Data` | `ap-northeast-1` | Amazon Aurora DSQL cluster (IAM auth, public TLS endpoint, zero VPC) + versioned S3 `CodeBucket` scoped to Lambda Web Function revisions |
+| `<Prefix>Edge` *(optional)* | `us-east-1` | CloudFront-scoped AWS WAFv2 Web ACL (when `wafMode != 'none'`) and ACM DNS-validated certificates for `<domain>` and `auth.<domain>` (when `domain` is configured) |
+| `<Prefix>Auth` | `ap-northeast-1` | Amazon Cognito User Pool (Essentials, admin-only, MFA required: TOTP + Passkey) + Managed Login v2 prefix domain (when no custom domain is set) |
+| `<Prefix>Web` | `ap-northeast-1` | Lambda Web Function (`nodejs24.x`), CloudFront Distribution + OAC (`always-amz-auth`) + CloudFront Function (`x-client-ip`, `x-viewer-host`, `x-viewer-proto`), Resource Policy (`Allow` distribution + explicit `Deny` others), optional CloudFront Flat-Rate Free subscription, Cognito App Client + Secrets Manager + SSM runtime parameters (zero CloudFormation cycles), `BetterAuthSecret`, optional `GoogleOAuthSecret`, and `DbJob` Lambda Event Function |
+| `<Prefix>Budget` | `ap-northeast-1` | AWS Budgets monthly alert (`$10` USD default; alerts at 50% / 80% / 100%) routed to SNS and optional email |
+| `<Prefix>GithubOidc` *(optional)* | `ap-northeast-1` | Keyless GitHub Actions OIDC provider + least-privilege deploy role (skipped while `githubRepository` is still the placeholder) |
+
+## Local Verification Commands
+
+```bash
+bun install
+bun run check   # TypeScript typecheck
+bun run lint    # Biome lint & format check
+bun run test    # Vitest unit & CloudFormation template assertions
+bun run synth   # Offline cdk synth (dev) + cdk-nag
+bun run nag     # Summarize validation-report.json (exits non-zero on violations)
+bun run synth -- -c env=prod
+bun run nag
+```
+
+## Configuration Context Flags
+
+Pass CDK context flags via `-c key=value` or customize presets in [`lib/config.ts`](./lib/config.ts):
+
+- `env`: `dev` (default) | `prod`
+- `wafMode`: `none` (default, `$0`) | `flat-rate-free` (`$0` with CloudFront Flat-Rate Free plan, max 5 custom WAF rules, no Rule Groups) | `pay-as-you-go` (AWS Managed Rule Groups + rate limiting)
+- `allowedCountries`: Optional comma-separated ISO 3166-1 alpha-2 country codes (e.g., `JP,US`) when `wafMode != 'none'`
+- `domainName`, `hostedZoneId`, `zoneName`: Optional custom domain (must be passed together)
+- `enableGoogleOAuth`: `false` (default) | `true` (provisions `<prefix>/google-oauth` secret container)
+- `enableE2ePasswordAuth`: `false` (default; strictly blocked in `prod` by both `resolveConfig` and `PasswordLoginGuard`)
+- `authAccessMode`: `allowlist` (default) | `open`
+- `budgetAmountUsd`: Monthly budget limit in USD (default `10`)
+- `budgetAlertEmail`: Optional email address for AWS Budgets alerts (SNS topic is always provisioned)
+- `githubRepository`: `<owner>/<repo>` required to synthesize `<Prefix>GithubOidc`
+- `githubRepositoryId`: Optional `<OWNER>@<OWNER-ID>/<REPO>@<REPO-ID>` for immutable repository ID OIDC subjects
+- `githubOidcHost`: Default `token.actions.githubusercontent.com` (or `token.actions.<subdomain>.ghe.com`)
+- `githubOidcProviderArn`: Reuse an existing GitHub OIDC provider ARN in the AWS account
+- `codeKey` / `jobCodeKey`: Immutable S3 keys (`app/<sha>.zip`) used during deployment
+
+## Two-Phase Deployment (`scripts/deploy-light.sh`)
+
+```bash
+eval "$(bun scripts/env-names.ts dev)"
+export CODE_KEY="app/$(git rev-parse --short HEAD).zip"
+
+# 1. Deploy foundational stacks (Data, Auth, Budget, and Edge when enabled)
+bun x cdk deploy "${STACK_PREFIX}Data" "${STACK_PREFIX}Auth" "${STACK_PREFIX}Budget" --require-approval never
+
+# 2. Upload Lambda Web Function zip to CodeBucket
+aws s3 cp ../../../apps/web/dist/lambda-bundle.zip "s3://${CODE_BUCKET}/${CODE_KEY}"
+
+# 3. Phase 1: Update and run DB bootstrap/migrations job (keeps live Web Function on previous revision)
+./scripts/deploy-light.sh migrations
+
+# 4. Phase 2: Roll out the new Web Function revision to 100%
+./scripts/deploy-light.sh rollout
+```
+
+For automated keyless deployments from GitHub Actions, configure `AWS_ROLE_TO_ASSUME` (output from `<Prefix>GithubOidc`) and trigger [`.github/workflows/deploy-aws-light.yml`](../../../.github/workflows/deploy-aws-light.yml).
