@@ -5,7 +5,8 @@ const getServerConfigMock = vi.hoisted(() =>
 		architectureVariant: 'light' as 'light' | 'standard',
 		apiConfigured: false,
 		enableE2ePasswordAuth: true,
-		googleOAuthConfigured: false
+		googleOAuthConfigured: false,
+		cognitoConfigured: false
 	}))
 );
 
@@ -30,15 +31,30 @@ describe('route server load guards', () => {
 			architectureVariant: 'light',
 			apiConfigured: false,
 			enableE2ePasswordAuth: true,
-			googleOAuthConfigured: false
+			googleOAuthConfigured: false,
+			cognitoConfigured: false
 		});
 		resolveOptionalActiveTenantMock.mockResolvedValue(null);
 	});
 
-	it('login load exposes only E2E and Google OAuth flags', () => {
+	it('login load exposes E2E, Google OAuth, and Cognito flags', () => {
 		expect(loginLoad({} as Parameters<typeof loginLoad>[0])).toEqual({
 			enableE2ePasswordAuth: true,
-			googleOAuthConfigured: false
+			googleOAuthConfigured: false,
+			cognitoConfigured: false
+		});
+
+		getServerConfigMock.mockReturnValue({
+			architectureVariant: 'light',
+			apiConfigured: false,
+			enableE2ePasswordAuth: false,
+			googleOAuthConfigured: true,
+			cognitoConfigured: true
+		});
+		expect(loginLoad({} as Parameters<typeof loginLoad>[0])).toEqual({
+			enableE2ePasswordAuth: false,
+			googleOAuthConfigured: true,
+			cognitoConfigured: true
 		});
 	});
 
@@ -62,7 +78,8 @@ describe('route server load guards', () => {
 			architectureVariant: 'standard',
 			apiConfigured: true,
 			enableE2ePasswordAuth: false,
-			googleOAuthConfigured: true
+			googleOAuthConfigured: true,
+			cognitoConfigured: false
 		});
 		const tenant = {
 			id: 't-1',

@@ -17,8 +17,14 @@ pub fn resolve_deep_link_navigation(deep_link: &Url, app_origin: &Url) -> Result
         .unwrap_or_default();
 
     let mut target = match (host.as_str(), deep_link.path()) {
-        ("auth", "/callback") | ("auth", "/callback/") => app_origin
+        ("auth", "/callback")
+        | ("auth", "/callback/")
+        | ("auth", "/callback/google")
+        | ("auth", "/callback/google/") => app_origin
             .join("/api/auth/callback/google")
+            .map_err(|err| format!("Failed to construct auth callback URL: {err}"))?,
+        ("auth", "/callback/cognito") | ("auth", "/callback/cognito/") => app_origin
+            .join("/api/auth/callback/cognito")
             .map_err(|err| format!("Failed to construct auth callback URL: {err}"))?,
         ("open", raw_path) => {
             let relative = sanitize_relative_path(raw_path)?;
@@ -87,6 +93,24 @@ mod tests {
             resolved.as_str(),
             "https://agent-ready-app-xyz.a.run.app/api/auth/callback/google?code=abc123&state=xyz789"
         );
+
+        let google = Url::parse("agentreadyapp://auth/callback/google?code=g1&state=s1").unwrap();
+        let resolved_google = resolve_deep_link_navigation(&google, &app_origin()).unwrap();
+        assert_eq!(
+            resolved_google.as_str(),
+            "https://agent-ready-app-xyz.a.run.app/api/auth/callback/google?code=g1&state=s1"
+        );
+
+        let cognito =
+            Url::parse("agentreadyapp://auth/callback/cognito?code=c1&state=s2#frag").unwrap();
+        let resolved_cognito = resolve_deep_link_navigation(&cognito, &app_origin()).unwrap();
+        assert_eq!(
+            resolved_cognito.as_str(),
+            "https://agent-ready-app-xyz.a.run.app/api/auth/callback/cognito?code=c1&state=s2"
+        );
+
+        let unknown_provider = Url::parse("agentreadyapp://auth/callback/other?code=x").unwrap();
+        assert!(resolve_deep_link_navigation(&unknown_provider, &app_origin()).is_err());
     }
 
     #[test]

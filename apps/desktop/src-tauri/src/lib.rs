@@ -69,6 +69,7 @@ pub fn run() {
             };
 
             let nav_handle = app.handle().clone();
+            let cognito_domain = config::resolve_cognito_domain();
             let main_window = WebviewWindowBuilder::new(app, "main", webview_url)
                 .title("Agent Ready App")
                 .inner_size(1280.0, 820.0)
@@ -76,7 +77,7 @@ pub fn run() {
                 .resizable(true)
                 .center()
                 .on_navigation(move |url| {
-                    if config::is_google_oauth_url(url) {
+                    if config::is_external_oauth_url_with_domain(url, cognito_domain.as_deref()) {
                         let _ = nav_handle.opener().open_url(url.as_str(), None::<&str>);
                         return false;
                     }

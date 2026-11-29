@@ -1,7 +1,7 @@
 <script lang="ts">
 import GalleryVerticalEndIcon from '@lucide/svelte/icons/gallery-vertical-end';
-import LoginForm from '#lib/components/login-form.svelte';
 import type { PageProps } from './$types';
+import LoginForm from './login-form.svelte';
 
 let { data }: PageProps = $props();
 </script>
@@ -23,6 +23,7 @@ let { data }: PageProps = $props();
 		<LoginForm
 			enableE2ePasswordAuth={data.enableE2ePasswordAuth}
 			googleOAuthConfigured={data.googleOAuthConfigured}
+			cognitoConfigured={data.cognitoConfigured}
 		/>
 	</div>
 </div>
