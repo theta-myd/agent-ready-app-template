@@ -16,12 +16,12 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import {
+	type ArchitectureVariant,
+	type CloudProvider,
 	runInit,
 	validateAppName,
 	validateCloud,
-	validateVariant,
-	type ArchitectureVariant,
-	type CloudProvider
+	validateVariant
 } from './init.ts';
 import { UPSTREAM_FEEDBACK_SKILL_PATH, upsertManagedAgentsSection } from './upstream-feedback.ts';
 
@@ -81,11 +81,13 @@ const EXCLUDED_SEGMENTS = new Set([
 	'.worktrees',
 	'node_modules',
 	'.svelte-kit',
+	'.lambda',
 	'build',
 	'dist',
 	'.output',
 	'target',
 	'.terraform',
+	'cdk.out',
 	'.DS_Store'
 ]);
 
@@ -99,7 +101,7 @@ section in AGENTS.md (preserving existing AGENTS.md content).
 Options:
   --target <web|desktop|both>      Components to scaffold (prompted interactively if omitted)
   --variant <light|standard>       Web architecture variant (required for web/both; prompted if omitted)
-  --cloud <gcp>                    Target cloud provider (default: gcp; AWS: #54, Azure: #55)
+  --cloud <gcp|aws>                Target cloud provider (default: gcp; Azure: #55)
   --name <slug>                    Optional app slug (3-18 lowercase alphanumeric/hyphen chars, e.g. my-app)
   --dir <path>                     Destination directory (default: current working directory)
   --keep-api                       With --variant=light, keep apps/api/ and proto/ as reference examples
@@ -112,10 +114,10 @@ Options:
 
 Examples:
   bunx github:theta-mynd/agent-ready-app-template
-  bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --name=my-app --dry-run
-  bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --name=my-app --yes
+  bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=gcp --name=my-app --dry-run
+  bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=aws --name=my-app --with-ci --yes
   bunx github:theta-mynd/agent-ready-app-template --target=desktop --name=my-app --yes
-  bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --name=my-saas --with-ci --yes
+  bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --cloud=aws --name=my-saas --with-ci --yes
 `;
 
 export function parseScaffoldArgs(argv: string[]): ParsedScaffoldArgs {
@@ -282,14 +284,27 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 		}
 		if (options.target === 'web' || options.target === 'both') {
 			entries.add('.github/workflows/web-app-ci.yml');
-			entries.add('.github/workflows/terraform-validate.yml');
-			if (options.variant === 'standard') {
-				entries.add('.github/workflows/deploy-gcp-standard.yml');
-				entries.add('.github/workflows/rust-api-ci.yml');
-			} else {
-				entries.add('.github/workflows/deploy-gcp.yml');
-				if (options.keepApi) {
+			if (options.cloud === 'aws') {
+				entries.add('.github/workflows/aws-cdk-ci.yml');
+				if (options.variant === 'standard') {
+					entries.add('.github/workflows/deploy-aws-standard.yml');
 					entries.add('.github/workflows/rust-api-ci.yml');
+				} else {
+					entries.add('.github/workflows/deploy-aws-light.yml');
+					if (options.keepApi) {
+						entries.add('.github/workflows/rust-api-ci.yml');
+					}
+				}
+			} else {
+				entries.add('.github/workflows/terraform-validate.yml');
+				if (options.variant === 'standard') {
+					entries.add('.github/workflows/deploy-gcp-standard.yml');
+					entries.add('.github/workflows/rust-api-ci.yml');
+				} else {
+					entries.add('.github/workflows/deploy-gcp.yml');
+					if (options.keepApi) {
+						entries.add('.github/workflows/rust-api-ci.yml');
+					}
 				}
 			}
 		}
@@ -513,6 +528,7 @@ async function promptMissingScaffoldOptions(
 
 	let targetStr = parsed.target;
 	let variantStr = parsed.variant;
+	let cloudStr = parsed.cloud;
 	let nameStr = parsed.name;
 	let keepApi = parsed.keepApi;
 	let withCi = parsed.withCi;
@@ -537,7 +553,9 @@ async function promptMissingScaffoldOptions(
 		try {
 			console.log('\nagent-ready-app-template scaffold CLI\n');
 			if (!targetStr) {
-				console.log('  1) web     - SvelteKit app (apps/web) + Terraform (infra/) + Compose (+ apps/api for Standard)');
+				console.log(
+					'  1) web     - SvelteKit app (apps/web) + IaC (infra/) + Compose (+ apps/api for Standard)'
+				);
 				console.log('  2) desktop - Tauri v2 desktop wrapper only (apps/desktop)');
 				console.log('  3) both    - Web + Tauri desktop wrapper\n');
 				const targetAns = (await rl.question('Choose components to scaffold [web/desktop/both]: '))
@@ -555,9 +573,30 @@ async function promptMissingScaffoldOptions(
 
 			const validatedTarget = validateTarget(targetStr);
 
+			if (validatedTarget !== 'desktop' && !cloudStr) {
+				console.log('\n  1) gcp - Google Cloud (Terraform)');
+				console.log('  2) aws - Amazon Web Services (AWS CDK)\n');
+				const cloudAns = (await rl.question('Choose cloud provider [gcp/aws] (default: gcp): '))
+					.trim()
+					.toLowerCase();
+				cloudStr =
+					cloudAns === '' || cloudAns === '1' ? 'gcp' : cloudAns === '2' ? 'aws' : cloudAns;
+			}
+
+			const chosenCloud = validateCloud(cloudStr);
+
 			if (validatedTarget !== 'desktop' && !variantStr) {
-				console.log('\n  1) light    - Single-container Cloud Run + Cloud Firestore (<$10/mo)');
-				console.log('  2) standard - Cloud Run BFF + Rust Connect RPC API + PostgreSQL 18 RLS\n');
+				if (chosenCloud === 'aws') {
+					console.log(
+						'\n  1) light    - CloudFront + Lambda Web Functions + Aurora DSQL + Cognito (<$10/mo)'
+					);
+					console.log(
+						'  2) standard - CloudFront VPC Origin + ECS Fargate (BFF & Rust API) + Aurora PostgreSQL 18 RLS\n'
+					);
+				} else {
+					console.log('\n  1) light    - Single-container Cloud Run + Cloud Firestore (<$10/mo)');
+					console.log('  2) standard - Cloud Run BFF + Rust Connect RPC API + PostgreSQL 18 RLS\n');
+				}
 				const varAns = (await rl.question('Choose architecture variant [light/standard]: '))
 					.trim()
 					.toLowerCase();
@@ -566,7 +605,9 @@ async function promptMissingScaffoldOptions(
 
 			if (!nameStr) {
 				const nameAns = (
-					await rl.question('App slug (optional, 3-18 lowercase chars, Enter to keep agent-ready-app): ')
+					await rl.question(
+						'App slug (optional, 3-18 lowercase chars, Enter to keep agent-ready-app): '
+					)
 				).trim();
 				if (nameAns) nameStr = nameAns;
 			}
@@ -605,7 +646,7 @@ async function promptMissingScaffoldOptions(
 	const target = validateTarget(targetStr);
 	const variant: ArchitectureVariant =
 		target === 'desktop' ? 'light' : validateVariant(variantStr);
-	const cloud = validateCloud(parsed.cloud);
+	const cloud = validateCloud(cloudStr);
 	const name = nameStr ? validateAppName(nameStr) : undefined;
 
 	return {
@@ -711,7 +752,9 @@ async function main(): Promise<void> {
 		}
 
 		if (summary.created === 0 && summary.updated === 0 && summary.overwritten === 0) {
-			console.log('\nNothing to write (all target files already exist). Pass --force to overwrite.');
+			console.log(
+				'\nNothing to write (all target files already exist). Pass --force to overwrite.'
+			);
 			return;
 		}
 
@@ -741,17 +784,25 @@ async function main(): Promise<void> {
 		console.log('Next steps:');
 		let step = 1;
 		if (options.target === 'web' || options.target === 'both') {
+			const localDatastoreLabel =
+				options.variant === 'standard'
+					? 'PostgreSQL 18'
+					: options.cloud === 'aws'
+						? 'PostgreSQL 18 (local Aurora DSQL substitute)'
+						: 'Firestore Emulator';
 			console.log(`  ${step++}. Install & verify apps/web:`);
 			console.log(
 				'       cd apps/web && bun install && bun --bun run check && bun --bun run test:unit'
 			);
-			console.log(
-				`  ${step++}. Start local ${options.variant === 'standard' ? 'PostgreSQL 18' : 'Firestore Emulator'}:`
-			);
+			console.log(`  ${step++}. Start local ${localDatastoreLabel}:`);
 			console.log('       docker compose up -d');
 			console.log(
 				`  ${step++}. Copy apps/web/.env.example to apps/web/.env and start ${options.variant === 'standard' ? 'the Rust API + SvelteKit dev server' : 'the SvelteKit dev server'}.`
 			);
+			if (options.cloud === 'aws') {
+				console.log(`  ${step++}. Verify promoted AWS CDK infrastructure:`);
+				console.log('       cd infra && bun install && bun run check && bun run test && bun run synth');
+			}
 		}
 		if (options.target === 'desktop' || options.target === 'both') {
 			console.log(`  ${step++}. Install & run desktop (Tauri v2):`);

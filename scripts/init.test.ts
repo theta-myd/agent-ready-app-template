@@ -48,9 +48,11 @@ function createTempRepoCopy(): string {
 			filter: (p) =>
 				!p.includes('/node_modules') &&
 				!p.includes('/.svelte-kit') &&
+				!p.includes('/.lambda') &&
 				!p.includes('/build') &&
 				!p.includes('/target') &&
-				!p.includes('/.terraform')
+				!p.includes('/.terraform') &&
+				!p.includes('/cdk.out')
 		});
 	}
 
@@ -86,14 +88,14 @@ describe('scripts/init CLI parsing & validation', () => {
 		const parsed = parseCliArgs([
 			'--',
 			'--variant=standard',
-			'--cloud=gcp',
+			'--cloud=aws',
 			'--name=my-saas-app',
 			'--dry-run',
 			'--yes'
 		]);
 		expect(parsed).toMatchObject({
 			variant: 'standard',
-			cloud: 'gcp',
+			cloud: 'aws',
 			name: 'my-saas-app',
 			dryRun: true,
 			yes: true
@@ -104,7 +106,8 @@ describe('scripts/init CLI parsing & validation', () => {
 		expect(() => validateVariant('other')).toThrow();
 
 		expect(validateCloud(undefined)).toBe('gcp');
-		expect(() => validateCloud('aws')).toThrow('#54');
+		expect(validateCloud('gcp')).toBe('gcp');
+		expect(validateCloud('AWS')).toBe('aws');
 		expect(() => validateCloud('azure')).toThrow('#55');
 
 		expect(validateAppName('my-app-1')).toBe('my-app-1');
@@ -139,7 +142,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 	});
 
 	it(
-		'scaffolds a clean Standard project that installs without Firestore and passes check, unit tests, and build',
+		'scaffolds a clean GCP Standard project that installs without Firestore/AWS SDK and passes check, unit tests, and build',
 		() => {
 			const tempRoot = createTempRepoCopy();
 			try {
@@ -153,9 +156,11 @@ describe('scripts/init end-to-end repository transformations', () => {
 					rootDir: tempRoot
 				});
 
-				// Light BFF & Firestore completely removed
+				// Light BFF, Firestore, and AWS Light Lambda completely removed
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/lambda'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/scripts/bundle-lambda.ts'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(true);
 
 				for (const file of [
@@ -164,6 +169,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 				]) {
 					const src = readFileSync(file, 'utf8');
 					expect(src).not.toContain('@google-cloud/firestore');
+					expect(src).not.toContain('@aws-sdk/');
 					expect(src).not.toContain('/light/');
 				}
 
@@ -176,9 +182,18 @@ describe('scripts/init end-to-end repository transformations', () => {
 
 				const appPkg = JSON.parse(
 					readFileSync(join(tempRoot, 'apps/web/package.json'), 'utf8')
-				) as { name: string; dependencies: Record<string, string> };
+				) as {
+					name: string;
+					scripts: Record<string, string>;
+					dependencies: Record<string, string>;
+					devDependencies: Record<string, string>;
+				};
 				expect(appPkg.name).toBe('demo-std-app');
 				expect(appPkg.dependencies['@google-cloud/firestore']).toBeUndefined();
+				expect(appPkg.dependencies.postgres).toBeUndefined();
+				expect(appPkg.dependencies['@aws-sdk/dsql-signer']).toBeUndefined();
+				expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
+				expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
 				expect(appPkg.dependencies.pg).toBeDefined();
 
 				// Compose switched to PostgreSQL 18 default
@@ -199,6 +214,12 @@ describe('scripts/init end-to-end repository transformations', () => {
 				).toContain('service_name = "demo-std-app"');
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);
+				expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
+				expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).toContain(
+					'package-ecosystem: "terraform"'
+				);
 
 				// Upstream feedback Agent Skill & managed AGENTS.md section added
 				expect(existsSync(join(tempRoot, '.agents/skills/arat-feedback/SKILL.md'))).toBe(true);
@@ -236,23 +257,23 @@ describe('scripts/init end-to-end repository transformations', () => {
 					'name = "demo-std-app-desktop"'
 				);
 
-				// Real bun install (without @google-cloud/firestore) + check + unit tests + build
+				// Real bun install + check + unit tests + build
 				const appDir = join(tempRoot, 'apps/web');
 				const installRes = runCmd(['bun', 'install'], appDir);
 				if (installRes.exitCode !== 0) {
-					throw new Error(`Standard install failed:\n${installRes.stdout}\n${installRes.stderr}`);
+					throw new Error(`GCP Standard install failed:\n${installRes.stdout}\n${installRes.stderr}`);
 				}
 				const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 				if (checkRes.exitCode !== 0) {
-					throw new Error(`Standard check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
+					throw new Error(`GCP Standard check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
 				}
 				const testRes = runCmd(['bun', '--bun', 'run', 'test:unit'], appDir);
 				if (testRes.exitCode !== 0) {
-					throw new Error(`Standard test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
+					throw new Error(`GCP Standard test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
 				}
 				const buildRes = runCmd(['bun', '--bun', 'run', 'build'], appDir);
 				if (buildRes.exitCode !== 0) {
-					throw new Error(`Standard build failed:\n${buildRes.stdout}\n${buildRes.stderr}`);
+					throw new Error(`GCP Standard build failed:\n${buildRes.stdout}\n${buildRes.stderr}`);
 				}
 			} finally {
 				rmSync(tempRoot, { recursive: true, force: true });
@@ -262,7 +283,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 	);
 
 	it(
-		'scaffolds a clean Light project that installs without pg/ConnectRPC and passes check, unit tests, and build',
+		'scaffolds a clean GCP Light project that installs without pg/ConnectRPC/AWS SDK and passes check, unit tests, and build',
 		() => {
 			const tempRoot = createTempRepoCopy();
 			try {
@@ -276,7 +297,16 @@ describe('scripts/init end-to-end repository transformations', () => {
 					rootDir: tempRoot
 				});
 
-				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/gcp/firestore.ts'))).toBe(
+					true
+				);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/lambda'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/scripts/bundle-lambda.ts'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/firestore.test.ts'))).toBe(
+					true
+				);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/dsql.test.ts'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/gen'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/tests/server/standard'))).toBe(false);
@@ -285,6 +315,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(existsSync(join(tempRoot, 'docker'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/rust-api-ci.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(true);
 
 				for (const file of [
@@ -294,9 +326,11 @@ describe('scripts/init end-to-end repository transformations', () => {
 					const src = readFileSync(file, 'utf8');
 					expect(src).not.toContain('@connectrpc/');
 					expect(src).not.toContain('@bufbuild/');
+					expect(src).not.toContain('@aws-sdk/');
 					expect(src).not.toContain("from 'pg'");
 					expect(src).not.toContain("import('pg')");
 					expect(src).not.toContain('/standard/');
+					expect(src).not.toContain('/light/aws/');
 				}
 
 				// Infra promoted directly under infra/
@@ -310,38 +344,333 @@ describe('scripts/init end-to-end repository transformations', () => {
 					readFileSync(join(tempRoot, 'apps/web/package.json'), 'utf8')
 				) as {
 					name: string;
+					scripts: Record<string, string>;
 					dependencies: Record<string, string>;
 					devDependencies: Record<string, string>;
 				};
 				expect(appPkg.name).toBe('demo-light');
 				expect(appPkg.dependencies['@google-cloud/firestore']).toBeDefined();
 				expect(appPkg.dependencies.pg).toBeUndefined();
+				expect(appPkg.dependencies.postgres).toBeUndefined();
+				expect(appPkg.dependencies['@aws-sdk/dsql-signer']).toBeUndefined();
 				expect(appPkg.dependencies['@connectrpc/connect']).toBeUndefined();
 				expect(appPkg.devDependencies['@types/pg']).toBeUndefined();
+				expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
+				expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
 
-				// Real bun install (without pg / @connectrpc/* / @bufbuild/*) + check + unit tests + build
+				// Real bun install + check + unit tests + build
 				const appDir = join(tempRoot, 'apps/web');
 				const installRes = runCmd(['bun', 'install'], appDir);
 				if (installRes.exitCode !== 0) {
-					throw new Error(`Light install failed:\n${installRes.stdout}\n${installRes.stderr}`);
+					throw new Error(`GCP Light install failed:\n${installRes.stdout}\n${installRes.stderr}`);
 				}
 				const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 				if (checkRes.exitCode !== 0) {
-					throw new Error(`Light check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
+					throw new Error(`GCP Light check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
 				}
 				const testRes = runCmd(['bun', '--bun', 'run', 'test:unit'], appDir);
 				if (testRes.exitCode !== 0) {
-					throw new Error(`Light test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
+					throw new Error(`GCP Light test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
 				}
 				const buildRes = runCmd(['bun', '--bun', 'run', 'build'], appDir);
 				if (buildRes.exitCode !== 0) {
-					throw new Error(`Light build failed:\n${buildRes.stdout}\n${buildRes.stderr}`);
+					throw new Error(`GCP Light build failed:\n${buildRes.stdout}\n${buildRes.stderr}`);
 				}
 			} finally {
 				rmSync(tempRoot, { recursive: true, force: true });
 			}
 		},
 		90_000
+	);
+
+	it(
+		'scaffolds a clean AWS Light project that passes web check/unit/build/bundle:lambda and promoted CDK check/test',
+		() => {
+			const tempRoot = createTempRepoCopy();
+			try {
+				runInit({
+					variant: 'light',
+					cloud: 'aws',
+					name: 'demo-aws-lt',
+					keepApi: false,
+					dryRun: false,
+					yes: true,
+					rootDir: tempRoot
+				});
+
+				// AWS Light files kept; GCP Light & Standard pruned
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/aws/dsql.ts'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/gcp'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/lambda/index.ts'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/scripts/bundle-lambda.ts'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/dsql.test.ts'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/firestore.test.ts'))).toBe(
+					false
+				);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/gen'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/api'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'proto'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'docker'))).toBe(false);
+
+				for (const file of [
+					...collectSourceFiles(join(tempRoot, 'apps/web/src')),
+					...collectSourceFiles(join(tempRoot, 'apps/web/tests'))
+				]) {
+					const src = readFileSync(file, 'utf8');
+					expect(src).not.toContain('@google-cloud/firestore');
+					expect(src).not.toContain('@connectrpc/');
+					expect(src).not.toContain('@bufbuild/');
+					expect(src).not.toContain("from 'pg'");
+					expect(src).not.toContain('/standard/');
+					expect(src).not.toContain('/light/gcp/');
+				}
+
+				const appPkg = JSON.parse(
+					readFileSync(join(tempRoot, 'apps/web/package.json'), 'utf8')
+				) as {
+					name: string;
+					scripts: Record<string, string>;
+					dependencies: Record<string, string>;
+					devDependencies: Record<string, string>;
+				};
+				expect(appPkg.name).toBe('demo-aws-lt');
+				expect(appPkg.dependencies.postgres).toBeDefined();
+				expect(appPkg.dependencies['@aws-sdk/dsql-signer']).toBeDefined();
+				expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeDefined();
+				expect(appPkg.scripts['bundle:lambda']).toBeDefined();
+				expect(appPkg.dependencies['@google-cloud/firestore']).toBeUndefined();
+				expect(appPkg.dependencies.pg).toBeUndefined();
+				expect(appPkg.dependencies['@connectrpc/connect']).toBeUndefined();
+
+				// Compose switched to PostgreSQL 18 (postgres DB for local DSQL substitute)
+				const compose = readFileSync(join(tempRoot, 'compose.yaml'), 'utf8');
+				expect(compose).toContain('postgres:18-alpine');
+				expect(compose).toContain('POSTGRES_DB: postgres');
+				expect(compose).not.toContain('firestore-emulator');
+				expect(compose).not.toContain('initdb.d');
+				expect(compose).not.toContain('profiles:');
+
+				const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
+				expect(envExample).toContain('LIGHT_DATASTORE=dsql');
+				expect(envExample).toContain('DATABASE_AUTH=local');
+				expect(envExample).toContain('COGNITO_CLIENT_ID=');
+
+				// Promoted AWS Light CDK under infra/ & renamed
+				expect(existsSync(join(tempRoot, 'infra/bin/app.ts'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/lib/config.ts'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/gcp'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/azure'))).toBe(false);
+				const infraPkg = JSON.parse(readFileSync(join(tempRoot, 'infra/package.json'), 'utf8')) as {
+					name: string;
+				};
+				expect(infraPkg.name).toBe('demo-aws-lt-infra');
+				const infraCfg = readFileSync(join(tempRoot, 'infra/lib/config.ts'), 'utf8');
+				expect(infraCfg).toContain("prefix: 'demo-aws-lt-dev'");
+				expect(infraCfg).toContain("stackPrefix: 'DemoAwsLtDev'");
+
+				// Workflows & Dependabot
+				expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(true);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/terraform-validate.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
+				expect(readFileSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'), 'utf8')).toContain(
+					'working-directory: infra'
+				);
+				expect(
+					readFileSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'), 'utf8')
+				).not.toContain('infra/aws/light');
+				expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).toContain(
+					'package-ecosystem: "npm"\n    directory: "/infra"'
+				);
+
+				// Real web install + check + unit tests + build + bundle:lambda
+				const appDir = join(tempRoot, 'apps/web');
+				const installRes = runCmd(['bun', 'install'], appDir);
+				if (installRes.exitCode !== 0) {
+					throw new Error(`AWS Light web install failed:\n${installRes.stdout}\n${installRes.stderr}`);
+				}
+				const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
+				if (checkRes.exitCode !== 0) {
+					throw new Error(`AWS Light web check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
+				}
+				const testRes = runCmd(['bun', '--bun', 'run', 'test:unit'], appDir);
+				if (testRes.exitCode !== 0) {
+					throw new Error(
+						`AWS Light web test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`
+					);
+				}
+				const buildRes = runCmd(['bun', '--bun', 'run', 'build'], appDir);
+				if (buildRes.exitCode !== 0) {
+					throw new Error(`AWS Light web build failed:\n${buildRes.stdout}\n${buildRes.stderr}`);
+				}
+				const bundleRes = runCmd(['bun', 'run', 'bundle:lambda'], appDir);
+				if (bundleRes.exitCode !== 0) {
+					throw new Error(
+						`AWS Light bundle:lambda failed:\n${bundleRes.stdout}\n${bundleRes.stderr}`
+					);
+				}
+				expect(existsSync(join(appDir, '.lambda/app.zip'))).toBe(true);
+
+				// Real promoted AWS CDK install (--frozen-lockfile) + check + test
+				const infraDir = join(tempRoot, 'infra');
+				const cdkInstall = runCmd(['bun', 'install', '--frozen-lockfile'], infraDir);
+				if (cdkInstall.exitCode !== 0) {
+					throw new Error(`AWS Light CDK install failed:\n${cdkInstall.stdout}\n${cdkInstall.stderr}`);
+				}
+				const cdkCheck = runCmd(['bun', 'run', 'check'], infraDir);
+				if (cdkCheck.exitCode !== 0) {
+					throw new Error(`AWS Light CDK check failed:\n${cdkCheck.stdout}\n${cdkCheck.stderr}`);
+				}
+				const cdkTest = runCmd(['bun', 'run', 'test'], infraDir);
+				if (cdkTest.exitCode !== 0) {
+					throw new Error(`AWS Light CDK test failed:\n${cdkTest.stdout}\n${cdkTest.stderr}`);
+				}
+			} finally {
+				rmSync(tempRoot, { recursive: true, force: true });
+			}
+		},
+		180_000
+	);
+
+	it(
+		'scaffolds a clean AWS Standard project that passes web check/unit/build and promoted CDK check/test',
+		() => {
+			const tempRoot = createTempRepoCopy();
+			try {
+				runInit({
+					variant: 'standard',
+					cloud: 'aws',
+					name: 'demo-aws-std',
+					keepApi: false,
+					dryRun: false,
+					yes: true,
+					rootDir: tempRoot
+				});
+
+				// Light BFF & Lambda pruned; Standard + Rust API kept
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/lambda'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/scripts/bundle-lambda.ts'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/api/Cargo.toml'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/certs/rds-global-bundle.pem'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/api/certs/rds-global-bundle.pem'))).toBe(true);
+
+				const appPkg = JSON.parse(
+					readFileSync(join(tempRoot, 'apps/web/package.json'), 'utf8')
+				) as {
+					name: string;
+					scripts: Record<string, string>;
+					dependencies: Record<string, string>;
+					devDependencies: Record<string, string>;
+				};
+				expect(appPkg.name).toBe('demo-aws-std');
+				expect(appPkg.dependencies.pg).toBeDefined();
+				expect(appPkg.dependencies['@connectrpc/connect']).toBeDefined();
+				expect(appPkg.dependencies['@google-cloud/firestore']).toBeUndefined();
+				expect(appPkg.dependencies.postgres).toBeUndefined();
+				expect(appPkg.dependencies['@aws-sdk/dsql-signer']).toBeUndefined();
+				expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
+				expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
+
+				// Compose & env template
+				const compose = readFileSync(join(tempRoot, 'compose.yaml'), 'utf8');
+				expect(compose).toContain('postgres:18-alpine');
+				expect(compose).toContain('./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro');
+				expect(compose).not.toContain('profiles:');
+
+				const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
+				expect(envExample).toContain('ARCHITECTURE_VARIANT=standard');
+				expect(envExample).toContain('COGNITO_CLIENT_ID=');
+				expect(envExample).toContain('AUTH_DATABASE_URL=');
+
+				// Promoted AWS Standard CDK under infra/ & renamed
+				expect(existsSync(join(tempRoot, 'infra/bin/app.ts'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/lib/config.ts'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/gcp'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/azure'))).toBe(false);
+				const infraPkg = JSON.parse(readFileSync(join(tempRoot, 'infra/package.json'), 'utf8')) as {
+					name: string;
+				};
+				expect(infraPkg.name).toBe('demo-aws-std-infra');
+				const infraCfg = readFileSync(join(tempRoot, 'infra/lib/config.ts'), 'utf8');
+				expect(infraCfg).toContain("prefix: 'demo-aws-std-dev'");
+				expect(infraCfg).toContain("stackPrefix: 'DemoAwsStdDev'");
+				expect(readFileSync(join(tempRoot, 'infra/scripts/rds-ca-bundle.sh'), 'utf8')).toContain(
+					'repo_root="$(cd "$(dirname "$0")/../.." && pwd)"'
+				);
+
+				// Workflows & Dependabot
+				expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'))).toBe(true);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/terraform-validate.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
+				expect(readFileSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'), 'utf8')).toContain(
+					'working-directory: infra'
+				);
+				expect(
+					readFileSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'), 'utf8')
+				).not.toContain('infra/aws/standard');
+				expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).toContain(
+					'package-ecosystem: "npm"\n    directory: "/infra"'
+				);
+
+				// Real web install + check + unit tests + build
+				const appDir = join(tempRoot, 'apps/web');
+				const installRes = runCmd(['bun', 'install'], appDir);
+				if (installRes.exitCode !== 0) {
+					throw new Error(
+						`AWS Standard web install failed:\n${installRes.stdout}\n${installRes.stderr}`
+					);
+				}
+				const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
+				if (checkRes.exitCode !== 0) {
+					throw new Error(
+						`AWS Standard web check failed:\n${checkRes.stdout}\n${checkRes.stderr}`
+					);
+				}
+				const testRes = runCmd(['bun', '--bun', 'run', 'test:unit'], appDir);
+				if (testRes.exitCode !== 0) {
+					throw new Error(
+						`AWS Standard web test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`
+					);
+				}
+				const buildRes = runCmd(['bun', '--bun', 'run', 'build'], appDir);
+				if (buildRes.exitCode !== 0) {
+					throw new Error(
+						`AWS Standard web build failed:\n${buildRes.stdout}\n${buildRes.stderr}`
+					);
+				}
+
+				// Real promoted AWS CDK install (--frozen-lockfile) + check + test
+				const infraDir = join(tempRoot, 'infra');
+				const cdkInstall = runCmd(['bun', 'install', '--frozen-lockfile'], infraDir);
+				if (cdkInstall.exitCode !== 0) {
+					throw new Error(
+						`AWS Standard CDK install failed:\n${cdkInstall.stdout}\n${cdkInstall.stderr}`
+					);
+				}
+				const cdkCheck = runCmd(['bun', 'run', 'check'], infraDir);
+				if (cdkCheck.exitCode !== 0) {
+					throw new Error(`AWS Standard CDK check failed:\n${cdkCheck.stdout}\n${cdkCheck.stderr}`);
+				}
+				const cdkTest = runCmd(['bun', 'run', 'test'], infraDir);
+				if (cdkTest.exitCode !== 0) {
+					throw new Error(`AWS Standard CDK test failed:\n${cdkTest.stdout}\n${cdkTest.stderr}`);
+				}
+			} finally {
+				rmSync(tempRoot, { recursive: true, force: true });
+			}
+		},
+		180_000
 	);
 
 	it('preserves apps/api/ and proto/ when --variant=light --keep-api is set', () => {

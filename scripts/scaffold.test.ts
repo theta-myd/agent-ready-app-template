@@ -35,10 +35,11 @@ function runCmd(cmd: string[], cwd: string): { exitCode: number; stdout: string;
 }
 
 describe('scripts/scaffold CLI parsing & validation', () => {
-	it('parses target, variant, flags, and validates target values', () => {
+	it('parses target, variant, cloud, flags, and validates target values', () => {
 		const parsed = parseScaffoldArgs([
 			'--target=web',
 			'--variant=light',
+			'--cloud=aws',
 			'--name=my-app',
 			'--dir=./out',
 			'--with-ci',
@@ -51,6 +52,7 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		expect(parsed).toMatchObject({
 			target: 'web',
 			variant: 'light',
+			cloud: 'aws',
 			name: 'my-app',
 			dir: './out',
 			withCi: true,
@@ -93,7 +95,7 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 });
 
 describe('scripts/scaffold end-to-end placement into existing repositories', () => {
-	it('scaffolds web only (light) with promoted infra/ root and mandatory feedback skill', () => {
+	it('scaffolds web only (GCP light) with promoted infra/ root and mandatory feedback skill', () => {
 		const destDir = createEmptyTargetDir();
 		try {
 			writeFileSync(join(destDir, 'README.md'), '# Existing Project\n', 'utf8');
@@ -119,10 +121,14 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			// Existing project file untouched
 			expect(readFileSync(join(destDir, 'README.md'), 'utf8')).toBe('# Existing Project\n');
 
-			// apps/web (Light) + compose.yaml placed; infra promoted directly to infra/
+			// apps/web (GCP Light) + compose.yaml placed; infra promoted directly to infra/
 			expect(existsSync(join(destDir, 'apps/web/package.json'))).toBe(true);
 			expect(existsSync(join(destDir, 'apps/web/.env.example'))).toBe(true);
-			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light/gcp/firestore.ts'))).toBe(
+				true
+			);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light/aws'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/web/lambda'))).toBe(false);
 			expect(existsSync(join(destDir, 'apps/web/src/lib/server/standard'))).toBe(false);
 			expect(existsSync(join(destDir, 'apps/api'))).toBe(false);
 			expect(existsSync(join(destDir, 'infra/firestore.tf'))).toBe(true);
@@ -156,10 +162,103 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 		}
 	});
 
+	it('scaffolds web only (AWS light) with promoted CDK infra/, Lambda files, and AWS CI/deploy workflows', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			const result = runScaffold({
+				target: 'web',
+				variant: 'light',
+				cloud: 'aws',
+				name: 'demo-aws-web',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+
+			expect(result.created).toBeGreaterThan(0);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light/aws/dsql.ts'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light/gcp'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/web/lambda/index.ts'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/standard'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/api'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/bin/app.ts'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/lib/config.ts'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/aws'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/gcp'))).toBe(false);
+			expect(readFileSync(join(destDir, 'infra/lib/config.ts'), 'utf8')).toContain(
+				"prefix: 'demo-aws-web-dev'"
+			);
+			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-light.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp.yml'))).toBe(false);
+			expect(readFileSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'), 'utf8')).toContain(
+				'working-directory: infra'
+			);
+			expect(readFileSync(join(destDir, 'compose.yaml'), 'utf8')).toContain('POSTGRES_DB: postgres');
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('scaffolds both (AWS standard) with promoted CDK infra/, Rust API, desktop, and AWS Standard CI/deploy workflows', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			const result = runScaffold({
+				target: 'both',
+				variant: 'standard',
+				cloud: 'aws',
+				name: 'demo-aws-saas',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+
+			expect(result.created).toBeGreaterThan(0);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/standard'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/web/lambda'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/api/Cargo.toml'))).toBe(true);
+			expect(existsSync(join(destDir, 'docker/postgres/initdb.d/01-init.sql'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/desktop/src-tauri/Cargo.toml'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/bin/app.ts'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/scripts/rds-ca-bundle.sh'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/aws'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/gcp'))).toBe(false);
+			expect(readFileSync(join(destDir, 'infra/lib/config.ts'), 'utf8')).toContain(
+				"prefix: 'demo-aws-saas-dev'"
+			);
+			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-standard.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/rust-api-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
 	it('scaffolds desktop only, renames Rust files, and appends managed block to existing AGENTS.md', () => {
 		const destDir = createEmptyTargetDir();
 		try {
-			writeFileSync(join(destDir, 'AGENTS.md'), '# Existing Repo Guidelines\n\nCustom rule.\n', 'utf8');
+			writeFileSync(
+				join(destDir, 'AGENTS.md'),
+				'# Existing Repo Guidelines\n\nCustom rule.\n',
+				'utf8'
+			);
 
 			const result = runScaffold({
 				target: 'desktop',
@@ -210,7 +309,10 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			const configRs = readFileSync(join(destDir, 'apps/desktop/src-tauri/src/config.rs'), 'utf8');
 			expect(configRs).toContain('pub const DEEP_LINK_SCHEME: &str = "mydesk";');
 
-			const deepLinkRs = readFileSync(join(destDir, 'apps/desktop/src-tauri/src/deep_link.rs'), 'utf8');
+			const deepLinkRs = readFileSync(
+				join(destDir, 'apps/desktop/src-tauri/src/deep_link.rs'),
+				'utf8'
+			);
 			expect(deepLinkRs).toContain('mydesk://auth/callback');
 			expect(deepLinkRs).not.toContain('agentreadyapp://');
 		} finally {
@@ -218,7 +320,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 		}
 	});
 
-	it('scaffolds both (standard) with docker/postgres/initdb.d/01-init.sql, promoted infra, --with-ci, and --with-docs', () => {
+	it('scaffolds both (GCP standard) with docker/postgres/initdb.d/01-init.sql, promoted infra, --with-ci, and --with-docs', () => {
 		const destDir = createEmptyTargetDir();
 		try {
 			const result = runScaffold({
@@ -250,6 +352,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, 'apps/desktop/src-tauri/Cargo.toml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/scripts-ci.yml'))).toBe(false);
 			expect(
@@ -354,7 +457,13 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 		const destDir = createEmptyTargetDir();
 		try {
 			const res = runCmd(
-				['bun', join(REPO_ROOT, 'scripts/scaffold.ts'), '--target=desktop', '--name=cli-test', '--yes'],
+				[
+					'bun',
+					join(REPO_ROOT, 'scripts/scaffold.ts'),
+					'--target=desktop',
+					'--name=cli-test',
+					'--yes'
+				],
 				destDir
 			);
 			if (res.exitCode !== 0) {
