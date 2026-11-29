@@ -33,8 +33,9 @@ test.describe('Light architecture smoke tests', () => {
 		expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
 		await expect(page).toHaveURL(/\/login$/);
 		await expect(loginPage.heading).toBeVisible();
-		await expect(loginPage.googleSignInButton).toBeVisible();
-		await expect(loginPage.localLoginSeparator).toBeVisible();
+		await expect(loginPage.emailSignInButton).toBeVisible();
+		await expect(loginPage.googleSignInButton).toBeHidden();
+		await expect(loginPage.cognitoSignInButton).toBeHidden();
 	});
 
 	test('login, theme switching, navigation, and sign out work end-to-end', async ({ page }) => {

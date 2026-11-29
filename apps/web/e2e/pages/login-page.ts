@@ -7,6 +7,7 @@ export class LoginPage {
 	readonly html: Locator;
 	readonly heading: Locator;
 	readonly googleSignInButton: Locator;
+	readonly cognitoSignInButton: Locator;
 	readonly localLoginSeparator: Locator;
 	readonly themeToggleButton: Locator;
 	readonly emailInput: Locator;
@@ -17,7 +18,8 @@ export class LoginPage {
 		this.page = page;
 		this.html = page.locator('html');
 		this.heading = page.getByText('Welcome back');
-		this.googleSignInButton = page.getByRole('button', { name: 'Continue with Google' });
+		this.googleSignInButton = page.getByRole('button', { name: 'Sign in with Google' });
+		this.cognitoSignInButton = page.getByRole('button', { name: 'Sign in with Cognito' });
 		this.localLoginSeparator = page.getByText('Local / E2E Test Login');
 		this.themeToggleButton = page.getByRole('button', { name: 'Toggle theme' });
 		this.emailInput = page.getByLabel('Email');
