@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Azure Light & Standard support with Azure Bicep ([#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55))
 
+## [0.5.0] - 2026-11-29
+
+Adds built-in English (`en`) and Japanese (`ja`) internationalization (i18n) to `apps/web` using **Paraglide JS (`@inlang/paraglide-js`)** with a cookie-first strategy (`['cookie', 'preferredLanguage', 'baseLocale']`), keeping existing auth, API, and Tauri Deep Link URLs unchanged ([#98](https://github.com/theta-mynd/agent-ready-app-template/pull/98)).
+
+### Added
+
+- **Paraglide JS i18n Pipeline (`apps/web/`):**
+  - Added `@inlang/paraglide-js` (`devDependencies`, zero runtime `@inlang/*` imports in compiled ESM output), shared `paraglide.config.ts` (`cookieSameSite: 'lax'`, `cookieSecure: 'auto'`, `outputStructure: 'message-modules'`, `emitTsDeclarations: true`), `project.inlang/settings.json`, `scripts/compile-i18n.ts`, and synchronized `messages/en.json` & `messages/ja.json` catalogs.
+  - Integrated `paraglideMiddleware` into `apps/web/src/hooks.server.ts` for SSR-safe per-request `AsyncLocalStorage` locale isolation and dynamic `<html lang="%paraglide.lang%">` injection in `apps/web/src/app.html`.
+- **Accessible Language Switchers & Localized Sample UI:**
+  - Added `LanguageToggle` on `/login` and `/unauthorized` and `LanguageMenuItems` in the authenticated sidebar user menu alongside Theme, with per-option `lang="en"` / `lang="ja"` attributes.
+  - Localized all sample routes (`+error.svelte`, `/login`, `/unauthorized`, `/`, `/todos`, `/licenses`), sidebar navigation, theme controls, `/todos` server form validation messages, and `Intl.DateTimeFormat` timestamps.
+- **i18n Unit & E2E Tests + Documentation:**
+  - Added `apps/web/tests/i18n.test.ts` (key/placeholder parity and concurrent `AsyncLocalStorage` isolation) and extended `hooks.server.test.ts`, `login-providers.test.ts`, and Playwright `e2e/smoke.spec.ts` (language switching, cookie persistence, and `Accept-Language: ja-JP` SSR detection).
+  - Updated `apps/web/README.md`, `README.md`, and synchronized `docs/ja/README.md`.
+
 ## [0.4.0] - 2026-11-29
 
 Adds full, live-verified **AWS Light** (`<$10/month`, CloudFront + Lambda Web Functions + Aurora DSQL + Cognito) and **AWS Standard** (Well-Architected CloudFront VPC Origin + Internal ALB + ECS Fargate ARM64 + ECS Service Connect + Aurora PostgreSQL 18 Serverless v2 RLS + Cognito) architecture support with standalone TypeScript AWS CDK, multi-provider Better Auth, and `--cloud=aws` CLI integration ([#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54)).
@@ -110,7 +126,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.2.0...v0.2.1
