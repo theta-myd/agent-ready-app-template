@@ -76,7 +76,7 @@ The default ports collide when two checkouts (for example two Git worktrees) run
 | PostgreSQL (host port)          | `5432`  | `POSTGRES_PORT` for `docker compose` and for `cargo test` in `apps/api`, and the port in `AUTH_DATABASE_URL` (`apps/web/.env`) / `DATABASE_URL` (`apps/api/.env`) |
 | Rust API                        | `8080`  | `PORT` in `apps/api/.env`, and `API_BASE_URL` in `apps/web/.env`                                                                                                  |
 | Dev server                      | `5173`  | `bun run --bun dev -- --port <port>`, and `PUBLIC_APP_URL` / `BETTER_AUTH_URL` in `apps/web/.env`                                                                 |
-| E2E server (`bun run test:e2e`) | `4173`  | `E2E_PORT`                                                                                                                                                        |
+| E2E server (`bun run test:e2e`) | `4173`  | `E2E_PORT` (shell, or `apps/web/.env`)                                                                                                                            |
 
 `docker compose` reads the two host-port variables from the shell or from a root `.env` file, and names the project after the repository directory, so each checkout gets its own containers and volumes (set `COMPOSE_PROJECT_NAME` when two checkouts share a directory name). Set `E2E_PORT` whenever another checkout may be running the E2E suite: outside CI, Playwright reuses a server that is already listening on the port, which would be the other checkout's build.
 

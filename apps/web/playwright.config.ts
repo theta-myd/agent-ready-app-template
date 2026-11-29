@@ -1,7 +1,18 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
-// Set E2E_PORT when 4173 is taken, e.g. by another checkout or worktree running the E2E suite.
-const PORT = Number(process.env.E2E_PORT) || 4173;
+/** A numeric value from `apps/web/.env`. Package scripts do not inherit `.env`, so the config reads it. */
+function envFileValue(name: string): string | undefined {
+	if (!existsSync('.env')) {
+		return undefined;
+	}
+	const line = new RegExp(`^\\s*${name}\\s*=\\s*["']?(\\d+)["']?\\s*$`, 'm');
+	return readFileSync('.env', 'utf8').match(line)?.[1];
+}
+
+// Set E2E_PORT (in the shell, or in apps/web/.env) when 4173 is taken, e.g. by another checkout or
+// worktree running the E2E suite. The shell value wins.
+const PORT = Number(process.env.E2E_PORT || envFileValue('E2E_PORT')) || 4173;
 const BASE_URL = `http://localhost:${PORT}`;
 
 export default defineConfig({
