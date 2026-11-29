@@ -28,6 +28,7 @@ FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
 WORKDIR /app
 
 COPY --from=builder /workspace/apps/api/target/release/agent-ready-app-api /app/agent-ready-app-api
+COPY apps/api/certs/rds-global-bundle.pem /certs/rds-global-bundle.pem
 
 ENV PORT=8080
 ENV RUST_LOG=info
