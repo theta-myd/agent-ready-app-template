@@ -82,6 +82,8 @@ Before building a release installer (`bun run build` / `cargo build --release`),
 
 - **Debug builds** (`bun run dev`, `cargo check`, `cargo test`) continue to work with the template defaults for local development.
 - **Release builds** (`bun run build`, `cargo check --release`, `cargo build --release`) fail fast at compile time in [`src-tauri/build.rs`](./src-tauri/build.rs) — and also refuse to start at runtime in [`src-tauri/src/lib.rs`](./src-tauri/src/lib.rs) — until `identifier` is outside `com.example.*` and the deep-link scheme is customized and matches across `tauri.conf.json` and `src/config.rs`.
+- **Not covered:** `bun run build -- --debug` (`tauri build --debug`) bundles an installer from the debug profile, so neither check runs. Do not distribute such an installer.
+- **Configuration overrides:** the compile-time check reads `src-tauri/tauri.conf.json` only. An identity supplied through `tauri build --config <file>` or a platform file (`tauri.<platform>.conf.json`) is checked at startup, after Tauri has merged it; keep the real identity in `tauri.conf.json` so the compile-time check sees it.
 
 ## Verification & Build
 
@@ -107,7 +109,7 @@ The unit tests cover the URL decisions and the configuration files only. After c
 3. Clicking several external links quickly opens at most one browser tab per second, and a sign-in started right after an external link still opens.
 4. A `mailto:` link does nothing and the window stays on the app.
 5. On Linux or macOS, a cross-origin `<iframe>` loads only after its origin is added to `EXTRA_IN_WINDOW_ORIGINS`.
-6. A release build made without a compile-time `APP_URL`, started without `APP_URL`, shows the styled setup page, and reloading keeps it; started with `APP_URL=http://<non-loopback-host>`, `APP_URL=ftp://example.com` or `APP_URL=not-a-url` it shows the same page with the matching "not accepted" notice instead of the "No target application URL" line. (A release built with an accepted compile-time `APP_URL` falls back to that URL instead.)
+6. A release build (the template's own identity is refused, so first set a non-placeholder `identifier` and deep-link scheme per the [Release Identity Checklist](#release-identity-checklist), and revert afterwards) made without a compile-time `APP_URL`, started without `APP_URL`, shows the styled setup page, and reloading keeps it; started with `APP_URL=http://<non-loopback-host>`, `APP_URL=ftp://example.com` or `APP_URL=not-a-url` it shows the same page with the matching "not accepted" notice instead of the "No target application URL" line. (A release built with an accepted compile-time `APP_URL` falls back to that URL instead.)
 7. With `APP_URL=https://<deployed-app> bun run dev`, a Tauri IPC call made from the page in the devtools console (for example the `plugin:opener|open_url` command) is rejected.
 
 To build a release installer pointing to Cloud Run (after completing the [Release Identity Checklist](#release-identity-checklist)):
