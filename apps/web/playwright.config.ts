@@ -1,9 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
+import { envFileValue } from './e2e/env-file';
 import { E2E_BETTER_AUTH_SECRET, E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './e2e/test-account';
-
-const ENV_FILE_PATH = fileURLToPath(new URL('./.env', import.meta.url));
 
 /**
  * A TCP port (1-65535) from `raw`, or undefined when it is unset or empty. Any other value throws:
@@ -19,19 +16,6 @@ function parsePort(raw: string | undefined, source: string): number | undefined 
 		throw new Error(`${source} must be a TCP port (1-65535), got ${JSON.stringify(trimmed)}`);
 	}
 	return port;
-}
-
-/** The value of `name` in `apps/web/.env`. Package scripts do not inherit `.env`, so the config reads it. */
-function envFileValue(name: string): string | undefined {
-	if (!existsSync(ENV_FILE_PATH)) {
-		return undefined;
-	}
-	const line = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=(.*)$`, 'm');
-	const value = readFileSync(ENV_FILE_PATH, 'utf8').match(line)?.[1];
-	return value
-		?.replace(/\s*#.*$/, '')
-		.trim()
-		.replace(/^(["'])(.*)\1$/, '$2');
 }
 
 // `bun run test:mock` sets E2E_MOCK_SCREENS=true: it starts a separate server with ENABLE_MOCK_SCREENS=true

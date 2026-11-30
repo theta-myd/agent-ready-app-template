@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { envFileValue } from './env-file';
 import { AppShellPage } from './pages/app-shell-page';
 import { LoginPage } from './pages/login-page';
 import { E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './test-account';
@@ -7,22 +10,51 @@ import { E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './test-account';
 const E2E_EMAIL = E2E_TEST_EMAIL;
 const E2E_PASSWORD = E2E_TEST_PASSWORD;
 
-test.describe('Light architecture smoke tests', () => {
-	test('GET /api/health returns 200 with light architecture status', async ({ request }) => {
+type Architecture = 'light' | 'standard';
+
+/**
+ * The architecture the E2E server serves. `bun run init` (and the scaffold) removes the unused BFF
+ * adapter directory and locks `backend.ts` to the kept one, so a project with only one of them always
+ * serves it. The multi-variant template repository keeps both and picks one the way the server does:
+ * `ARCHITECTURE_VARIANT` from the shell, then from `apps/web/.env`, otherwise Light.
+ */
+function expectedArchitecture(): Architecture {
+	const hasAdapter = (variant: Architecture) =>
+		existsSync(fileURLToPath(new URL(`../src/lib/server/${variant}`, import.meta.url)));
+	const hasLight = hasAdapter('light');
+	if (hasLight !== hasAdapter('standard')) {
+		return hasLight ? 'light' : 'standard';
+	}
+	const raw =
+		process.env.ARCHITECTURE_VARIANT?.trim() || envFileValue('ARCHITECTURE_VARIANT') || '';
+	return raw.trim().toLowerCase() === 'standard' ? 'standard' : 'light';
+}
+
+const ARCHITECTURE = expectedArchitecture();
+const ARCHITECTURE_TITLE = ARCHITECTURE === 'standard' ? 'Standard' : 'Light';
+
+test.describe(`${ARCHITECTURE_TITLE} architecture smoke tests`, () => {
+	test(`GET /api/health returns 200 with ${ARCHITECTURE} architecture status`, async ({
+		request
+	}) => {
 		const response = await request.get('/api/health');
 		expect(response.status()).toBe(200);
 		expect(response.headers()['x-content-type-options']).toBe('nosniff');
 		expect(response.headers()['x-frame-options']).toBe('DENY');
 		expect(response.headers()['cache-control']).toBe('no-store');
 
-		const body = (await response.json()) as {
-			status: string;
-			architecture: string;
-			firestore: string;
-		};
+		const body = (await response.json()) as Record<string, unknown>;
 		expect(body.status).toBe('ok');
-		expect(body.architecture).toBe('light');
-		expect(typeof body.firestore).toBe('string');
+		expect(body.architecture).toBe(ARCHITECTURE);
+		// Each architecture reports its own fields (`BackendHealthResponse` in src/lib/server/types.ts).
+		if (ARCHITECTURE === 'light') {
+			expect(Object.keys(body).sort()).toEqual(['architecture', 'firestore', 'status']);
+			expect(['emulator', 'cloud', 'unconfigured']).toContain(body.firestore);
+		} else {
+			expect(Object.keys(body).sort()).toEqual(['api', 'architecture', 'authDb', 'status']);
+			expect(['configured', 'unconfigured']).toContain(body.api);
+			expect(['configured', 'unconfigured']).toContain(body.authDb);
+		}
 	});
 
 	test('unauthenticated / redirects to /login', async ({ page }) => {
