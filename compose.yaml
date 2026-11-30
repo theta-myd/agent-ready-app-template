@@ -17,7 +17,8 @@
 #     # Reset PostgreSQL volume (re-runs docker/postgres/initdb.d/*.sql):
 #     docker compose --profile standard down -v
 #   Host ports (override when the defaults are taken, e.g. by another checkout or worktree):
-#     FIRESTORE_EMULATOR_PORT (default 8080), POSTGRES_PORT (default 5432)
+#     FIRESTORE_EMULATOR_PORT (default 8080), POSTGRES_PORT (default 5432),
+#     COSMOS_EMULATOR_PORT (default 8081), COSMOS_EXPLORER_PORT (default 1234)
 #     POSTGRES_PORT=55432 docker compose --profile standard up -d postgres
 #     # Or put the variables in a root `.env` file; Compose reads it automatically.
 #   Compose names the project after this directory, so each checkout gets its own
@@ -82,8 +83,8 @@ services:
     profiles:
       - azure-light
     ports:
-      - "8081:8081"
-      - "1234:1234"
+      - "${COSMOS_EMULATOR_PORT:-8081}:8081"
+      - "${COSMOS_EXPLORER_PORT:-1234}:1234"
     environment:
       PROTOCOL: http
       ENABLE_EXPLORER: "true"

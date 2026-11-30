@@ -51,7 +51,7 @@ This file defines shared rules for all AI coding agents and contributors working
 - **Local development containers:**
   - **macOS / Linux:** Use `docker compose up -d` (Light: Firestore Emulator) or `docker compose --profile standard up -d` (Standard: PostgreSQL 18) with root `compose.yaml`.
   - **Windows (`wslc` — WSL Containers):** Until `wslc` supports `compose`, start containers directly with `wslc run` (see the Windows section in root `compose.yaml`).
-  - **Parallel worktrees:** When another worktree may be using the default ports, override them (`POSTGRES_PORT`, `FIRESTORE_EMULATOR_PORT`, `E2E_PORT`; see "Running Several Checkouts Side by Side" in `apps/web/README.md`) instead of stopping its containers or reusing its servers.
+  - **Parallel worktrees:** When another worktree may be using the default ports, override them (`POSTGRES_PORT`, `FIRESTORE_EMULATOR_PORT`, `COSMOS_EMULATOR_PORT`, `COSMOS_EXPLORER_PORT`, `E2E_PORT`; see "Running Several Checkouts Side by Side" in `apps/web/README.md`) instead of stopping its containers or reusing its servers.
 - **Terraform (`infra/gcp/light/`, `infra/gcp/standard/`):** Keep HCL formatted per `terraform fmt`, pass `terraform validate`, enforce Artifact Registry cleanup policies, and keep the two-step Secret Manager bootstrap (`enable_secret_env_refs = false` -> add versions -> `true`).
 - **Rust (Tauri / `apps/api/`):** Follow `cargo`, `clippy`, and `rustfmt`.
 - **UI Components & Svelte Skills:** Use `shadcn-svelte` blocks (`sidebar-07`, `login-03`), `mode-watcher` for Light/Dark/System themes, and follow the local agent skills placed under `apps/web/.agents/skills/` (`shadcn-svelte`, `svelte-code-writer`, `svelte-core-bestpractices`).

@@ -31,12 +31,24 @@ const TEST_JWT_SECRET: &str = "integration-test-internal-api-jwt-secret-32-bytes
 /// Host port of the local PostgreSQL container: `POSTGRES_PORT` (the variable `compose.yaml` publishes
 /// the port with), or 5432. Keeps the default URLs below on this checkout's database when another
 /// checkout or worktree owns the default port.
-fn postgres_port() -> String {
-    env::var("POSTGRES_PORT")
-        .ok()
-        .map(|port| port.trim().to_string())
-        .filter(|port| !port.is_empty())
-        .unwrap_or_else(|| "5432".to_string())
+fn postgres_port() -> u16 {
+    match env::var("POSTGRES_PORT") {
+        Ok(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return 5432;
+            }
+            let port = trimmed.parse::<u16>().unwrap_or_else(|err| {
+                panic!("POSTGRES_PORT must be a valid TCP port (1-65535), got {trimmed:?}: {err}")
+            });
+            assert!(
+                port > 0,
+                "POSTGRES_PORT must be a valid TCP port (1-65535), got {trimmed:?}"
+            );
+            port
+        }
+        Err(_) => 5432,
+    }
 }
 
 fn local_database_url(user: &str, password: &str) -> String {
