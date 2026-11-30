@@ -443,6 +443,19 @@ export function buildSharedAuthOptions(config: ServerConfig) {
 	} satisfies AppAuthOptions;
 }
 
+/**
+ * Returns true when E2E password auth should back Better Auth with the Standard PostgreSQL `auth`
+ * schema session store instead of the default in-memory SQLite database.
+ */
+export function shouldUseStandardE2eSessionStore(config: ServerConfig): boolean {
+	return (
+		config.enableE2ePasswordAuth &&
+		config.architectureVariant === 'standard' &&
+		config.authDatabaseConfigured &&
+		config.authDatabaseUrl.trim().length > 0
+	);
+}
+
 async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 	assertProductionAuthSecret(config);
 
@@ -455,22 +468,41 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 	const sharedOptions = buildSharedAuthOptions(config);
 
 	if (config.enableE2ePasswordAuth) {
-		const { Database } = await import('bun:sqlite');
-		const sqlite = new Database(':memory:');
+		let database: BetterAuthOptions['database'];
+		let cookieCache: NonNullable<BetterAuthOptions['session']>['cookieCache'];
+
+		if (shouldUseStandardE2eSessionStore(config)) {
+			const sessionStore = await createAuthSessionStore(config);
+			cachedSessionStoreClose = sessionStore.close ?? null;
+			database = sessionStore.database;
+			cookieCache = sessionStore.cookieCacheEnabled
+				? {
+						enabled: true,
+						maxAge: 60 * 60 * 24 * 7,
+						strategy: 'jwe' as const
+					}
+				: {
+						enabled: false
+					};
+		} else {
+			const { Database } = await import('bun:sqlite');
+			database = new Database(':memory:');
+			cookieCache = {
+				enabled: true,
+				maxAge: 60 * 60 * 24 * 7,
+				strategy: 'jwe' as const
+			};
+		}
 
 		const options = {
 			...sharedOptions,
-			database: sqlite,
+			...(database ? { database } : {}),
 			emailAndPassword: {
 				enabled: true
 			},
 			session: {
 				expiresIn: 60 * 60 * 24 * 7,
-				cookieCache: {
-					enabled: true,
-					maxAge: 60 * 60 * 24 * 7,
-					strategy: 'jwe' as const
-				}
+				cookieCache
 			}
 		} satisfies AppAuthOptions;
 
@@ -479,17 +511,40 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 
 		const auth = betterAuth(options);
 
-		if (config.e2eTestEmail && config.e2eTestPassword) {
+		const e2eUsers = [
+			{
+				name: 'Local E2E User',
+				email: config.e2eTestEmail,
+				password: config.e2eTestPassword
+			},
+			...(config.e2eTestEmail2 && config.e2eTestPassword2
+				? [
+						{
+							name: 'Local E2E User 2',
+							email: config.e2eTestEmail2,
+							password: config.e2eTestPassword2
+						}
+					]
+				: [])
+		];
+
+		const { internalAdapter } = await auth.$context;
+		for (const user of e2eUsers) {
+			if (!user.email || !user.password) continue;
 			try {
 				await auth.api.signUpEmail({
 					body: {
-						name: 'Local E2E User',
-						email: config.e2eTestEmail,
-						password: config.e2eTestPassword
+						name: user.name,
+						email: user.email,
+						password: user.password
 					}
 				});
 			} catch {
-				// Ignore duplicate user error on hot reload
+				// Ignore duplicate user error on hot reload or reused auth DB
+			}
+			const existing = await internalAdapter.findUserByEmail(user.email);
+			if (existing && !existing.user.emailVerified) {
+				await internalAdapter.updateUser(existing.user.id, { emailVerified: true });
 			}
 		}
 
@@ -530,6 +585,7 @@ export async function getAuth(): Promise<AuthInstance> {
 		config.betterAuthSecretConfigured,
 		config.enableE2ePasswordAuth,
 		config.e2eTestEmail,
+		config.e2eTestEmail2 ?? '',
 		config.googleOAuthConfigured,
 		config.googleClientId,
 		config.cognitoConfigured,
@@ -542,6 +598,7 @@ export async function getAuth(): Promise<AuthInstance> {
 		config.microsoftTenantId,
 		config.microsoftAuthority,
 		config.ipAddressHeaders.join(','),
+		config.authDatabaseConfigured,
 		config.authDatabaseUrl
 	].join('|');
 

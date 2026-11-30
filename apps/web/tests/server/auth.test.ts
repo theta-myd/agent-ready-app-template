@@ -1,12 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedServerConfig } from '#lib/server/env.js';
 
-const { getServerConfigMock, createAuthSessionStoreMock } = vi.hoisted(() => ({
-	getServerConfigMock: vi.fn<() => ResolvedServerConfig>(),
-	createAuthSessionStoreMock: vi.fn(async () => ({
-		cookieCacheEnabled: true
-	}))
-}));
+const { getServerConfigMock, createAuthSessionStoreMock, runMigrationsMock, getMigrationsMock } =
+	vi.hoisted(() => {
+		const runMigrationsMock = vi.fn(async () => {});
+		return {
+			getServerConfigMock: vi.fn<() => ResolvedServerConfig>(),
+			createAuthSessionStoreMock: vi.fn(
+				async (): Promise<{
+					database?: unknown;
+					cookieCacheEnabled: boolean;
+					close?: () => Promise<void>;
+				}> => ({
+					cookieCacheEnabled: true
+				})
+			),
+			runMigrationsMock,
+			getMigrationsMock: vi.fn(async () => ({
+				runMigrations: runMigrationsMock
+			}))
+		};
+	});
 
 vi.mock('#lib/server/env.js', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/server/env.js')>();
@@ -20,6 +34,11 @@ vi.mock('#lib/server/backend.js', () => ({
 	createAuthSessionStore: createAuthSessionStoreMock
 }));
 
+vi.mock('better-auth/db/migration', () => ({
+	getMigrations: getMigrationsMock
+}));
+
+import { memoryAdapter } from 'better-auth/adapters/memory';
 import { getAccountCookie, setAccountCookie } from 'better-auth/cookies';
 import { isEmailAllowed } from '#lib/server/allowlist.js';
 import {
@@ -31,7 +50,8 @@ import {
 	buildSharedAuthOptions,
 	buildSocialProviders,
 	getAuth,
-	hasSignedInProvider
+	hasSignedInProvider,
+	shouldUseStandardE2eSessionStore
 } from '#lib/server/auth.js';
 
 function makeConfig(overrides: Partial<ResolvedServerConfig> = {}): ResolvedServerConfig {
@@ -892,5 +912,115 @@ describe('auth account linking and ID-token sign-in defaults', () => {
 		const after = await internalAdapter.findUserByEmail(email, { includeAccounts: true });
 		expect(after?.user.id).toBe(stored.user.id);
 		expect(after?.accounts).toHaveLength(1);
+	});
+});
+
+describe('Standard E2E session store selection', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		createAuthSessionStoreMock.mockResolvedValue({ cookieCacheEnabled: true });
+	});
+
+	it('uses the Standard session store only when E2E auth, Standard variant, and AUTH_DATABASE_URL are all configured', () => {
+		expect(
+			shouldUseStandardE2eSessionStore(
+				makeConfig({
+					architectureVariant: 'standard',
+					enableE2ePasswordAuth: true,
+					authDatabaseConfigured: true,
+					authDatabaseUrl: 'postgres://auth_user:pw@127.0.0.1:5432/app'
+				})
+			)
+		).toBe(true);
+
+		expect(
+			shouldUseStandardE2eSessionStore(
+				makeConfig({
+					architectureVariant: 'light',
+					enableE2ePasswordAuth: true,
+					authDatabaseConfigured: true,
+					authDatabaseUrl: 'postgres://auth_user:pw@127.0.0.1:5432/app'
+				})
+			)
+		).toBe(false);
+
+		expect(
+			shouldUseStandardE2eSessionStore(
+				makeConfig({
+					architectureVariant: 'standard',
+					enableE2ePasswordAuth: true,
+					authDatabaseConfigured: false,
+					authDatabaseUrl: ''
+				})
+			)
+		).toBe(false);
+
+		expect(
+			shouldUseStandardE2eSessionStore(
+				makeConfig({
+					architectureVariant: 'standard',
+					enableE2ePasswordAuth: false,
+					authDatabaseConfigured: true,
+					authDatabaseUrl: 'postgres://auth_user:pw@127.0.0.1:5432/app'
+				})
+			)
+		).toBe(false);
+	});
+
+	it('wires Standard E2E auth to createAuthSessionStore, disables cookieCache, runs migrations, seeds both verified users, and closes on rebuild', async () => {
+		const memoryDb: Record<string, unknown[]> = {
+			user: [],
+			session: [],
+			account: [],
+			verification: []
+		};
+		const closeMock = vi.fn(async () => {});
+		createAuthSessionStoreMock.mockResolvedValueOnce({
+			database: memoryAdapter(memoryDb),
+			cookieCacheEnabled: false,
+			close: closeMock
+		});
+
+		const standardE2eConfig = makeConfig({
+			architectureVariant: 'standard',
+			enableE2ePasswordAuth: true,
+			authDatabaseConfigured: true,
+			authDatabaseUrl: 'postgres://auth_user:pw@127.0.0.1:5432/app',
+			e2eTestEmail: 'e2e@example.com',
+			e2eTestPassword: 'e2e-password-1234',
+			e2eTestEmail2: 'e2e-2@example.com',
+			e2eTestPassword2: 'e2e-password-5678',
+			allowedEmails: ['e2e-2@example.com']
+		});
+		getServerConfigMock.mockReturnValue(standardE2eConfig);
+
+		const auth = await getAuth();
+
+		expect(createAuthSessionStoreMock).toHaveBeenCalledTimes(1);
+		expect(createAuthSessionStoreMock).toHaveBeenCalledWith(standardE2eConfig);
+		expect(getMigrationsMock).toHaveBeenCalledTimes(1);
+		expect(runMigrationsMock).toHaveBeenCalledTimes(1);
+		expect(auth.options.session?.cookieCache).toEqual({ enabled: false });
+		expect(auth.options.account).toBe(ACCOUNT_OPTIONS);
+		expect(auth.options.databaseHooks).toBe(AUTH_DATABASE_HOOKS);
+		expect(auth.options.disabledPaths).toEqual(buildDisabledAuthPaths(standardE2eConfig));
+
+		const { internalAdapter } = await auth.$context;
+		const user1 = await internalAdapter.findUserByEmail('e2e@example.com');
+		const user2 = await internalAdapter.findUserByEmail('e2e-2@example.com');
+		expect(user1?.user.emailVerified).toBe(true);
+		expect(user2?.user.emailVerified).toBe(true);
+		expect(user1?.user.id).not.toBe(user2?.user.id);
+		expect(isEmailAllowed(user1?.user.email, user1?.user.emailVerified, standardE2eConfig)).toBe(
+			true
+		);
+		expect(isEmailAllowed(user2?.user.email, user2?.user.emailVerified, standardE2eConfig)).toBe(
+			true
+		);
+
+		// Rebuilding auth with a different config closes the prior Standard session store cleanly.
+		getServerConfigMock.mockReturnValue(makeConfig());
+		await getAuth();
+		expect(closeMock).toHaveBeenCalledTimes(1);
 	});
 });

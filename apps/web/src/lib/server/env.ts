@@ -34,6 +34,8 @@ export interface ServerConfig {
 	enableE2ePasswordAuth: boolean;
 	e2eTestEmail: string;
 	e2eTestPassword: string;
+	e2eTestEmail2?: string;
+	e2eTestPassword2?: string;
 	/** `ENABLE_MOCK_SCREENS=true`: serve fixture states (`?state=`, `/mock`); see `assertMockScreensAllowed`. */
 	enableMockScreens?: boolean;
 	/** Deployment stage (`APP_STAGE`, e.g. `dev` / `prod`); empty when unset. */
@@ -200,6 +202,8 @@ export function getServerConfig(): ResolvedServerConfig {
 		enableE2ePasswordAuth: readEnv('ENABLE_E2E_PASSWORD_AUTH').toLowerCase() === 'true',
 		e2eTestEmail: readEnv('E2E_TEST_EMAIL').toLowerCase() || 'e2e@example.com',
 		e2eTestPassword: readEnv('E2E_TEST_PASSWORD'),
+		e2eTestEmail2: readEnv('E2E_TEST_EMAIL_2').toLowerCase(),
+		e2eTestPassword2: readEnv('E2E_TEST_PASSWORD_2'),
 		enableMockScreens: readEnv('ENABLE_MOCK_SCREENS').toLowerCase() === 'true',
 		appStage: readEnv('APP_STAGE'),
 		googleCloudProject: readEnv('GOOGLE_CLOUD_PROJECT'),

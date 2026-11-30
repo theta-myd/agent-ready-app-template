@@ -147,6 +147,34 @@ bun run --bun build
 
 Test runs also write machine-readable reports under `test-reports/` (git-ignored), so coding agents and CI can read results without parsing console output: `test:unit` writes the Vitest JSON report to `test-reports/unit.json`, `test:e2e` writes the Playwright JSON report to `test-reports/e2e.json`, and `test:mock` writes `test-reports/mock.json` plus the screenshots under `test-reports/mock/`.
 
+### Standard Full-Stack E2E Tests (BFF + Rust API + PostgreSQL)
+
+By default, `bun run test:e2e` runs in Light mode with Better Auth backed by an in-memory SQLite database (no external services required) and skips `e2e/standard.spec.ts`. To run the full Standard suite — exercising browser sign-in against the PostgreSQL `auth` schema, internal HS256 JWT forwarding, Rust Connect RPC TODO CRUD, and cross-tenant PostgreSQL RLS isolation:
+
+```bash
+# 1. Start local PostgreSQL 18 (from repo root)
+docker compose --profile standard up -d postgres
+
+# 2. Run migrations & start the Rust API in another terminal (from apps/api/)
+DATABASE_URL=postgres://migrator:local-dev-migrator-password@127.0.0.1:5432/app \
+  cargo run -- --migrate-only
+DATABASE_URL=postgres://app_user:local-dev-app-password@127.0.0.1:5432/app \
+  INTERNAL_API_JWT_SECRET=local-e2e-internal-jwt-secret-minimum-32-bytes \
+  PORT=8080 \
+  cargo run
+
+# 3. Build and run the full Playwright E2E suite against the Standard stack (from apps/web/)
+bun run --bun build
+ARCHITECTURE_VARIANT=standard \
+  AUTH_DATABASE_URL=postgres://auth_user:local-dev-auth-password@127.0.0.1:5432/app \
+  API_BASE_URL=http://127.0.0.1:8080 \
+  INTERNAL_API_JWT_SECRET=local-e2e-internal-jwt-secret-minimum-32-bytes \
+  STANDARD_E2E_REQUIRED=true \
+  bun run test:e2e
+```
+
+When `ARCHITECTURE_VARIANT=standard` and `AUTH_DATABASE_URL` are both set alongside `ENABLE_E2E_PASSWORD_AUTH=true`, `src/lib/server/auth.ts` connects Better Auth to the PostgreSQL `auth` schema (instead of `:memory:` SQLite), runs Better Auth schema migrations, and seeds both fixed E2E test accounts (`e2e@example.com` and `e2e-2@example.com`) so `e2e/standard.spec.ts` can verify tenant isolation across two distinct users.
+
 ## Mock Screens (Screen-State Previews)
 
 Behind the development-only flag `ENABLE_MOCK_SCREENS=true`, every screen can be opened in each of its UI states (empty, filled, validation error, …) from fixture data, listed on one index page, and captured as screenshots. The same page later serves real data without being rewritten.
