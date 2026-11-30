@@ -161,7 +161,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				'*credentials*.json',
 				'*-sa-key.json',
 				'*service-account*.json',
-				'!certs/rds-global-bundle.pem'
+				'!certs/rds-global-bundle.pem',
+				'!certs/azure-pg-root-ca.pem'
 			]) {
 				expect(webIgnore.split('\n')).toContain(pattern);
 			}
@@ -410,6 +411,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(apiIgnore).toContain('target/');
 			expect(apiIgnore).toContain('*-sa-key.json');
 			expect(apiIgnore).toContain('!certs/rds-global-bundle.pem');
+			expect(apiIgnore).toContain('!certs/azure-pg-root-ca.pem');
 			expect(
 				readFileSync(join(destDir, 'apps/desktop/.gitignore'), 'utf8').split('\n')
 			).toContain('src-tauri/target/');

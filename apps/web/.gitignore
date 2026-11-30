@@ -30,8 +30,9 @@ playwright-report/
 *credentials*.json
 *-sa-key.json
 *service-account*.json
-# Public AWS RDS CA bundle shipped with the template (not a secret)
+# Public cloud DB CA bundles shipped with the template (not secrets)
 !certs/rds-global-bundle.pem
+!certs/azure-pg-root-ca.pem
 
 # OS / editors
 .DS_Store
