@@ -236,10 +236,7 @@ export function resolveOptionalActiveTenant(
 	return getBackendAdapter(config).resolveOptionalActiveTenant(user, preferredTenantId, config);
 }
 
-export function formatBackendError(
-	err: unknown,
-	config: ServerConfig = getServerConfig()
-): string {
+export function formatBackendError(err: unknown, config: ServerConfig = getServerConfig()): string {
 	return getBackendAdapter(config).formatError(err, config);
 }
 `;
@@ -297,10 +294,7 @@ export function resolveOptionalActiveTenant(
 	return getBackendAdapter(config).resolveOptionalActiveTenant(user, preferredTenantId, config);
 }
 
-export function formatBackendError(
-	err: unknown,
-	config: ServerConfig = getServerConfig()
-): string {
+export function formatBackendError(err: unknown, config: ServerConfig = getServerConfig()): string {
 	return getBackendAdapter(config).formatError(err, config);
 }
 `;
