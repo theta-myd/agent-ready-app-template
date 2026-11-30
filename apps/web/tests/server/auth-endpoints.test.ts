@@ -141,12 +141,7 @@ describe('auth HTTP endpoint allowlist and Better Auth endpoint enumeration', ()
 			{
 				name: 'production-like',
 				config: makeConfig({ ...VALID_GOOGLE, ...VALID_COGNITO, ...VALID_MICROSOFT }),
-				expectedAllowedTemplates: new Set([
-					'/sign-in/social',
-					'/callback/:id',
-					'/error',
-					'/get-session'
-				]),
+				expectedAllowedTemplates: new Set(['/sign-in/social', '/callback/:id', '/error']),
 				emailAndPassword: false
 			},
 			{
@@ -161,7 +156,6 @@ describe('auth HTTP endpoint allowlist and Better Auth endpoint enumeration', ()
 					'/sign-in/social',
 					'/callback/:id',
 					'/error',
-					'/get-session',
 					'/sign-in/email'
 				]),
 				emailAndPassword: true
@@ -319,11 +313,11 @@ describe('auth HTTP endpoint allowlist and Better Auth endpoint enumeration', ()
 		for (const path of [
 			'/api/auth/sign-in/social',
 			'/api/auth/callback/google',
-			'/api/auth/error',
-			'/api/auth/get-session'
+			'/api/auth/error'
 		]) {
 			expect(isAllowedAuthHttpPath(path, prodConfig), path).toBe(true);
 		}
+		expect(isAllowedAuthHttpPath('/api/auth/get-session', prodConfig)).toBe(false);
 		expect(isAllowedAuthHttpPath('/api/auth/sign-in/email', prodConfig)).toBe(false);
 
 		const socialStart = await prodAuth.handler(
@@ -338,8 +332,9 @@ describe('auth HTTP endpoint allowlist and Better Auth endpoint enumeration', ()
 		const errorPage = await prodAuth.handler(new Request(`${APP_ORIGIN}/api/auth/error`));
 		expect(errorPage.status).toBe(200);
 
+		// The session is read on the server only; the HTTP endpoint would expose the session token.
 		const sessionRes = await prodAuth.handler(new Request(`${APP_ORIGIN}/api/auth/get-session`));
-		expect(sessionRes.status).toBe(200);
+		expect(sessionRes.status).toBe(404);
 
 		const blockedEmail = await prodAuth.handler(
 			new Request(`${APP_ORIGIN}/api/auth/sign-in/email`, {

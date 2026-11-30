@@ -112,8 +112,7 @@ describe('hooks.server handle', () => {
 		for (const path of [
 			'/api/auth/sign-in/social',
 			'/api/auth/callback/google',
-			'/api/auth/error',
-			'/api/auth/get-session'
+			'/api/auth/error'
 		]) {
 			const response = await handle({
 				event: makeEvent(path) as unknown as Parameters<Handle>[0]['event'],
@@ -123,7 +122,7 @@ describe('hooks.server handle', () => {
 			expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 			expect(response.headers.get('cache-control')).toBe('no-store');
 		}
-		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(4);
+		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(3);
 		expect(getSessionMock).not.toHaveBeenCalled();
 
 		// `/api/auth/sign-in/email` is allowed only when E2E password auth is enabled.
@@ -133,7 +132,7 @@ describe('hooks.server handle', () => {
 			resolve
 		});
 		expect(e2eSignIn.status).toBe(200);
-		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(5);
+		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(4);
 	});
 
 	it('returns 404 JSON with security headers for disallowed /api/auth* paths before svelteKitHandler', async () => {
@@ -145,6 +144,11 @@ describe('hooks.server handle', () => {
 			'/api/auth/callback/unknown',
 			'/api/auth/callback/google/extra',
 			'/api/auth/get-access-token',
+			'/api/auth/get-session',
+			// The allowlist matches the exact pathname: no slash collapsing, trailing slash or decoding
+			'/api/auth//sign-in/social',
+			'/api/auth/sign-in/social/',
+			'/api/auth/sign%2Din/social',
 			'/api/auth/refresh-token',
 			'/api/auth/account-info',
 			'/api/auth/list-sessions',

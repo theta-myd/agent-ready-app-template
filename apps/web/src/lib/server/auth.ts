@@ -26,12 +26,16 @@ const CALLBACK_PATH_PREFIX = '/callback/';
  *
  * - `/sign-in/social`: starts the OAuth authorization code redirect flow from `/login`.
  * - `/error`: Better Auth fallback error page when an OAuth callback has no valid sign-in state.
- * - `/get-session`: non-secret session summary for `better-auth/svelte` client helpers.
+ *
+ * `/get-session` is intentionally omitted: its response carries the session record, including the
+ * session token, so it would hand the value of the HttpOnly session cookie to page scripts. The
+ * app reads the session on the server (`auth.api.getSession` in `hooks.server.ts`) and has no
+ * client-side caller. A project that adds `useSession()` must open it here deliberately.
  *
  * Sign-out is intentionally omitted: browsers submit `POST /logout`, which calls server-side
  * `auth.api.signOut` so Cognito Managed Login logout is never bypassed.
  */
-const ALWAYS_ALLOWED_AUTH_PATHS = new Set<string>(['/sign-in/social', '/error', '/get-session']);
+const ALWAYS_ALLOWED_AUTH_PATHS = new Set<string>(['/sign-in/social', '/error']);
 
 /**
  * Better Auth subpaths exposed over HTTP only when `ENABLE_E2E_PASSWORD_AUTH=true`.
@@ -52,6 +56,7 @@ const ALWAYS_DISABLED_AUTH_PATHS = [
 	'/delete-user',
 	'/delete-user/callback',
 	'/get-access-token',
+	'/get-session',
 	'/link-social',
 	'/list-accounts',
 	'/list-sessions',
@@ -111,6 +116,50 @@ export const AUTH_DATABASE_HOOKS = {
 			before: async (account) => ({
 				data: {
 					...account,
+					idToken: null
+				}
+			})
+		}
+	}
+} satisfies NonNullable<BetterAuthOptions['databaseHooks']>;
+
+/**
+ * Account options of the stateless configuration (no database: the Light variant).
+ *
+ * Without a database the account lives in the encrypted `account_data` cookie, which the browser
+ * sends with every request. Provider tokens in that cookie would be kept on the client rather than
+ * protected at rest, and the encrypted form roughly doubles their length, which pushes the request
+ * headers towards the limits of proxies and HTTP servers. None of this template's flows read the
+ * provider tokens after the OAuth callback, so the stateless configuration keeps them out:
+ *
+ * - `updateAccountOnSignIn: false` stops Better Auth from merging the fresh tokens of a repeated
+ *   sign-in into the cookie (that merge happens before the database hooks run).
+ * - `STATELESS_AUTH_DATABASE_HOOKS` removes all three tokens when the account is first created.
+ */
+export const STATELESS_ACCOUNT_OPTIONS = {
+	...ACCOUNT_OPTIONS,
+	updateAccountOnSignIn: false
+} satisfies NonNullable<BetterAuthOptions['account']>;
+
+/** Database hooks of the stateless configuration: no provider token reaches the account cookie. */
+export const STATELESS_AUTH_DATABASE_HOOKS = {
+	account: {
+		create: {
+			before: async (account) => ({
+				data: {
+					...account,
+					accessToken: null,
+					refreshToken: null,
+					idToken: null
+				}
+			})
+		},
+		update: {
+			before: async (account) => ({
+				data: {
+					...account,
+					accessToken: null,
+					refreshToken: null,
 					idToken: null
 				}
 			})
@@ -452,7 +501,9 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 
 	const options: BetterAuthOptions = {
 		...sharedOptions,
-		...(sessionStore.database ? { database: sessionStore.database } : {}),
+		...(sessionStore.database
+			? { database: sessionStore.database }
+			: { account: STATELESS_ACCOUNT_OPTIONS, databaseHooks: STATELESS_AUTH_DATABASE_HOOKS }),
 		session: {
 			expiresIn: 60 * 60 * 24 * 7,
 			cookieCache: sessionStore.cookieCacheEnabled
