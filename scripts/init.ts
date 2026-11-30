@@ -1823,6 +1823,43 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				'Lock Light BFF adapter to Amazon Aurora DSQL only',
 				() => writeTextFile(lightIndexPath, awsLightIndexTs())
 			);
+
+			// The generated compose.yaml has a single `postgres` service and no profiles.
+			for (const relPath of [
+				'apps/web/src/lib/server/light/aws/dsql.ts',
+				'apps/web/tests/server/light/dsql.test.ts',
+				'apps/web/messages/en.json',
+				'apps/web/messages/ja.json'
+			]) {
+				const fullPath = join(root, relPath);
+				if (!existsSync(fullPath)) continue;
+				addWrite(relPath, 'Point local PostgreSQL hints at "docker compose up -d"', () => {
+					const src = readFileSync(fullPath, 'utf8');
+					writeFileSync(
+						fullPath,
+						src.replaceAll(
+							'docker compose --profile aws-light up -d postgres-dsql',
+							'docker compose up -d'
+						),
+						'utf8'
+					);
+				});
+			}
+
+			const webReadmePath = join(root, 'apps/web/README.md');
+			if (existsSync(webReadmePath)) {
+				addWrite('apps/web/README.md', 'Describe the local PostgreSQL 18 in Light Mode', () => {
+					const src = readFileSync(webReadmePath, 'utf8');
+					writeFileSync(
+						webReadmePath,
+						src.replace(
+							'# 1. Start the local Firestore Emulator from repo root',
+							'# 1. Start local PostgreSQL 18 (local Aurora DSQL substitute) from repo root'
+						),
+						'utf8'
+					);
+				});
+			}
 		} else if (options.cloud === 'azure') {
 			addDelete('apps/web/src/lib/server/light/gcp', 'Remove GCP Firestore Light adapter');
 			addDelete('apps/web/src/lib/server/light/aws', 'Remove AWS Aurora DSQL Light adapter');

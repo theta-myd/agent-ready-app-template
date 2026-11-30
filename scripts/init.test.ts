@@ -481,6 +481,31 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(compose).not.toContain('initdb.d');
 			expect(compose).not.toContain('profiles:');
 
+			// Local PostgreSQL hints match the generated compose.yaml (single `postgres` service, no profiles)
+			const dsqlSrc = readFileSync(
+				join(tempRoot, 'apps/web/src/lib/server/light/aws/dsql.ts'),
+				'utf8'
+			);
+			expect(dsqlSrc).toContain('Start it with "docker compose up -d"');
+			for (const rel of ['apps/web/messages/en.json', 'apps/web/messages/ja.json']) {
+				const messages: Record<string, string> = JSON.parse(
+					readFileSync(join(tempRoot, rel), 'utf8')
+				);
+				expect(messages.todos_unconfigured_dsql_desc).toContain('docker compose up -d');
+			}
+			for (const rel of [
+				'apps/web/src/lib/server/light/aws/dsql.ts',
+				'apps/web/tests/server/light/dsql.test.ts',
+				'apps/web/messages/en.json',
+				'apps/web/messages/ja.json',
+				'apps/web/README.md'
+			]) {
+				expect(readFileSync(join(tempRoot, rel), 'utf8')).not.toContain('--profile aws-light');
+			}
+			const webReadme = readFileSync(join(tempRoot, 'apps/web/README.md'), 'utf8');
+			expect(webReadme).toContain('# 1. Start local PostgreSQL 18 (local Aurora DSQL substitute)');
+			expect(webReadme).not.toContain('# 1. Start the local Firestore Emulator');
+
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
 			expect(envExample).toContain('LIGHT_DATASTORE=dsql');
 			expect(envExample).toContain('DATABASE_AUTH=local');
