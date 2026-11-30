@@ -1521,11 +1521,14 @@ export function syncWebLockfile(
 				: result.stderr?.trim() ||
 					result.stdout?.trim() ||
 					`exit code ${result.exitCode ?? 'unknown'}`;
+	// `bun install` prints progress lines ("Resolving dependencies", ...) before the failure, so the
+	// first line rarely says what went wrong. Prefer the first `error:` line, then the last line.
+	const detailLines = rawDetail
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter((line) => line.length > 0);
 	const detail =
-		rawDetail
-			.split(/\r?\n/)
-			.map((line) => line.trim())
-			.find((line) => line.length > 0) ?? rawDetail;
+		detailLines.find((line) => /^error\b/i.test(line)) ?? detailLines.at(-1) ?? rawDetail;
 
 	return {
 		status: 'failed',

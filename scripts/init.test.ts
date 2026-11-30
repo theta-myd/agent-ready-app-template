@@ -12,7 +12,7 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
 	parseCliArgs,
 	runInit,
@@ -1325,6 +1325,34 @@ describe('syncWebLockfile', () => {
 		}
 	});
 
+	it('keeps a node_modules directory that existed before the lockfile refresh', () => {
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-lock-keep-')));
+		try {
+			writeFileSync(join(dir, 'package.json'), '{"name":"demo"}\n', 'utf8');
+			writeFileSync(join(dir, 'bun.lock'), '{}\n', 'utf8');
+			const marker = join(dir, 'node_modules', 'installed-package', 'index.js');
+			mkdirSync(dirname(marker), { recursive: true });
+			writeFileSync(marker, 'export {};\n', 'utf8');
+
+			const ok = syncWebLockfile(dir, {
+				runCommand: (_cmd, cwd) => {
+					mkdirSync(join(cwd, 'node_modules', '.cache'), { recursive: true });
+					return { exitCode: 0 };
+				}
+			});
+			expect(ok).toEqual({ status: 'synced' });
+			expect(existsSync(marker)).toBe(true);
+
+			const failed = syncWebLockfile(dir, {
+				runCommand: () => ({ exitCode: 1, stderr: 'error: x' })
+			});
+			expect(failed.status).toBe('failed');
+			expect(existsSync(marker)).toBe(true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it('returns a warning without throwing when the lockfile command fails or throws', () => {
 		const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-lock-fail-')));
 		try {
@@ -1341,6 +1369,29 @@ describe('syncWebLockfile', () => {
 			expect(nonZero.warning).toContain('apps/web/bun.lock');
 			expect(nonZero.warning).toContain('error: registry unreachable');
 			expect(nonZero.warning).toContain('cd apps/web && bun install');
+
+			// Real `bun install` output: progress lines first, the cause on a later `error:` line.
+			const withProgress = syncWebLockfile(dir, {
+				runCommand: () => ({
+					exitCode: 1,
+					stdout: 'bun install v1.3.0 (abcdef12)\n',
+					stderr:
+						'Resolving dependencies\nResolved, downloaded and extracted [6]\nerror: ConnectionRefused downloading package manifest left-pad\nerror: left-pad@^1.3.0 failed to resolve\n'
+				})
+			});
+			expect(withProgress.status).toBe('failed');
+			expect(withProgress.warning).toContain(
+				'(error: ConnectionRefused downloading package manifest left-pad)'
+			);
+			expect(withProgress.warning).not.toContain('Resolving dependencies');
+
+			const noErrorLine = syncWebLockfile(dir, {
+				runCommand: () => ({
+					exitCode: 1,
+					stderr: 'Resolving dependencies\nlockfile is corrupt\n'
+				})
+			});
+			expect(noErrorLine.warning).toContain('(lockfile is corrupt)');
 
 			const thrown = syncWebLockfile(dir, {
 				runCommand: () => {
