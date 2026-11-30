@@ -71,6 +71,20 @@ function collectSourceFiles(dir: string): string[] {
 	return out;
 }
 
+function collectRustFiles(dir: string): string[] {
+	const out: string[] = [];
+	if (!existsSync(dir)) return out;
+	for (const entry of readdirSync(dir)) {
+		const full = join(dir, entry);
+		if (statSync(full).isDirectory()) {
+			out.push(...collectRustFiles(full));
+		} else if (entry.endsWith('.rs')) {
+			out.push(full);
+		}
+	}
+	return out;
+}
+
 /** The rewritten `vite.config.ts` must keep the Paraglide plugin: `src/lib/paraglide/` is gitignored and only the plugin regenerates it for a plain `vite build` / `vite dev`. */
 function expectParaglideVitePlugin(root: string): void {
 	const viteConfig = readFileSync(join(root, 'apps/web/vite.config.ts'), 'utf8');
@@ -283,6 +297,16 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(readFileSync(join(tempRoot, 'apps/api/Cargo.lock'), 'utf8')).toContain(
 				'name = "demo-std-app-api"'
 			);
+			// The renamed package's library crate is `demo_std_app_api`; Rust sources must import it by that name.
+			expect(readFileSync(join(tempRoot, 'apps/api/src/main.rs'), 'utf8')).toContain(
+				'use demo_std_app_api::'
+			);
+			expect(readFileSync(join(tempRoot, 'apps/api/tests/rls_integration.rs'), 'utf8')).toContain(
+				'use demo_std_app_api::'
+			);
+			for (const file of collectRustFiles(join(tempRoot, 'apps/api'))) {
+				expect(readFileSync(file, 'utf8')).not.toContain('agent_ready_app_api');
+			}
 			expect(readFileSync(join(tempRoot, 'apps/api/Dockerfile'), 'utf8')).toContain(
 				'/app/demo-std-app-api'
 			);
