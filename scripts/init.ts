@@ -880,9 +880,9 @@ ARCHITECTURE_VARIANT=standard
 
 # Standard Architecture (Better Auth PG pool + internal Rust Connect RPC API on Azure Container Apps)
 # Local PostgreSQL from compose.yaml:
-AUTH_DATABASE_URL=postgres://auth_user:CHANGE_ME_LOCAL_DEV_AUTH_PASSWORD@localhost:5432/app
+AUTH_DATABASE_URL=postgres://auth_user:local-dev-auth-password@localhost:5432/app
 API_BASE_URL=http://localhost:8080
-INTERNAL_API_JWT_SECRET=CHANGE_ME_GENERATE_32_BYTE_INTERNAL_JWT_SECRET
+INTERNAL_API_JWT_SECRET=CHANGE_ME_LOCAL_DEV_INTERNAL_API_JWT_SECRET_32_BYTES_MIN
 `;
 	}
 
@@ -982,9 +982,9 @@ ARCHITECTURE_VARIANT=standard
 
 # Standard Architecture (Better Auth PG pool + internal Rust Connect RPC API via ECS Service Connect)
 # Local PostgreSQL from compose.yaml:
-AUTH_DATABASE_URL=postgres://auth_user:CHANGE_ME_LOCAL_DEV_AUTH_PASSWORD@localhost:5432/app
+AUTH_DATABASE_URL=postgres://auth_user:local-dev-auth-password@localhost:5432/app
 API_BASE_URL=http://localhost:8080
-INTERNAL_API_JWT_SECRET=CHANGE_ME_GENERATE_32_BYTE_INTERNAL_JWT_SECRET
+INTERNAL_API_JWT_SECRET=CHANGE_ME_LOCAL_DEV_INTERNAL_API_JWT_SECRET_32_BYTES_MIN
 `;
 	}
 
@@ -1028,10 +1028,10 @@ ARCHITECTURE_VARIANT=standard
 
 # Standard Architecture (Better Auth PG pool + internal Rust Connect RPC API)
 # Local PostgreSQL from compose.yaml:
-AUTH_DATABASE_URL=postgres://auth_user:CHANGE_ME_LOCAL_DEV_AUTH_PASSWORD@localhost:5432/app
+AUTH_DATABASE_URL=postgres://auth_user:local-dev-auth-password@localhost:5432/app
 API_BASE_URL=http://localhost:8080
 API_AUDIENCE=
-INTERNAL_API_JWT_SECRET=CHANGE_ME_GENERATE_32_BYTE_INTERNAL_JWT_SECRET
+INTERNAL_API_JWT_SECRET=CHANGE_ME_LOCAL_DEV_INTERNAL_API_JWT_SECRET_32_BYTES_MIN
 `;
 	}
 
