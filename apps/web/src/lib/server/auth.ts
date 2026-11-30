@@ -443,16 +443,26 @@ export function buildSharedAuthOptions(config: ServerConfig) {
 	} satisfies AppAuthOptions;
 }
 
+function hasStandardAuthDatabase(config: ServerConfig): boolean {
+	return (
+		config.architectureVariant === 'standard' &&
+		config.authDatabaseConfigured &&
+		config.authDatabaseUrl.trim().length > 0
+	);
+}
+
 /**
  * Returns true when E2E password auth should back Better Auth with the Standard PostgreSQL `auth`
- * schema session store instead of the default in-memory SQLite database.
+ * schema session store instead of the default in-memory SQLite database. This needs the explicit
+ * opt-in `E2E_AUTH_STORE=postgres` (passed only by the Playwright Standard full-stack run), so a
+ * Standard deployment or local `.env` with E2E password auth on never runs migrations against, or
+ * seeds the fixed E2E accounts into, its auth database.
  */
 export function shouldUseStandardE2eSessionStore(config: ServerConfig): boolean {
 	return (
 		config.enableE2ePasswordAuth &&
-		config.architectureVariant === 'standard' &&
-		config.authDatabaseConfigured &&
-		config.authDatabaseUrl.trim().length > 0
+		config.e2eAuthStore === 'postgres' &&
+		hasStandardAuthDatabase(config)
 	);
 }
 
@@ -468,12 +478,20 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 	const sharedOptions = buildSharedAuthOptions(config);
 
 	if (config.enableE2ePasswordAuth) {
+		if (config.e2eAuthStore === 'postgres' && !hasStandardAuthDatabase(config)) {
+			throw new Error(
+				'E2E_AUTH_STORE=postgres requires ARCHITECTURE_VARIANT=standard and AUTH_DATABASE_URL.'
+			);
+		}
+
 		let database: BetterAuthOptions['database'];
 		let cookieCache: NonNullable<BetterAuthOptions['session']>['cookieCache'];
+		let closeSessionStore: (() => Promise<void>) | null = null;
 
 		if (shouldUseStandardE2eSessionStore(config)) {
 			const sessionStore = await createAuthSessionStore(config);
-			cachedSessionStoreClose = sessionStore.close ?? null;
+			closeSessionStore = sessionStore.close ?? null;
+			cachedSessionStoreClose = closeSessionStore;
 			database = sessionStore.database;
 			cookieCache = sessionStore.cookieCacheEnabled
 				? {
@@ -506,49 +524,58 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 			}
 		} satisfies AppAuthOptions;
 
-		const { runMigrations } = await getMigrations(options);
-		await runMigrations();
+		try {
+			const { runMigrations } = await getMigrations(options);
+			await runMigrations();
 
-		const auth = betterAuth(options);
+			const auth = betterAuth(options);
 
-		const e2eUsers = [
-			{
-				name: 'Local E2E User',
-				email: config.e2eTestEmail,
-				password: config.e2eTestPassword
-			},
-			...(config.e2eTestEmail2 && config.e2eTestPassword2
-				? [
-						{
-							name: 'Local E2E User 2',
-							email: config.e2eTestEmail2,
-							password: config.e2eTestPassword2
+			const e2eUsers = [
+				{
+					name: 'Local E2E User',
+					email: config.e2eTestEmail,
+					password: config.e2eTestPassword
+				},
+				...(config.e2eTestEmail2 && config.e2eTestPassword2
+					? [
+							{
+								name: 'Local E2E User 2',
+								email: config.e2eTestEmail2,
+								password: config.e2eTestPassword2
+							}
+						]
+					: [])
+			];
+
+			const { internalAdapter } = await auth.$context;
+			for (const user of e2eUsers) {
+				if (!user.email || !user.password) continue;
+				try {
+					await auth.api.signUpEmail({
+						body: {
+							name: user.name,
+							email: user.email,
+							password: user.password
 						}
-					]
-				: [])
-		];
+					});
+				} catch {
+					// Ignore duplicate user error on hot reload or reused auth DB
+				}
+				const existing = await internalAdapter.findUserByEmail(user.email);
+				if (existing && !existing.user.emailVerified) {
+					await internalAdapter.updateUser(existing.user.id, { emailVerified: true });
+				}
+			}
 
-		const { internalAdapter } = await auth.$context;
-		for (const user of e2eUsers) {
-			if (!user.email || !user.password) continue;
-			try {
-				await auth.api.signUpEmail({
-					body: {
-						name: user.name,
-						email: user.email,
-						password: user.password
-					}
-				});
-			} catch {
-				// Ignore duplicate user error on hot reload or reused auth DB
+			return auth as unknown as AuthInstance;
+		} catch (error) {
+			// Do not leak the PostgreSQL pool when migrations or seeding fail.
+			if (closeSessionStore) {
+				cachedSessionStoreClose = null;
+				await closeSessionStore().catch(() => {});
 			}
-			const existing = await internalAdapter.findUserByEmail(user.email);
-			if (existing && !existing.user.emailVerified) {
-				await internalAdapter.updateUser(existing.user.id, { emailVerified: true });
-			}
+			throw error;
 		}
-
-		return auth as unknown as AuthInstance;
 	}
 
 	const sessionStore = await createAuthSessionStore(config);
@@ -586,6 +613,7 @@ export async function getAuth(): Promise<AuthInstance> {
 		config.enableE2ePasswordAuth,
 		config.e2eTestEmail,
 		config.e2eTestEmail2 ?? '',
+		config.e2eAuthStore ?? 'memory',
 		config.googleOAuthConfigured,
 		config.googleClientId,
 		config.cognitoConfigured,

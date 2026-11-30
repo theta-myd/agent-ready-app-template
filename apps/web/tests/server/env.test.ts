@@ -26,6 +26,7 @@ const envMock = vi.hoisted(() => ({
 	E2E_TEST_PASSWORD: undefined as string | undefined,
 	E2E_TEST_EMAIL_2: undefined as string | undefined,
 	E2E_TEST_PASSWORD_2: undefined as string | undefined,
+	E2E_AUTH_STORE: undefined as string | undefined,
 	ENABLE_MOCK_SCREENS: undefined as string | undefined,
 	APP_STAGE: undefined as string | undefined,
 	GOOGLE_CLOUD_PROJECT: undefined as string | undefined,
@@ -82,6 +83,7 @@ describe('getServerConfig', () => {
 		expect(config.e2eTestEmail).toBe('e2e@example.com');
 		expect(config.e2eTestEmail2).toBe('');
 		expect(config.e2eTestPassword2).toBe('');
+		expect(config.e2eAuthStore).toBe('memory');
 		expect(config.enableMockScreens).toBe(false);
 		expect(config.appStage).toBe('');
 		expect(config.authDatabaseConfigured).toBe(false);
@@ -232,6 +234,17 @@ describe('getServerConfig', () => {
 
 		resetEnv({ AUTH_ACCESS_MODE: 'unknown-mode' });
 		expect(getServerConfig().authAccessMode).toBe('allowlist');
+	});
+
+	it('selects the postgres E2E auth store only for E2E_AUTH_STORE=postgres (any case, trimmed)', () => {
+		for (const value of ['postgres', 'POSTGRES', ' Postgres ']) {
+			resetEnv({ E2E_AUTH_STORE: value });
+			expect(getServerConfig().e2eAuthStore).toBe('postgres');
+		}
+		for (const value of [undefined, '', 'memory', 'sqlite', 'pg', 'postgresql', 'true']) {
+			resetEnv({ E2E_AUTH_STORE: value });
+			expect(getServerConfig().e2eAuthStore).toBe('memory');
+		}
 	});
 
 	it('parses Standard architecture config and defaults API_AUDIENCE for https:// API_BASE_URL', () => {

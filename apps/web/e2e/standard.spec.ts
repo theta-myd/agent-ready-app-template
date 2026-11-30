@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
-import { envFileValue } from './env-file';
 import { AppShellPage } from './pages/app-shell-page';
 import { LoginPage } from './pages/login-page';
 import { E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './test-account';
@@ -11,32 +8,6 @@ import { E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './test-account';
 const E2E_TEST_EMAIL_2 = 'e2e-2@example.com';
 const E2E_TEST_PASSWORD_2 = 'e2e-local-password-5678';
 const SIGN_IN_PATH = '/api/auth/sign-in/email';
-
-type Architecture = 'light' | 'standard';
-
-function expectedArchitecture(): Architecture {
-	const hasAdapter = (variant: Architecture) =>
-		existsSync(fileURLToPath(new URL(`../src/lib/server/${variant}`, import.meta.url)));
-	const hasLight = hasAdapter('light');
-	if (hasLight !== hasAdapter('standard')) {
-		return hasLight ? 'light' : 'standard';
-	}
-	const raw =
-		process.env.ARCHITECTURE_VARIANT?.trim() || envFileValue('ARCHITECTURE_VARIANT') || '';
-	return raw.trim().toLowerCase() === 'standard' ? 'standard' : 'light';
-}
-
-function hasStandardBackendConfigured(): boolean {
-	const apiBaseUrl = process.env.API_BASE_URL?.trim() || envFileValue('API_BASE_URL') || '';
-	const authDatabaseUrl =
-		process.env.AUTH_DATABASE_URL?.trim() || envFileValue('AUTH_DATABASE_URL') || '';
-	return (
-		apiBaseUrl.length > 0 &&
-		!apiBaseUrl.includes('CHANGE_ME') &&
-		authDatabaseUrl.length > 0 &&
-		!authDatabaseUrl.includes('CHANGE_ME')
-	);
-}
 
 /**
  * Signs in via `/login` with retry on Better Auth's default email sign-in rate limit (3 per 10s),
@@ -59,14 +30,14 @@ async function signInWithRetry(page: Page, email: string, password: string): Pro
 	await expect(page).toHaveURL(/\/$/);
 }
 
-const ARCHITECTURE = expectedArchitecture();
-const STANDARD_BACKEND_CONFIGURED = hasStandardBackendConfigured();
+// Same switch as playwright.config.ts: only an explicit STANDARD_E2E_REQUIRED=true run starts the server
+// against the PostgreSQL `auth` schema and the Rust API, so `.env` alone never enables this suite.
 const STANDARD_E2E_REQUIRED = process.env.STANDARD_E2E_REQUIRED === 'true';
 
 test.describe('Standard architecture full-stack E2E (BFF + Rust API + PostgreSQL)', () => {
 	test.skip(
-		!STANDARD_E2E_REQUIRED && (ARCHITECTURE !== 'standard' || !STANDARD_BACKEND_CONFIGURED),
-		'Requires ARCHITECTURE_VARIANT=standard with AUTH_DATABASE_URL and API_BASE_URL configured'
+		!STANDARD_E2E_REQUIRED,
+		'Runs only with STANDARD_E2E_REQUIRED=true (Standard stack: AUTH_DATABASE_URL, API_BASE_URL and INTERNAL_API_JWT_SECRET set, PostgreSQL and the Rust API running)'
 	);
 
 	test('GET /api/health reports Standard architecture with configured API and Auth DB', async ({

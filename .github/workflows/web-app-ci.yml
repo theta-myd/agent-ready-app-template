@@ -89,14 +89,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Check Rust API Scaffold
+      # A Light project initialized with --keep-api keeps apps/api but has no Standard web adapter
+      # (and no docker/postgres/initdb.d roles), so both must be present to run the Standard stack.
+      - name: Check Standard Stack Scaffold
         id: check-api
         run: |
-          if [ -f "apps/api/Cargo.toml" ]; then
+          if [ -f "apps/api/Cargo.toml" ] && [ -d "apps/web/src/lib/server/standard" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::apps/api/Cargo.toml not found; skipping Standard E2E tests."
+            echo "::notice::apps/api/Cargo.toml or apps/web/src/lib/server/standard not found; skipping Standard E2E tests."
           fi
 
       - name: Install Protobuf Compiler & PostgreSQL Client
