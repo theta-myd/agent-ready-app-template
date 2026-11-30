@@ -7,7 +7,10 @@
 #     docker compose --profile aws-light up -d postgres-dsql
 #     # Reset volume:
 #     docker compose --profile aws-light down -v
-#   Standard architecture (GCP / AWS — PostgreSQL 18 with auth/app schemas & RLS roles):
+#   Azure Light architecture (Cosmos DB Linux vNext Emulator):
+#     docker compose --profile azure-light up -d
+#     # Gateway: http://localhost:8081  |  Data Explorer: http://localhost:1234
+#   Standard architecture (GCP / AWS / Azure — PostgreSQL 18 with auth/app schemas & RLS roles):
 #     docker compose --profile standard up -d
 #     # Or start PostgreSQL only:
 #     docker compose --profile standard up -d postgres
@@ -23,6 +26,11 @@
 #       -e POSTGRES_USER=postgres \
 #       -e POSTGRES_PASSWORD=local-dev-postgres-password \
 #       postgres:18-alpine
+#   Azure Light architecture (Cosmos DB Linux vNext Emulator):
+#     wslc run -d --rm --name cosmos-emulator -p 8081:8081 -p 1234:1234 \
+#       -e PROTOCOL=http \
+#       -e ENABLE_EXPLORER=true \
+#       mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
 #   Standard architecture (PostgreSQL 18):
 #     wslc run -d --rm --name postgres -p 5432:5432 \
 #       -e POSTGRES_DB=app \
@@ -62,6 +70,17 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  cosmos-emulator:
+    image: mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
+    profiles:
+      - azure-light
+    ports:
+      - "8081:8081"
+      - "1234:1234"
+    environment:
+      PROTOCOL: http
+      ENABLE_EXPLORER: "true"
 
   postgres:
     image: postgres:18-alpine

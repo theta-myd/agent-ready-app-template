@@ -10,7 +10,7 @@ export interface AuthSessionStore {
 	close?: () => Promise<void>;
 }
 
-export type LightDatastoreProvider = 'firestore' | 'dsql';
+export type LightDatastoreProvider = 'firestore' | 'dsql' | 'cosmos';
 
 export interface LightDatastoreStatus {
 	provider?: LightDatastoreProvider;

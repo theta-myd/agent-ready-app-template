@@ -8,6 +8,7 @@ let { data }: PageProps = $props();
 
 const isStandard = $derived(data.architectureVariant === 'standard');
 const isDsql = $derived(!isStandard && data.firestore.provider === 'dsql');
+const isCosmos = $derived(!isStandard && data.firestore.provider === 'cosmos');
 
 const sessionStorageLabel = $derived.by(() => {
 	if (data.authMode === 'postgres-db') return m.overview_session_postgres();
@@ -93,6 +94,30 @@ const sessionStorageLabel = $derived.by(() => {
 				</div>
 			</Card.Content>
 		</Card.Root>
+	{:else if isCosmos}
+		<Card.Root id="datastore">
+			<Card.Header>
+				<div class="flex items-center justify-between gap-2">
+					<Card.Title>Azure Cosmos DB</Card.Title>
+					<Badge variant={data.firestore.mode === 'unconfigured' ? 'outline' : 'secondary'}>
+						{data.firestore.mode}
+					</Badge>
+				</div>
+				<Card.Description>{m.overview_cosmos_desc()}</Card.Description>
+			</Card.Header>
+			<Card.Content class="flex flex-col gap-2 text-sm text-muted-foreground">
+				<div class="flex items-center justify-between gap-2">
+					<span>{m.overview_account()}</span>
+					<span class="truncate font-mono text-xs">{data.firestore.projectId}</span>
+				</div>
+				<div class="flex items-center justify-between gap-2">
+					<span>{m.overview_target()}</span>
+					<span class="font-mono text-xs">
+						{data.firestore.emulatorHost ?? 'Azure Cosmos DB (Entra ID RBAC)'}
+					</span>
+				</div>
+			</Card.Content>
+		</Card.Root>
 	{:else}
 		<Card.Root id="datastore">
 			<Card.Header>
@@ -132,7 +157,9 @@ const sessionStorageLabel = $derived.by(() => {
 					? m.overview_arch_standard_desc()
 					: isDsql
 						? m.overview_arch_aws_light_desc()
-						: m.overview_arch_gcp_light_desc()}
+						: isCosmos
+							? m.overview_arch_azure_light_desc()
+							: m.overview_arch_gcp_light_desc()}
 			</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-2 text-sm text-muted-foreground">
@@ -158,6 +185,8 @@ const sessionStorageLabel = $derived.by(() => {
 			<p>{m.overview_starter_body_standard()}</p>
 		{:else if isDsql}
 			<p>{m.overview_starter_body_dsql()}</p>
+		{:else if isCosmos}
+			<p>{m.overview_starter_body_cosmos()}</p>
 		{:else}
 			<p>{m.overview_starter_body_firestore()}</p>
 		{/if}
@@ -171,6 +200,8 @@ const sessionStorageLabel = $derived.by(() => {
 				<Badge variant="outline">PostgreSQL RLS</Badge>
 			{:else if isDsql}
 				<Badge variant="outline">Aurora DSQL Ready</Badge>
+			{:else if isCosmos}
+				<Badge variant="outline">Cosmos DB Emulator Ready</Badge>
 			{:else}
 				<Badge variant="outline">Firestore Emulator Ready</Badge>
 			{/if}

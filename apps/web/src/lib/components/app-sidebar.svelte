@@ -26,7 +26,7 @@ interface Props extends ComponentProps<typeof Sidebar.Root> {
 		image?: string | null;
 	};
 	architectureVariant?: 'light' | 'standard';
-	lightDatastoreProvider?: 'firestore' | 'dsql';
+	lightDatastoreProvider?: 'firestore' | 'dsql' | 'cosmos';
 	activeTenant?: {
 		name: string;
 		slug: string;
@@ -108,6 +108,30 @@ const navData = $derived.by(() => {
 				{ name: 'Lambda (scale-to-zero)', url: '#compute', icon: CloudIcon },
 				{ name: 'Aurora DSQL', url: '#datastore', icon: DatabaseIcon },
 				{ name: 'Allowlist & Cognito', url: '#auth', icon: ShieldCheckIcon }
+			]
+		};
+	}
+
+	if (lightDatastoreProvider === 'cosmos') {
+		return {
+			navMain: [
+				workspaceGroup,
+				{
+					title: m.nav_architecture(),
+					url: '#architecture',
+					icon: BookOpenIcon,
+					items: [
+						{ title: 'Container Apps', url: '#compute', icon: ServerIcon },
+						{ title: 'Cosmos DB NoSQL', url: '#datastore', icon: DatabaseIcon },
+						{ title: 'Better Auth', url: '#auth', icon: KeyRoundIcon }
+					]
+				},
+				settingsGroup
+			],
+			projects: [
+				{ name: 'Container Apps (min=0)', url: '#compute', icon: CloudIcon },
+				{ name: 'Cosmos DB Serverless', url: '#datastore', icon: DatabaseIcon },
+				{ name: 'Allowlist & Entra ID', url: '#auth', icon: ShieldCheckIcon }
 			]
 		};
 	}
