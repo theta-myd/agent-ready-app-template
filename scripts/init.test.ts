@@ -52,7 +52,10 @@ function createTempRepoCopy(): string {
 				!p.includes('/build') &&
 				!p.includes('/target') &&
 				!p.includes('/.terraform') &&
-				!p.includes('/cdk.out')
+				!p.includes('/cdk.out') &&
+				!p.includes('/test-reports') &&
+				!p.includes('/test-results') &&
+				!p.includes('/playwright-report')
 		});
 	}
 

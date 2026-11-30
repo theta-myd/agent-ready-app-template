@@ -156,6 +156,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				'.lambda/',
 				'src/lib/generated/',
 				'src/lib/paraglide/',
+				'test-reports/',
 				'.env',
 				'!.env.example',
 				'*credentials*.json',

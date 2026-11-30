@@ -79,13 +79,15 @@ cargo test --lib
 # (requires `docker compose --profile standard up -d --wait postgres`)
 cargo test
 
-# Optional: same suite with a JUnit XML report for coding agents and CI
-# (requires cargo-nextest; writes target/nextest/ci/junit.xml, see .config/nextest.toml)
-cargo nextest run --profile ci
-
 # Formatting & lint checks
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+```
+
+For a machine-readable JUnit XML report (`target/nextest/ci/junit.xml`, configured in [`.config/nextest.toml`](./.config/nextest.toml)), run the same suite with optional `cargo-nextest`:
+
+```bash
+cargo nextest run --profile ci
 ```
 
 ## Container Build (Distroless)
