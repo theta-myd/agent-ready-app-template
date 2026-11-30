@@ -1,10 +1,17 @@
 export interface SecurityHeaderOptions {
 	isDev?: boolean;
 	isApi?: boolean;
+	formActionOrigins?: string[];
 }
 
-export function buildContentSecurityPolicy(isDev: boolean): string {
+export function buildContentSecurityPolicy(
+	isDev: boolean,
+	formActionOrigins: string[] = []
+): string {
 	const connectSrc = isDev ? "'self' ws: wss:" : "'self'";
+	const formAction = Array.from(
+		new Set(["'self'", 'https://accounts.google.com', ...formActionOrigins])
+	).join(' ');
 	return [
 		"default-src 'self'",
 		"script-src 'self' 'unsafe-inline'",
@@ -14,7 +21,7 @@ export function buildContentSecurityPolicy(isDev: boolean): string {
 		`connect-src ${connectSrc}`,
 		"object-src 'none'",
 		"base-uri 'self'",
-		"form-action 'self' https://accounts.google.com",
+		`form-action ${formAction}`,
 		"frame-ancestors 'none'"
 	].join('; ');
 }
@@ -26,6 +33,7 @@ export function applySecurityHeaders(
 ): Response {
 	const isDev = options.isDev ?? false;
 	const isApi = options.isApi ?? false;
+	const formActionOrigins = options.formActionOrigins ?? [];
 	const headers = new Headers(response.headers);
 
 	headers.set('X-Content-Type-Options', 'nosniff');
@@ -33,7 +41,7 @@ export function applySecurityHeaders(
 	headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 	headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
 	headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-	headers.set('Content-Security-Policy', buildContentSecurityPolicy(isDev));
+	headers.set('Content-Security-Policy', buildContentSecurityPolicy(isDev, formActionOrigins));
 
 	if (requestUrl.protocol === 'https:') {
 		headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

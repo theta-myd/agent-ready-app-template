@@ -6,7 +6,6 @@ import LogOutIcon from '@lucide/svelte/icons/log-out';
 import MoonIcon from '@lucide/svelte/icons/moon';
 import ScaleIcon from '@lucide/svelte/icons/scale';
 import SunIcon from '@lucide/svelte/icons/sun';
-import { authClient } from '#lib/auth-client.js';
 import * as Avatar from '#lib/components/ui/avatar/index.js';
 import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 import * as Sidebar from '#lib/components/ui/sidebar/index.js';
@@ -35,14 +34,22 @@ const initials = $derived(
 		.toUpperCase() || 'U'
 );
 
-async function handleSignOut() {
-	await authClient.signOut();
-	await goto('/login');
+let logoutForm: HTMLFormElement | undefined = $state();
+
+function handleSignOut() {
+	logoutForm?.submit();
 }
 </script>
 
 <Sidebar.Menu>
 	<Sidebar.MenuItem>
+		<form
+			method="POST"
+			action="/logout"
+			bind:this={logoutForm}
+			class="hidden"
+			aria-hidden="true"
+		></form>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
