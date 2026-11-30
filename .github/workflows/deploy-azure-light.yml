@@ -1,0 +1,185 @@
+name: Deploy Azure Light (Bicep + Container Apps)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target Azure Light environment"
+        type: choice
+        default: dev
+        options:
+          - dev
+          - prod
+      enable_kv_secret_refs:
+        description: "Enable Key Vault secret references on Container App (set false only on initial bootstrap before secrets exist)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-azure-light-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Azure Light (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+      ENABLE_KV_SECRET_REFS: ${{ inputs.enable_kv_secret_refs }}
+      AZURE_RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP || vars.AZURE_RESOURCE_GROUP }}
+    steps:
+      - name: Validate Azure OIDC Configuration
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          missing=()
+          [ -z "$AZURE_CLIENT_ID" ] && missing+=("AZURE_CLIENT_ID")
+          [ -z "$AZURE_TENANT_ID" ] && missing+=("AZURE_TENANT_ID")
+          [ -z "$AZURE_SUBSCRIPTION_ID" ] && missing+=("AZURE_SUBSCRIPTION_ID")
+          [ -z "$AZURE_RESOURCE_GROUP" ] && missing+=("AZURE_RESOURCE_GROUP")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required Azure OIDC configuration for environment '${TARGET_ENV}': ${missing[*]}. See infra/azure/light/README.md."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Azure Login (Keyless OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Resolve Azure Container Registry
+        run: |
+          acr_json="$(az acr list --resource-group "$AZURE_RESOURCE_GROUP" --query '[0].{name:name,loginServer:loginServer}' -o json)"
+          acr_name="$(echo "$acr_json" | jq -r '.name // empty')"
+          acr_server="$(echo "$acr_json" | jq -r '.loginServer // empty')"
+          if [ -z "$acr_name" ] || [ -z "$acr_server" ]; then
+            echo "::error::No Azure Container Registry found in Resource Group '${AZURE_RESOURCE_GROUP}'. Run the initial Bicep bootstrap first (see infra/azure/light/README.md)."
+            exit 1
+          fi
+          echo "ACR_NAME=${acr_name}" >> "$GITHUB_ENV"
+          echo "ACR_LOGIN_SERVER=${acr_server}" >> "$GITHUB_ENV"
+          echo "IMAGE_REF=${acr_server}/web:${GITHUB_SHA}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to Azure Container Registry (Keyless)
+        run: az acr login --name "$ACR_NAME"
+
+      - name: Build and Push apps/web (linux/amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/web
+          file: apps/web/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.ACR_LOGIN_SERVER }}/web:${{ github.sha }}
+            ${{ env.ACR_LOGIN_SERVER }}/web:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Ensure Bicep CLI is Installed
+        run: |
+          az bicep upgrade || az bicep install
+          az bicep version
+
+      - name: Resolve Optional App URL and Build Parameter Overrides
+        env:
+          AZURE_APP_URL: ${{ vars.AZURE_APP_URL }}
+          AZURE_AUTH_JSON: ${{ vars.AZURE_AUTH_JSON }}
+        run: |
+          app_url="$AZURE_APP_URL"
+          if [ -z "$app_url" ]; then
+            existing_fqdn="$(az containerapp list --resource-group "$AZURE_RESOURCE_GROUP" --query '[0].properties.configuration.ingress.fqdn' -o tsv || true)"
+            if [ -n "$existing_fqdn" ]; then
+              app_url="https://${existing_fqdn}"
+            fi
+          fi
+          echo "RESOLVED_APP_URL=${app_url}" >> "$GITHUB_ENV"
+          if [ -n "$AZURE_AUTH_JSON" ]; then
+            echo "HAS_AUTH_JSON=true" >> "$GITHUB_ENV"
+          else
+            echo "HAS_AUTH_JSON=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Preview Infrastructure Changes (what-if)
+        env:
+          AZURE_AUTH_JSON: ${{ vars.AZURE_AUTH_JSON }}
+        run: |
+          deploy_args=(
+            --resource-group "$AZURE_RESOURCE_GROUP"
+            --template-file infra/azure/light/main.bicep
+            --parameters "infra/azure/light/main.${TARGET_ENV}.bicepparam"
+            --parameters
+              "containerImage=${IMAGE_REF}"
+              "enableKeyVaultSecretRefs=${ENABLE_KV_SECRET_REFS}"
+          )
+          if [ -n "$RESOLVED_APP_URL" ]; then
+            deploy_args+=("appUrl=${RESOLVED_APP_URL}")
+          fi
+          if [ "$HAS_AUTH_JSON" = "true" ]; then
+            deploy_args+=("auth=${AZURE_AUTH_JSON}")
+          fi
+          az deployment group what-if "${deploy_args[@]}" --no-pretty-print
+
+      - name: Deploy Azure Light Bicep Stack
+        env:
+          AZURE_AUTH_JSON: ${{ vars.AZURE_AUTH_JSON }}
+        run: |
+          deploy_args=(
+            --resource-group "$AZURE_RESOURCE_GROUP"
+            --name "azure-light-${TARGET_ENV}-${GITHUB_RUN_NUMBER}"
+            --template-file infra/azure/light/main.bicep
+            --parameters "infra/azure/light/main.${TARGET_ENV}.bicepparam"
+            --parameters
+              "containerImage=${IMAGE_REF}"
+              "enableKeyVaultSecretRefs=${ENABLE_KV_SECRET_REFS}"
+          )
+          if [ -n "$RESOLVED_APP_URL" ]; then
+            deploy_args+=("appUrl=${RESOLVED_APP_URL}")
+          fi
+          if [ "$HAS_AUTH_JSON" = "true" ]; then
+            deploy_args+=("auth=${AZURE_AUTH_JSON}")
+          fi
+          app_url="$(az deployment group create "${deploy_args[@]}" --query properties.outputs.appUrl.value -o tsv)"
+          echo "DEPLOYED_APP_URL=${app_url}" >> "$GITHUB_ENV"
+
+      - name: Smoke Check (/api/health)
+        run: |
+          set -euo pipefail
+          health_url="${DEPLOYED_APP_URL}/api/health"
+          echo "Checking ${health_url}..."
+          for attempt in $(seq 1 12); do
+            if curl -fsSL --max-time 15 "$health_url"; then
+              echo ""
+              echo "Health check succeeded on attempt ${attempt}."
+              exit 0
+            fi
+            echo "Attempt ${attempt}/12 failed; waiting 10s for Container App cold-start..."
+            sleep 10
+          done
+          echo "::error::Health check failed after 12 attempts: ${health_url}"
+          exit 1
+
+      - name: Write Deployment Summary
+        run: |
+          {
+            echo "### Azure Light Deployment (${TARGET_ENV})"
+            echo "- **Resource Group:** \`${AZURE_RESOURCE_GROUP}\`"
+            echo "- **Image:** \`${IMAGE_REF}\`"
+            echo "- **Key Vault Secret Refs:** \`${ENABLE_KV_SECRET_REFS}\`"
+            echo "- **Application URL:** ${DEPLOYED_APP_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"
