@@ -7,9 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Planned
+## [0.6.0] - 2026-11-30
 
-- Azure Light & Standard support with Azure Bicep ([#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55))
+Adds full, live-verified **Microsoft Azure Light** (`<$10/month`, Container Apps Consumption + Cosmos DB for NoSQL Serverless + Microsoft Entra ID + ACR Basic) and **Microsoft Azure Standard** (VNet-integrated Container Apps + internal Rust Connect RPC API + Private PostgreSQL 18 Flexible Server RLS + Key Vault + ACR) architecture support with **Azure Bicep + AVM**, alongside screen-state mock previews (`ENABLE_MOCK_SCREENS`), configurable local ports for parallel worktrees, machine-readable test reports, per-app `.gitignore` files, and `CLAUDE.md` ([#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55)).
+
+### Added
+
+- **Azure Architecture ADRs & Editable `azure2` Diagrams ([#118](https://github.com/theta-mynd/agent-ready-app-template/pull/118), [#125](https://github.com/theta-mynd/agent-ready-app-template/pull/125)):**
+  - Added OKF v0.3 ADRs (`ADR-0005` Azure Light & `ADR-0006` Azure Standard, promoted to `stable` / `accepted` after live end-to-end verification in `japaneast`), synchronized Japanese mirrors (`docs/ja/adr/0005-*`, `0006-*`), and self-contained editable `azure2` diagrams (`docs/architecture/azure/{light,standard}-architecture.drawio(.svg)`).
+- **Microsoft Entra ID (Workforce) Multi-Provider Auth & Tauri Support ([#119](https://github.com/theta-mynd/agent-ready-app-template/pull/119)):**
+  - Added Better Auth built-in `microsoft` provider (`MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID`, optional `MICROSOFT_AUTHORITY`) with verified-email claim checks (`email_verified` / `xms_edov` / `verified_primary_email`), dynamic `/login` buttons alongside Google OAuth 2.0 and Amazon Cognito, and Tauri v2 OS-browser / Deep Link support.
+- **Azure Light Cosmos DB BFF Adapter & Local Emulator ([#122](https://github.com/theta-mynd/agent-ready-app-template/pull/122)):**
+  - Added `apps/web/src/lib/server/light/azure/` (`@azure/cosmos` + `@azure/identity` keyless Entra ID RBAC in cloud, `/userId` single-partition scoping, official Linux vNext Emulator via `docker compose --profile azure-light up -d` in `compose.yaml`) while keeping Better Auth in Stateless JWE Cookie mode.
+- **Azure Light Bicep + AVM Stack (`infra/azure/light/`) & Keyless OIDC Deploy ([#120](https://github.com/theta-mynd/agent-ready-app-template/pull/120), [#125](https://github.com/theta-mynd/agent-ready-app-template/pull/125)):**
+  - Composed Resource-Group-scoped Bicep + Azure Verified Modules (`br/public:avm/...`) for Container Apps (Consumption, `minReplicas: 0`, `linux/amd64`), Cosmos DB for NoSQL Serverless (`disableLocalAuthentication: true`), Key Vault Standard (RBAC + purge protection + two-step secret bootstrap), ACR Basic (`AcrPull` via UAMI), Log Analytics, optional `$10/mo` Consumption Budget, `.github/workflows/azure-bicep-ci.yml`, and `.github/workflows/deploy-azure-light.yml`.
+- **Azure Standard Bicep + AVM Stack (`infra/azure/standard/`) & Azure PG CA Bundle ([#121](https://github.com/theta-mynd/agent-ready-app-template/pull/121), [#125](https://github.com/theta-mynd/agent-ready-app-template/pull/125)):**
+  - Composed VNet-integrated Container Apps (`web` external HTTPS + internal-only `api` Rust Connect RPC via Envoy mesh + manual `db-bootstrap` / `api-migrate` Jobs), delegated-subnet PostgreSQL 18 Flexible Server (`publicNetworkAccess: 'Disabled'`, TLS 1.3 `sslmode=verify-full`, pinned combined Azure Root CA bundle `apps/*/certs/azure-pg-root-ca.pem` in both Dockerfiles, optional `japanwest` Burstable `Basv2` dev params & optional `app-gateway-waf` prod edge), `bootstrap-secrets.sh`, `run-jobs.sh`, and `.github/workflows/deploy-azure-standard.yml`.
+- **CLI & Documentation `--cloud=azure` Support ([#124](https://github.com/theta-mynd/agent-ready-app-template/pull/124)):**
+  - Enabled `--cloud=azure` across `bun run init` (`scripts/init.ts`) and `bunx` scaffold CLI (`scripts/scaffold.ts`) with full 6-way `(gcp|aws|azure) × (light|standard)` specialization, Bicep `infra/` promotion & `--name` renaming, unused cloud CA bundle & Dockerfile `COPY` pruning, E2E matrix tests (`bun run test:init`, `bun run test:scaffold`), and synchronized `README.md` / `docs/ja/README.md`.
+- **Screen-State Previews / Mock Screens ([#126](https://github.com/theta-mynd/agent-ready-app-template/pull/126)):**
+  - Added `ENABLE_MOCK_SCREENS` preview mode (`bun run test:mock`) with fail-closed `APP_STAGE` (`local` / `dev` / `test`) startup guardrails and production `"false"` enforcement across GCP, AWS, and Azure IaC.
+- **Developer Experience & Agent Tooling ([#108](https://github.com/theta-mynd/agent-ready-app-template/pull/108), [#109](https://github.com/theta-mynd/agent-ready-app-template/pull/109), [#123](https://github.com/theta-mynd/agent-ready-app-template/pull/123)):**
+  - Shipped per-app `.gitignore` files (`apps/web`, `apps/api`, `apps/desktop`, `infra/gcp/*`, `infra/aws/*`) and `CLAUDE.md` (copied with `--with-docs`).
+  - Made local container and E2E host ports configurable (`POSTGRES_PORT`, `FIRESTORE_EMULATOR_PORT`, `COSMOS_EMULATOR_PORT`, `COSMOS_EXPLORER_PORT`, `E2E_PORT`, `E2E_MOCK_PORT`) for parallel worktrees.
+  - Added machine-readable test report output across test suites.
+
+### Fixed
+
+- Preserved `paraglideVitePlugin(paraglideOptions)` in rewritten `apps/web/vite.config.ts` during `bun run init` / `bunx` scaffolding so clean builds regenerate Paraglide output without running `check` first ([#105](https://github.com/theta-mynd/agent-ready-app-template/pull/105)).
 
 ## [0.5.1] - 2026-11-29
 
@@ -137,7 +162,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.3.0...v0.4.0
