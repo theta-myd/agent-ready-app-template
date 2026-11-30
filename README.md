@@ -54,7 +54,7 @@ Key behaviors for existing repositories:
 - **Per-app `.gitignore`:** `apps/web/`, `apps/api/`, `apps/desktop/`, and `infra/` each carry their own `.gitignore` (dependencies, build output, generated code, `.env*`), so your root `.gitignore` is never modified.
 - **Safe conflict handling:** Existing files (such as `compose.yaml`) are skipped by default and listed in the summary; pass `--force` only if you want to overwrite them.
 - **Upstream feedback skill (always placed):** Places the `arat-feedback` Agent Skill (`.agents/skills/arat-feedback/SKILL.md`) and appends/updates a managed section in `AGENTS.md` (preserving existing `AGENTS.md` content) instructing agents to use it for sanitized upstream issues after user approval.
-- **Opt-in root extras:** `.github/workflows/*` + `.gitleaks.toml` (`--with-ci`) and full `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/` (`--with-docs`) are only copied when explicitly requested.
+- **Opt-in root extras:** `.github/workflows/*` + `.github/dependabot.yml` + `.gitleaks.toml` (`--with-ci`) and full `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/` (`--with-docs`) are only copied when explicitly requested.
 - **Pin a version or branch:** Append `#vX.Y.Z` (or `#<branch>`) to `github:theta-mynd/agent-ready-app-template`.
 
 ### Option B: Create a New Repository from This Template (`bun run init`)

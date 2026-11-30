@@ -10,7 +10,13 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { parseScaffoldArgs, runScaffold, validateTarget } from './scaffold.ts';
+import {
+	filterDependabotConfigForStaging,
+	mergeDependabotConfigs,
+	parseScaffoldArgs,
+	runScaffold,
+	validateTarget
+} from './scaffold.ts';
 import {
 	MANAGED_BLOCK_END,
 	MANAGED_BLOCK_START,
@@ -98,6 +104,76 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		const skillMd = upstreamFeedbackSkillContent();
 		expect(skillMd).toContain(`name: ${UPSTREAM_FEEDBACK_SKILL_NAME}`);
 		expect(skillMd).toContain('cloud (`gcp` / `aws` / `azure`)');
+	});
+
+	it('filters and merges Dependabot update blocks cleanly by selected directory and ecosystem', () => {
+		const stagingDir = createEmptyTargetDir();
+		try {
+			mkdirSync(join(stagingDir, 'apps/web'), { recursive: true });
+			mkdirSync(join(stagingDir, 'apps/desktop'), { recursive: true });
+
+			const raw = [
+				'version: 2',
+				'updates:',
+				'  - package-ecosystem: "github-actions"',
+				'    directory: "/"',
+				'    schedule:',
+				'      interval: "weekly"',
+				'',
+				'  - package-ecosystem: "terraform"',
+				'    directory: "/infra"',
+				'    schedule:',
+				'      interval: "weekly"',
+				'',
+				'  - package-ecosystem: "npm"',
+				'    directory: "/apps/web"',
+				'    schedule:',
+				'      interval: "weekly"',
+				'',
+				'  - package-ecosystem: "npm"',
+				'    directory: "/apps/desktop"',
+				'    schedule:',
+				'      interval: "weekly"',
+				''
+			].join('\n');
+
+			// Only apps/web is selected; apps/desktop exists in stagingDir but is unselected, and infra does not exist
+			const filtered = filterDependabotConfigForStaging(raw, stagingDir, new Set(['apps/web']));
+			expect(filtered).toContain('directory: "/"');
+			expect(filtered).toContain('directory: "/apps/web"');
+			expect(filtered).not.toContain('directory: "/infra"');
+			expect(filtered).not.toContain('directory: "/apps/desktop"');
+
+			// Merging incoming desktop entries into existing web config appends only missing blocks and stays idempotent
+			const existingWithComment = `# Custom Dependabot header\n${filtered}`;
+			const desktopIncoming = [
+				'version: 2',
+				'updates:',
+				'  - package-ecosystem: "github-actions"',
+				'    directory: "/"',
+				'    schedule:',
+				'      interval: "weekly"',
+				'',
+				'  - package-ecosystem: "npm"',
+				'    directory: "/apps/desktop"',
+				'    schedule:',
+				'      interval: "weekly"',
+				''
+			].join('\n');
+
+			const merged = mergeDependabotConfigs(existingWithComment, desktopIncoming);
+			expect(merged).not.toBeNull();
+			expect(merged).toContain('# Custom Dependabot header');
+			expect(merged).toContain('directory: "/apps/web"');
+			expect(merged).toContain('directory: "/apps/desktop"');
+			expect((merged as string).match(/package-ecosystem: "github-actions"/g)).toHaveLength(1);
+			// Re-merging is idempotent
+			expect(mergeDependabotConfigs(merged as string, desktopIncoming)).toBe(merged);
+			// Non-standard file without updates: returns null so caller safely skips it
+			expect(mergeDependabotConfigs('# custom file without updates\n', desktopIncoming)).toBeNull();
+		} finally {
+			rmSync(stagingDir, { recursive: true, force: true });
+		}
 	});
 });
 
@@ -748,6 +824,72 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			rmSync(gcpWebDir, { recursive: true, force: true });
 			rmSync(gcpWebKeepApiDir, { recursive: true, force: true });
 			rmSync(desktopDir, { recursive: true, force: true });
+		}
+	});
+
+	it('merges missing .github/dependabot.yml entries cleanly when scaffolding web then desktop with --with-ci', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			runScaffold({
+				target: 'web',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+
+			const secondRes = runScaffold({
+				target: 'desktop',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+
+			expect(
+				secondRes.actions.some(
+					(action) => action.relPath === '.github/dependabot.yml' && action.kind === 'update'
+				)
+			).toBe(true);
+
+			const merged = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
+			expect(merged.match(/package-ecosystem: "github-actions"/g)).toHaveLength(1);
+			expect(merged).toContain('package-ecosystem: "terraform"\n    directory: "/infra"');
+			expect(merged).toContain('directory: "/apps/web"');
+			expect(merged).toContain('directory: "/apps/desktop"');
+			expect(merged).toContain('directory: "/apps/desktop/src-tauri"');
+
+			// Running the same desktop scaffold a third time is idempotent for dependabot.yml
+			const thirdRes = runScaffold({
+				target: 'desktop',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+			expect(
+				thirdRes.actions.some((action) => action.relPath === '.github/dependabot.yml')
+			).toBe(false);
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
 		}
 	});
 });

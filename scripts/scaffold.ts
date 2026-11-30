@@ -364,47 +364,115 @@ function isDirectorySelected(relDir: string, selectedEntries: ReadonlySet<string
 	return false;
 }
 
-export function filterDependabotConfigForStaging(
-	content: string,
-	stagingDir: string,
-	selectedEntries: ReadonlySet<string>
-): string {
+interface ParsedDependabotBlock {
+	text: string;
+	ecosystem: string | null;
+	directory: string | null;
+}
+
+interface ParsedDependabotConfig {
+	header: string;
+	blocks: ParsedDependabotBlock[];
+}
+
+function parseDependabotConfig(content: string): ParsedDependabotConfig | null {
 	const updatesMarker = /^updates:\s*$/m;
 	const match = updatesMarker.exec(content);
 	if (!match) {
-		return content;
+		return null;
 	}
 
 	const headerEnd = match.index + match[0].length;
 	const header = content.slice(0, headerEnd);
 	const body = content.slice(headerEnd).replace(/^\r?\n/, '');
 	if (!body.trim()) {
-		return content;
+		return { header, blocks: [] };
 	}
 
 	const rawBlocks = body.split(/\r?\n(?=[ \t]*-\s+package-ecosystem:)/);
-	const keptBlocks: string[] = [];
+	const blocks: ParsedDependabotBlock[] = [];
 
 	for (const rawBlock of rawBlocks) {
-		const block = rawBlock.trimEnd();
-		if (!block.trim()) continue;
-		const dirMatch = block.match(/^\s*directory:\s*["']?([^"'\r\n]+?)["']?\s*$/m);
-		if (!dirMatch) {
-			keptBlocks.push(block);
+		const text = rawBlock.trimEnd();
+		if (!text.trim()) continue;
+		const ecoMatch = text.match(/^\s*-\s+package-ecosystem:\s*["']?([^"'\r\n]+?)["']?\s*$/m);
+		const dirMatch = text.match(/^\s*directory:\s*["']?([^"'\r\n]+?)["']?\s*$/m);
+		blocks.push({
+			text,
+			ecosystem: ecoMatch ? ecoMatch[1].trim() : null,
+			directory: dirMatch ? dirMatch[1].trim() : null
+		});
+	}
+
+	return { header, blocks };
+}
+
+function dependabotEntryKey(block: ParsedDependabotBlock): string | null {
+	if (!block.ecosystem || !block.directory) {
+		return null;
+	}
+	const normalizedDir = block.directory.startsWith('/') ? block.directory : `/${block.directory}`;
+	return `${block.ecosystem.toLowerCase()}::${normalizedDir}`;
+}
+
+export function filterDependabotConfigForStaging(
+	content: string,
+	stagingDir: string,
+	selectedEntries: ReadonlySet<string>
+): string {
+	const parsed = parseDependabotConfig(content);
+	if (!parsed || parsed.blocks.length === 0) {
+		return content;
+	}
+
+	const keptBlocks: string[] = [];
+
+	for (const block of parsed.blocks) {
+		if (!block.directory || block.directory === '/') {
+			keptBlocks.push(block.text);
 			continue;
 		}
-		const dir = dirMatch[1].trim();
-		if (dir === '/') {
-			keptBlocks.push(block);
-			continue;
-		}
-		const relDir = dir.replace(/^\/+/, '');
+		const relDir = block.directory.replace(/^\/+/, '');
 		if (isDirectorySelected(relDir, selectedEntries) && existsSync(join(stagingDir, relDir))) {
-			keptBlocks.push(block);
+			keptBlocks.push(block.text);
 		}
 	}
 
-	return `${header}\n${keptBlocks.join('\n\n')}\n`;
+	return `${parsed.header}\n${keptBlocks.join('\n\n')}\n`;
+}
+
+export function mergeDependabotConfigs(existing: string, incoming: string): string | null {
+	const parsedExisting = parseDependabotConfig(existing);
+	const parsedIncoming = parseDependabotConfig(incoming);
+	if (!parsedExisting || !parsedIncoming) {
+		return null;
+	}
+
+	const existingKeys = new Set<string>();
+	for (const block of parsedExisting.blocks) {
+		const key = dependabotEntryKey(block);
+		if (key) {
+			existingKeys.add(key);
+		}
+	}
+
+	const missingBlocks: string[] = [];
+	for (const block of parsedIncoming.blocks) {
+		const key = dependabotEntryKey(block);
+		if (!key || !existingKeys.has(key)) {
+			missingBlocks.push(block.text);
+			if (key) {
+				existingKeys.add(key);
+			}
+		}
+	}
+
+	if (missingBlocks.length === 0) {
+		return existing;
+	}
+
+	const trimmedExisting = existing.replace(/\s+$/, '');
+	return `${trimmedExisting}\n\n${missingBlocks.join('\n\n')}\n`;
 }
 
 function createPreparedStagingTree(options: ScaffoldOptions): string {
@@ -511,6 +579,65 @@ function planManagedAgentsAction(
 	};
 }
 
+function planDependabotAction(
+	stagingDir: string,
+	destRoot: string,
+	options: ScaffoldOptions
+): PlannedCopyAction | null {
+	if (!options.withCi) {
+		return null;
+	}
+
+	const relPath = '.github/dependabot.yml';
+	const stagedPath = join(stagingDir, relPath);
+	if (!existsSync(stagedPath)) {
+		return null;
+	}
+
+	const destPath = join(destRoot, relPath);
+	const stagedContent = readFileSync(stagedPath, 'utf8');
+
+	if (!existsSync(destPath)) {
+		return {
+			kind: 'create',
+			relPath,
+			content: stagedContent,
+			destPath
+		};
+	}
+
+	if (options.force) {
+		return {
+			kind: 'overwrite',
+			relPath,
+			content: stagedContent,
+			destPath
+		};
+	}
+
+	const existing = readFileSync(destPath, 'utf8');
+	const merged = mergeDependabotConfigs(existing, stagedContent);
+	if (merged === null) {
+		return {
+			kind: 'skip',
+			relPath,
+			srcPath: stagedPath,
+			destPath
+		};
+	}
+	if (merged === existing) {
+		return null;
+	}
+
+	return {
+		kind: 'update',
+		relPath,
+		content: merged,
+		detail: 'merge missing Dependabot update entries',
+		destPath
+	};
+}
+
 function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): PlannedCopyAction[] {
 	const destRoot = resolve(options.destDir);
 	const selectedEntries = getSelectedOutputEntries(options);
@@ -518,6 +645,7 @@ function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): 
 
 	for (const entry of selectedEntries) {
 		for (const file of collectFilesRecursively(stagingDir, entry)) {
+			if (file === '.github/dependabot.yml') continue;
 			relFiles.add(file);
 		}
 	}
@@ -533,6 +661,11 @@ function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): 
 				? 'overwrite'
 				: 'skip';
 		actions.push({ kind, relPath, srcPath, destPath });
+	}
+
+	const dependabotAction = planDependabotAction(stagingDir, destRoot, options);
+	if (dependabotAction) {
+		actions.push(dependabotAction);
 	}
 
 	const agentsAction = planManagedAgentsAction(stagingDir, destRoot, options);
