@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { variables as declaredEnvVariables } from '../../src/env.js';
 
 const envMock = vi.hoisted(() => ({
 	ARCHITECTURE_VARIANT: undefined as string | undefined,
@@ -309,5 +312,21 @@ describe('getServerConfig', () => {
 		expect(() => assertProductionAuthSecret(getServerConfig(), 'development')).not.toThrow();
 		resetEnv({ ...validBase, INTERNAL_API_JWT_SECRET: '', ENABLE_E2E_PASSWORD_AUTH: 'true' });
 		expect(() => assertProductionAuthSecret(getServerConfig(), 'production')).not.toThrow();
+	});
+
+	it('declares every readEnv() key from server/env.ts in src/env.ts so local vite dev loads .env', () => {
+		const serverEnvSource = readFileSync(
+			resolve(import.meta.dirname, '../../src/lib/server/env.ts'),
+			'utf8'
+		);
+		const readEnvKeys = Array.from(
+			new Set(Array.from(serverEnvSource.matchAll(/readEnv\('([A-Z0-9_]+)'\)/g), (m) => m[1]))
+		).sort();
+		const declaredKeys = Object.keys(declaredEnvVariables).sort();
+
+		expect(readEnvKeys.length).toBeGreaterThan(0);
+		for (const key of readEnvKeys) {
+			expect(declaredKeys, `src/env.ts must declare ${key}`).toContain(key);
+		}
 	});
 });
