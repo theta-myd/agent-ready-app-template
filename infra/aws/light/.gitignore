@@ -1,7 +1,14 @@
+# CDK & dependencies
 cdk.out/
 cdk.context.json
 node_modules/
+
+# Environment variables & secrets
 .env
 .env.*
 !.env.example
+
+# OS / editors
+.DS_Store
+Thumbs.db
 *.log

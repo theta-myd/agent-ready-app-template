@@ -106,7 +106,7 @@ Options:
   --dir <path>                     Destination directory (default: current working directory)
   --keep-api                       With --variant=light, keep apps/api/ and proto/ as reference examples
   --with-ci                        Also copy matching .github/workflows/* and .gitleaks.toml
-  --with-docs                      Also copy full AGENTS.md, GEMINI.md, and docs/
+  --with-docs                      Also copy full AGENTS.md, GEMINI.md, CLAUDE.md, and docs/
   --force                          Overwrite existing files instead of skipping conflicts
   --dry-run                        Preview planned file additions and conflicts without modifying anything
   -y, --yes                        Skip interactive confirmation prompt
@@ -240,6 +240,7 @@ function getStagingRootEntries(options: ScaffoldOptions): string[] {
 	if (options.withDocs) {
 		entries.add('AGENTS.md');
 		entries.add('GEMINI.md');
+		entries.add('CLAUDE.md');
 		entries.add('docs');
 	}
 
@@ -313,6 +314,7 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 	if (options.withDocs) {
 		// AGENTS.md is handled via managed section merging below
 		entries.add('GEMINI.md');
+		entries.add('CLAUDE.md');
 		entries.add('docs');
 	}
 
@@ -632,7 +634,7 @@ async function promptMissingScaffoldOptions(
 
 			if (!withDocs) {
 				const docsAns = (
-					await rl.question('Also copy full AGENTS.md, GEMINI.md, and docs/? [y/N]: ')
+					await rl.question('Also copy full AGENTS.md, GEMINI.md, CLAUDE.md, and docs/? [y/N]: ')
 				)
 					.trim()
 					.toLowerCase();

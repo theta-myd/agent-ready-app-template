@@ -19,13 +19,13 @@ This file defines shared rules for all AI coding agents and contributors working
 ## 2. Language & Documentation Policy
 
 - **English is the canonical language** for all repository files:
-  - `README.md`, `AGENTS.md`, `GEMINI.md`, `docs/adr/*`, `docs/architecture/README.md`, `.github/*`, subdirectory `README.md` files, `.drawio` labels, commit messages, and code comments.
+  - `README.md`, `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `docs/adr/*`, `docs/architecture/README.md`, `.github/*`, subdirectory `README.md` files, `.drawio` labels, commit messages, and code comments.
 - **Synchronized Japanese mirrors (`docs/ja/`):**
   Maintain Japanese translations under `docs/ja/` strictly for key human-facing documentation:
   - `README.md` <-> `docs/ja/README.md`
   - `docs/adr/NNNN-*.md` <-> `docs/ja/adr/NNNN-*.md`
   - `docs/architecture/README.md` <-> `docs/ja/architecture/README.md`
-- **English-only files (not mirrored):** `AGENTS.md`, `GEMINI.md`, `CHANGELOG.md`, `.github/*`, `docs/adr/index.md`, `docs/adr/log.md`, `docs/adr/README.md`, and component subdirectory READMEs (`apps/*/README.md`, `infra/*/README.md`).
+- **English-only files (not mirrored):** `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `CHANGELOG.md`, `.github/*`, `docs/adr/index.md`, `docs/adr/log.md`, `docs/adr/README.md`, and component subdirectory READMEs (`apps/*/README.md`, `infra/*/README.md`).
 - **Sync rule:** Whenever a mirrored English document is created or edited, update its corresponding `docs/ja/` file in the **same commit** and keep top language-switcher links valid.
 
 ---
@@ -73,7 +73,7 @@ This file defines shared rules for all AI coding agents and contributors working
 - **One task per GitHub Issue:** Create a dedicated GitHub Issue before starting implementation, listing explicit **Owned Paths** so parallel work stays conflict-free.
 - **Claim before starting:** Assign the Issue and add the `in-progress` label before branching (`gh issue edit <N> --add-label in-progress --add-assignee @me`).
 - **Workspace Git worktree:** Create the task branch (`<type>/issue-<N>-<slug>`) under the gitignored root `.worktrees/issue-<N>` directory (outside `.agents/` so bundled skills are not double-discovered, while keeping worktree files inside the Antigravity Project workspace boundary). Multiple Issues whose Owned Paths do not overlap may run in parallel.
-- **Draft PR while working:** Always open in-progress Pull Requests as **Draft** (`gh pr create --draft`) to prevent accidental merges before work and CI checks are complete. Include `Closes #<N>` (and `Generated with Gemini (Antigravity)` per `GEMINI.md` when co-developed).
+- **Draft PR while working:** Always open in-progress Pull Requests as **Draft** (`gh pr create --draft`) to prevent accidental merges before work and CI checks are complete. Include `Closes #<N>` (and the agent attribution line per `GEMINI.md` / `CLAUDE.md` when co-developed).
 - **Ready, Merge, and Cleanup:** Once implementation is finished and all CI checks pass, mark the PR ready (`gh pr ready`). After review, squash-merge into `main`, delete the branch, remove the worktree (`git worktree remove`), and clear `in-progress` if still attached.
 
 ---

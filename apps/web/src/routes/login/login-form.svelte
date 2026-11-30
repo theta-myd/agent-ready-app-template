@@ -26,6 +26,7 @@ interface Props extends HTMLAttributes<HTMLDivElement> {
 	enableE2ePasswordAuth?: boolean;
 	googleOAuthConfigured?: boolean;
 	cognitoConfigured?: boolean;
+	microsoftConfigured?: boolean;
 }
 
 let {
@@ -33,6 +34,7 @@ let {
 	enableE2ePasswordAuth = false,
 	googleOAuthConfigured = false,
 	cognitoConfigured = false,
+	microsoftConfigured = false,
 	...restProps
 }: Props = $props();
 
@@ -47,6 +49,7 @@ let providerState = $derived(
 	getLoginProviderState({
 		googleOAuthConfigured,
 		cognitoConfigured,
+		microsoftConfigured,
 		enableE2ePasswordAuth
 	})
 );
@@ -54,7 +57,8 @@ let providerState = $derived(
 async function handleSocialLogin(provider: SocialLoginProvider) {
 	errorMessage = null;
 	pendingMode = provider;
-	const label = provider === 'cognito' ? 'Cognito' : 'Google';
+	const label =
+		provider === 'cognito' ? 'Cognito' : provider === 'microsoft' ? 'Microsoft' : 'Google';
 	try {
 		const res = await authClient.signIn.social({
 			provider,
@@ -120,8 +124,11 @@ async function handlePasswordLogin(event: SubmitEvent) {
 					<CircleAlertIcon />
 					<Alert.Title>{m.login_no_provider_title()}</Alert.Title>
 					<Alert.Description>
-						{m.login_no_provider_prefix()}<code>COGNITO_CLIENT_ID</code>,
-						<code>COGNITO_CLIENT_SECRET</code>, <code>COGNITO_DOMAIN</code>,
+						{m.login_no_provider_prefix()}<code>MICROSOFT_CLIENT_ID</code>,
+						<code>MICROSOFT_CLIENT_SECRET</code>,
+						<code>MICROSOFT_TENANT_ID</code>{m.login_no_provider_cognito()}<code
+							>COGNITO_CLIENT_ID</code
+						>, <code>COGNITO_CLIENT_SECRET</code>, <code>COGNITO_DOMAIN</code>,
 						<code>COGNITO_REGION</code>,
 						<code>COGNITO_USER_POOL_ID</code>{m.login_no_provider_middle()}<code
 							>GOOGLE_CLIENT_ID</code
@@ -147,6 +154,34 @@ async function handlePasswordLogin(event: SubmitEvent) {
 										<ShieldCheckIcon data-icon="inline-start" />
 									{/if}
 									{m.login_sign_in_cognito()}
+								</Button>
+							</Field>
+						{/if}
+
+						{#if microsoftConfigured}
+							<Field>
+								<Button
+									variant="outline"
+									type="button"
+									disabled={pendingMode !== null}
+									onclick={() => handleSocialLogin('microsoft')}
+								>
+									{#if pendingMode === 'microsoft'}
+										<LoaderCircleIcon data-icon="inline-start" class="animate-spin" />
+									{:else}
+										<svg
+											xmlns="http://www.w3.org/2000/svg"
+											viewBox="0 0 21 21"
+											aria-hidden="true"
+											data-icon="inline-start"
+										>
+											<rect x="1" y="1" width="9" height="9" fill="currentColor" />
+											<rect x="11" y="1" width="9" height="9" fill="currentColor" />
+											<rect x="1" y="11" width="9" height="9" fill="currentColor" />
+											<rect x="11" y="11" width="9" height="9" fill="currentColor" />
+										</svg>
+									{/if}
+									{m.login_sign_in_microsoft()}
 								</Button>
 							</Field>
 						{/if}

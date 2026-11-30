@@ -1,0 +1,234 @@
+name: Deploy Standard to Container Apps (Azure)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        required: true
+        default: dev
+        type: choice
+        options:
+          - dev
+          - prod
+      edge_mode:
+        description: Edge ingress topology (leave default direct or opt into Application Gateway WAF_v2)
+        required: false
+        default: direct
+        type: choice
+        options:
+          - direct
+          - app-gateway-waf
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-azure-standard-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, Migrate & Deploy Azure Standard (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_STANDARD_LOCATION: ${{ vars.AZURE_STANDARD_LOCATION }}
+      AZURE_STANDARD_PUBLIC_APP_URL: ${{ vars.AZURE_STANDARD_PUBLIC_APP_URL }}
+      AZURE_STANDARD_ALLOWED_EMAILS: ${{ vars.AZURE_STANDARD_ALLOWED_EMAILS }}
+      AZURE_STANDARD_ALLOWED_DOMAINS: ${{ vars.AZURE_STANDARD_ALLOWED_DOMAINS }}
+      AZURE_STANDARD_MICROSOFT_CLIENT_ID: ${{ vars.AZURE_STANDARD_MICROSOFT_CLIENT_ID }}
+      AZURE_STANDARD_MICROSOFT_TENANT_ID: ${{ vars.AZURE_STANDARD_MICROSOFT_TENANT_ID }}
+      AZURE_STANDARD_GOOGLE_CLIENT_ID: ${{ vars.AZURE_STANDARD_GOOGLE_CLIENT_ID }}
+      AZURE_STANDARD_BUDGET_EMAIL: ${{ vars.AZURE_STANDARD_BUDGET_EMAIL }}
+    steps:
+      - name: Validate Azure OIDC Configuration
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          missing=()
+          [ -z "$AZURE_CLIENT_ID" ] && missing+=("AZURE_CLIENT_ID")
+          [ -z "$AZURE_TENANT_ID" ] && missing+=("AZURE_TENANT_ID")
+          [ -z "$AZURE_SUBSCRIPTION_ID" ] && missing+=("AZURE_SUBSCRIPTION_ID")
+          [ -z "$AZURE_RESOURCE_GROUP" ] && missing+=("AZURE_RESOURCE_GROUP")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Environment settings for '${{ inputs.environment }}': ${missing[*]}. See infra/azure/standard/README.md."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Azure Login via GitHub OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Resolve parameter file and ACR details
+        id: resolve
+        run: |
+          param_file="infra/azure/standard/main.${{ inputs.environment }}.bicepparam"
+          if [ "${{ inputs.environment }}" = "dev" ] && [ "${AZURE_STANDARD_LOCATION}" = "japanwest" ]; then
+            param_file="infra/azure/standard/main.dev.japanwest.bicepparam"
+          fi
+          echo "param_file=${param_file}" >> "$GITHUB_OUTPUT"
+
+          acr_name="$(az acr list --resource-group "$AZURE_RESOURCE_GROUP" --query '[0].name' -o tsv)"
+          acr_server="$(az acr list --resource-group "$AZURE_RESOURCE_GROUP" --query '[0].loginServer' -o tsv)"
+          if [ -z "$acr_name" ] || [ -z "$acr_server" ]; then
+            echo "::error::No Azure Container Registry found in resource group '${AZURE_RESOURCE_GROUP}'. Complete Step 1 & Step 2 bootstrap first (see infra/azure/standard/README.md)."
+            exit 1
+          fi
+          echo "acr_name=${acr_name}" >> "$GITHUB_OUTPUT"
+          echo "acr_server=${acr_server}" >> "$GITHUB_OUTPUT"
+          echo "web_image=${acr_server}/web:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "api_image=${acr_server}/api:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+          # Preserve currently running app images during the pre-migration Bicep pass so
+          # new application code rolls out strictly after db-bootstrap & api-migrate succeed.
+          current_web="$(az containerapp list --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query "[?ends_with(name, '-web')].properties.template.containers[0].image | [0]" -o tsv || true)"
+          current_api="$(az containerapp list --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query "[?ends_with(name, '-api')].properties.template.containers[0].image | [0]" -o tsv || true)"
+          echo "pre_migrate_web_image=${current_web:-${acr_server}/web:${GITHUB_SHA}}" >> "$GITHUB_OUTPUT"
+          echo "pre_migrate_api_image=${current_api:-${acr_server}/api:${GITHUB_SHA}}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Azure Container Registry
+        run: az acr login --name "${{ steps.resolve.outputs.acr_name }}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push apps/web (linux/amd64) to ACR
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/web
+          file: apps/web/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.resolve.outputs.web_image }}
+          cache-from: type=gha,scope=azure-standard-web-amd64
+          cache-to: type=gha,mode=max,scope=azure-standard-web-amd64
+
+      - name: Build and push apps/api (linux/amd64) to ACR
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.resolve.outputs.api_image }}
+          cache-from: type=gha,scope=azure-standard-api-amd64
+          cache-to: type=gha,mode=max,scope=azure-standard-api-amd64
+
+      - name: Preview infrastructure changes (Bicep what-if)
+        run: |
+          extra_params=(
+            "edgeMode=${{ inputs.edge_mode }}"
+            "enableKeyVaultSecretRefs=true"
+            "webContainerImage=${{ steps.resolve.outputs.pre_migrate_web_image }}"
+            "apiContainerImage=${{ steps.resolve.outputs.pre_migrate_api_image }}"
+            "dbBootstrapContainerImage=${{ steps.resolve.outputs.web_image }}"
+            "apiMigrateContainerImage=${{ steps.resolve.outputs.api_image }}"
+          )
+          [ -n "${AZURE_STANDARD_PUBLIC_APP_URL}" ] && extra_params+=("publicAppUrl=${AZURE_STANDARD_PUBLIC_APP_URL}")
+          [ -n "${AZURE_STANDARD_BUDGET_EMAIL}" ] && extra_params+=("budgetAlertEmail=${AZURE_STANDARD_BUDGET_EMAIL}")
+
+          az deployment group what-if \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --parameters "${{ steps.resolve.outputs.param_file }}" \
+            --parameters "${extra_params[@]}"
+
+      - name: Deploy Bicep stack & update migration Job images
+        id: deploy-infra
+        run: |
+          extra_params=(
+            "edgeMode=${{ inputs.edge_mode }}"
+            "enableKeyVaultSecretRefs=true"
+            "webContainerImage=${{ steps.resolve.outputs.pre_migrate_web_image }}"
+            "apiContainerImage=${{ steps.resolve.outputs.pre_migrate_api_image }}"
+            "dbBootstrapContainerImage=${{ steps.resolve.outputs.web_image }}"
+            "apiMigrateContainerImage=${{ steps.resolve.outputs.api_image }}"
+          )
+          [ -n "${AZURE_STANDARD_PUBLIC_APP_URL}" ] && extra_params+=("publicAppUrl=${AZURE_STANDARD_PUBLIC_APP_URL}")
+          [ -n "${AZURE_STANDARD_BUDGET_EMAIL}" ] && extra_params+=("budgetAlertEmail=${AZURE_STANDARD_BUDGET_EMAIL}")
+
+          deploy_name="azure-standard-${{ inputs.environment }}-${GITHUB_RUN_NUMBER}"
+          az deployment group create \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "$deploy_name" \
+            --parameters "${{ steps.resolve.outputs.param_file }}" \
+            --parameters "${extra_params[@]}" \
+            --output none
+
+          outputs_json="$(az deployment group show \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "$deploy_name" \
+            --query properties.outputs -o json)"
+
+          {
+            echo "web_app_name=$(jq -r '.webAppName.value' <<<"$outputs_json")"
+            echo "api_app_name=$(jq -r '.apiAppName.value' <<<"$outputs_json")"
+            echo "db_bootstrap_job=$(jq -r '.dbBootstrapJobName.value' <<<"$outputs_json")"
+            echo "api_migrate_job=$(jq -r '.apiMigrateJobName.value' <<<"$outputs_json")"
+            echo "web_url=$(jq -r '.webUrl.value' <<<"$outputs_json")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Execute db-bootstrap and api-migrate Jobs sequentially
+        env:
+          DB_BOOTSTRAP_JOB_NAME: ${{ steps.deploy-infra.outputs.db_bootstrap_job }}
+          API_MIGRATE_JOB_NAME: ${{ steps.deploy-infra.outputs.api_migrate_job }}
+        run: infra/azure/standard/scripts/run-jobs.sh
+
+      - name: Roll out apps/api and apps/web Container Apps
+        run: |
+          echo "Rolling out internal apps/api (${{ steps.deploy-infra.outputs.api_app_name }})..."
+          az containerapp update \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "${{ steps.deploy-infra.outputs.api_app_name }}" \
+            --image "${{ steps.resolve.outputs.api_image }}" \
+            --output none
+
+          echo "Rolling out apps/web (${{ steps.deploy-infra.outputs.web_app_name }})..."
+          az containerapp update \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "${{ steps.deploy-infra.outputs.web_app_name }}" \
+            --image "${{ steps.resolve.outputs.web_image }}" \
+            --output none
+
+      - name: Smoke-check /api/health
+        run: |
+          health_url="${{ steps.deploy-infra.outputs.web_url }}/api/health"
+          if [ "${{ inputs.edge_mode }}" = "app-gateway-waf" ] && [ -z "${AZURE_STANDARD_PUBLIC_APP_URL}" ]; then
+            echo "Skipping direct FQDN smoke check in app-gateway-waf mode without AZURE_STANDARD_PUBLIC_APP_URL."
+            exit 0
+          fi
+          echo "Checking ${health_url}..."
+          for attempt in $(seq 1 12); do
+            if curl --fail --silent --show-error --max-time 15 "$health_url"; then
+              echo ""
+              echo "Health check succeeded on attempt ${attempt}."
+              exit 0
+            fi
+            echo "Attempt ${attempt}/12 failed; retrying in 10s..."
+            sleep 10
+          done
+          echo "::error::Health check failed at ${health_url}"
+          exit 1
+
+      - name: Write Deployment Summary
+        run: |
+          {
+            echo "### Azure Standard Deployment (\`${{ inputs.environment }}\`)"
+            echo "- **Resource Group:** \`${AZURE_RESOURCE_GROUP}\`"
+            echo "- **Edge Mode:** \`${{ inputs.edge_mode }}\`"
+            echo "- **Image Tag (linux/amd64):** \`${GITHUB_SHA}\`"
+            echo "- **Migrations:** \`${{ steps.deploy-infra.outputs.db_bootstrap_job }}\` -> \`${{ steps.deploy-infra.outputs.api_migrate_job }}\` (succeeded)"
+            echo "- **Application URL:** ${{ steps.deploy-infra.outputs.web_url }}"
+          } >> "$GITHUB_STEP_SUMMARY"

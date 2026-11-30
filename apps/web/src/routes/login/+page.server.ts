@@ -6,6 +6,7 @@ export const load: PageServerLoad = () => {
 	return {
 		enableE2ePasswordAuth: config.enableE2ePasswordAuth,
 		googleOAuthConfigured: config.googleOAuthConfigured,
-		cognitoConfigured: config.cognitoConfigured
+		cognitoConfigured: config.cognitoConfigured,
+		microsoftConfigured: config.microsoftConfigured
 	};
 };

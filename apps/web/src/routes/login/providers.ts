@@ -1,10 +1,11 @@
 import { m } from '#lib/paraglide/messages.js';
 
-export type SocialLoginProvider = 'cognito' | 'google';
+export type SocialLoginProvider = 'cognito' | 'microsoft' | 'google';
 
 export interface LoginProviderFlags {
 	googleOAuthConfigured: boolean;
 	cognitoConfigured: boolean;
+	microsoftConfigured: boolean;
 	enableE2ePasswordAuth: boolean;
 }
 
@@ -21,6 +22,9 @@ export function getLoginProviderState(flags: LoginProviderFlags): LoginProviderS
 	if (flags.cognitoConfigured) {
 		providers.push('cognito');
 	}
+	if (flags.microsoftConfigured) {
+		providers.push('microsoft');
+	}
 	if (flags.googleOAuthConfigured) {
 		providers.push('google');
 	}
@@ -30,10 +34,12 @@ export function getLoginProviderState(flags: LoginProviderFlags): LoginProviderS
 	const showE2eSeparator = hasSocialProvider && flags.enableE2ePasswordAuth;
 
 	let description = m.login_desc_unconfigured();
-	if (flags.cognitoConfigured && flags.googleOAuthConfigured) {
+	if (providers.length > 1) {
 		description = m.login_desc_multi();
 	} else if (flags.cognitoConfigured) {
 		description = m.login_desc_cognito();
+	} else if (flags.microsoftConfigured) {
+		description = m.login_desc_microsoft();
 	} else if (flags.googleOAuthConfigured) {
 		description = m.login_desc_google();
 	} else if (flags.enableE2ePasswordAuth) {

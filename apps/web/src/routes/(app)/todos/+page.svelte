@@ -28,7 +28,10 @@ let pendingActions = $state<Record<string, 'toggle' | 'update' | 'delete'>>({});
 
 const isStandard = $derived(data.architecture === 'standard');
 const isDsql = $derived(!isStandard && data.firestore.provider === 'dsql');
-const lightDatastoreLabel = $derived(isDsql ? 'Aurora DSQL' : 'Firestore');
+const isCosmos = $derived(!isStandard && data.firestore.provider === 'cosmos');
+const lightDatastoreLabel = $derived(
+	isDsql ? 'Aurora DSQL' : isCosmos ? 'Azure Cosmos DB' : 'Firestore'
+);
 const isBackendUnconfigured = $derived(
 	isStandard ? !data.apiConfigured : data.firestore.mode === 'unconfigured'
 );
@@ -178,7 +181,9 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 							</Badge>
 						{/if}
 					{:else}
-						<Badge variant="outline">{isDsql ? 'aurora-dsql' : 'firestore'}</Badge>
+						<Badge variant="outline">
+							{isDsql ? 'aurora-dsql' : isCosmos ? 'cosmos-db' : 'firestore'}
+						</Badge>
 						<Badge variant={data.firestore.mode === 'unconfigured' ? 'outline' : 'secondary'}>
 							{data.firestore.mode}
 						</Badge>
@@ -236,6 +241,9 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 					{:else if isDsql}
 						<Alert.Title>{m.todos_unconfigured_dsql_title()}</Alert.Title>
 						<Alert.Description>{m.todos_unconfigured_dsql_desc()}</Alert.Description>
+					{:else if isCosmos}
+						<Alert.Title>{m.todos_unconfigured_cosmos_title()}</Alert.Title>
+						<Alert.Description>{m.todos_unconfigured_cosmos_desc()}</Alert.Description>
 					{:else}
 						<Alert.Title>{m.todos_unconfigured_firestore_title()}</Alert.Title>
 						<Alert.Description>{m.todos_unconfigured_firestore_desc()}</Alert.Description>
@@ -299,6 +307,8 @@ function handleRowAction(id: string, kind: 'toggle' | 'update' | 'delete'): Subm
 							: 'tenant/unresolved/todos'}
 					{:else if isDsql}
 						app.todos
+					{:else if isCosmos}
+						app/todos (pk: /userId)
 					{:else}
 						users/{data.user.id}/todos
 					{/if}

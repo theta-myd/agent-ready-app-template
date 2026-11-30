@@ -2,7 +2,7 @@
 
 # アーキテクチャ図
 
-このディレクトリ（`docs/architecture/`）にはクラウドプロバイダ別（`gcp/`、将来的に `aws/`・`azure/`）のアーキテクチャ構成図（`.drawio` / `.drawio.svg`）を格納しています。
+このディレクトリ（`docs/architecture/`）にはクラウドプロバイダ別（`gcp/`・`aws/`・`azure/`）のアーキテクチャ構成図（`.drawio` / `.drawio.svg`）を格納しています。
 アーキテクチャ決定記録（ADR）の英語正本は Open Knowledge Format (OKF) v0.3 バンドルとして [../../adr/index.md](../../adr/index.md) で管理し、日本語訳を `docs/ja/adr/` に配置しています。
 
 ## Google Cloud（`gcp/`）
@@ -41,6 +41,20 @@
 - **ADR（日本語ミラー）:** [ADR-0004: Standard 構成アーキテクチャ設計（AWS）](../adr/0004-aws-standard-architecture.md)
 - **概要:** 費用より AWS Well-Architected ベストプラクティス優先（`dev` 目安 `~$85–$95/月`、`prod` 2AZ HA `~$300+/月`）、**CloudFront** + **AWS WAF（`us-east-1`）** + **VPC Origin** → **内部 ALB**（Public IP なし）→ **ECS Fargate ARM64**（`apps/web` SvelteKit `adapter-bun` BFF → **ECS Service Connect** `$0` → 内部 `apps/api` Rust Connect RPC / Axum / `sqlx` + 単発 `db-bootstrap`/`api-migrate` タスク）、**Better Auth PostgreSQL DB セッション** + **Amazon Cognito Managed Login**（任意で Google OAuth 併用可）、**Amazon Aurora PostgreSQL 18 Serverless v2**（`PRIVATE_ISOLATED`、`dev`: `minAcu: 0` / `prod`: `0.5`、`rds.force_ssl=1`、4 層防御 & `FORCE ROW LEVEL SECURITY`）、`infra/aws/standard/` AWS CDK。
 
-## Azure（`azure/` — 将来予定）
+## Azure（`azure/` — アーキテクチャ設計済み、実装は [Issue #55](https://github.com/theta-mynd/agent-ready-app-template/issues/55) で管理）
 
-- `infra/azure/`（Azure Bicep）に対応するアーキテクチャ図と IaC は [Issue #55](https://github.com/theta-mynd/agent-ready-app-template/issues/55) で管理しています。
+### Light 構成
+
+![Light Architecture (Azure)](../../architecture/azure/light-architecture.drawio.svg)
+
+- **編集可能な構成図:** [azure/light-architecture.drawio](../../architecture/azure/light-architecture.drawio)
+- **ADR（日本語ミラー）:** [ADR-0005: Light 構成アーキテクチャ設計（Azure）](../adr/0005-azure-light-architecture.md)
+- **概要:** 月額 `$10` 未満（ACR Basic 込みでアイドル `~$5.00`、低利用 `~$5.10–$7.00`）、`japaneast`、VNet/NAT/LB/Front Door なし、**Azure Container Apps**（Workload Profiles v2 Consumption プロファイル、`minReplicas: 0`、`linux/amd64`、`oven/bun:distroless`、組み込みマネージド HTTPS Ingress）、**Better Auth Stateless JWE Cookie** + 環境変数トグルで **Microsoft Entra ID（Workforce）** and/or **Google OAuth 2.0**、**Azure Cosmos DB for NoSQL（Serverless）**（アイドル `$0`、`disableLocalAuth: true`、Entra ID データプレーン RBAC）、**Azure Key Vault**（Standard・RBAC・Purge Protection）、**ACR Basic**（UAMI `AcrPull`）、Log Analytics + Consumption Budget、`infra/azure/light/` Azure Bicep + AVM。
+
+### Standard 構成
+
+![Standard Architecture (Azure)](../../architecture/azure/standard-architecture.drawio.svg)
+
+- **編集可能な構成図:** [azure/standard-architecture.drawio](../../architecture/azure/standard-architecture.drawio)
+- **ADR（日本語ミラー）:** [ADR-0006: Standard 構成アーキテクチャ設計（Azure）](../adr/0006-azure-standard-architecture.md)
+- **概要:** VNet 注入 **Azure Container Apps**（`japaneast` 既定、`dev` 向けに `japanwest` Burstable `Basv2` 選択肢も明記）: `web`（`apps/web` `adapter-bun` BFF、既定は外部 HTTPS、本番任意で **Application Gateway WAF_v2**）→ 組み込み Envoy 内部サービスディスカバリ（`http://api`, `$0`）→ 内部限定 `api`（`apps/api` Rust Connect RPC / Axum / `sqlx`, `external: false`）+ 手動トリガー **Container Apps Jobs**（`db-bootstrap`, `api-migrate`）、**Better Auth PostgreSQL DB セッション** + **Microsoft Entra ID（Workforce）** / Google OAuth 2.0、Private VNet 統合 **Azure Database for PostgreSQL 18 Flexible Server**（Public IP ゼロ、TLS 1.3 `sslmode=verify-full`、`SCRAM-SHA-256` + Key Vault UAMI 参照、4 層防御 & `FORCE ROW LEVEL SECURITY`、下流向け案 B パスワードレス Entra Managed Identity 構想併記）、`infra/azure/standard/` Azure Bicep + AVM。

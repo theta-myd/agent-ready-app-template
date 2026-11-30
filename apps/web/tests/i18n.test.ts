@@ -59,6 +59,8 @@ describe('Paraglide i18n catalogs and runtime', () => {
 			'E2E テストアカウントでサインインしてください'
 		);
 		expect(m.login_sign_in_email({}, { locale: 'ja' })).toBe('メールアドレスでサインイン');
+		expect(m.login_sign_in_microsoft({}, { locale: 'en' })).toBe('Sign in with Microsoft');
+		expect(m.login_sign_in_microsoft({}, { locale: 'ja' })).toBe('Microsoft でサインイン');
 		expect(m.overview_signed_in_as({ email: 'dev@example.com' }, { locale: 'en' })).toBe(
 			'Signed in as dev@example.com'
 		);

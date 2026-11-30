@@ -1,0 +1,97 @@
+name: Azure Bicep CI
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "infra/azure/**"
+      - ".github/workflows/azure-bicep-ci.yml"
+  pull_request:
+    paths:
+      - "infra/azure/**"
+      - ".github/workflows/azure-bicep-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-bicep-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Build & Lint Azure Bicep
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Ensure Bicep CLI is Installed
+        run: |
+          az bicep upgrade || az bicep install
+          az bicep version
+
+      - name: Build, Lint, and Validate Parameter Files Across infra/azure/*/
+        run: |
+          set -euo pipefail
+          found=0
+          for main_bicep in infra/azure/*/main.bicep; do
+            [ -f "$main_bicep" ] || continue
+            found=1
+            dir="$(dirname "$main_bicep")"
+            variant="$(basename "$dir")"
+            echo "::group::Validate infra/azure/${variant}"
+
+            echo "Running az bicep build on ${main_bicep}..."
+            build_out="$(az bicep build --file "$main_bicep" --outfile "/tmp/azure-${variant}.json" 2>&1)"
+            if [ -n "$build_out" ]; then
+              echo "$build_out"
+            fi
+            if echo "$build_out" | grep -E "Warning |Error "; then
+              echo "::error::Bicep build reported warnings or errors in ${main_bicep}"
+              exit 1
+            fi
+
+            echo "Running az bicep lint on ${main_bicep}..."
+            lint_out="$(az bicep lint --file "$main_bicep" 2>&1)"
+            if [ -n "$lint_out" ]; then
+              echo "$lint_out"
+            fi
+            if echo "$lint_out" | grep -E "Warning |Error "; then
+              echo "::error::Bicep lint reported warnings or errors in ${main_bicep}"
+              exit 1
+            fi
+
+            for param_file in "${dir}"/*.bicepparam; do
+              [ -f "$param_file" ] || continue
+              base="$(basename "$param_file" .bicepparam)"
+              out_file="/tmp/azure-${variant}-${base}.params.json"
+              echo "Running az bicep build-params on ${param_file}..."
+              params_out="$(az bicep build-params --file "$param_file" --outfile "$out_file" 2>&1)"
+              if [ -n "$params_out" ]; then
+                echo "$params_out"
+              fi
+              if echo "$params_out" | grep -E "Warning |Error "; then
+                echo "::error::Bicep build-params reported warnings or errors in ${param_file}"
+                exit 1
+              fi
+
+              if [[ "$base" == *".prod"* ]]; then
+                e2e_flag="$(jq -r 'if .parameters.auth.value.enableE2ePasswordAuth != null then .parameters.auth.value.enableE2ePasswordAuth else .parameters.enableE2ePasswordAuth.value end' "$out_file")"
+                if [ "$e2e_flag" != "false" ]; then
+                  echo "::error::Production parameter file ${param_file} must enforce enableE2ePasswordAuth = false (got: ${e2e_flag})"
+                  exit 1
+                fi
+                echo "Verified prod auth guardrail: enableE2ePasswordAuth == false in ${param_file}"
+              fi
+            done
+
+            echo "::endgroup::"
+          done
+
+          if [ "$found" -eq 0 ]; then
+            echo "::error::No infra/azure/*/main.bicep files found."
+            exit 1
+          fi
+          rm -f /tmp/azure-*.json

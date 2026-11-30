@@ -13,6 +13,10 @@ const envMock = vi.hoisted(() => ({
 	COGNITO_DOMAIN: undefined as string | undefined,
 	COGNITO_REGION: undefined as string | undefined,
 	COGNITO_USER_POOL_ID: undefined as string | undefined,
+	MICROSOFT_CLIENT_ID: undefined as string | undefined,
+	MICROSOFT_CLIENT_SECRET: undefined as string | undefined,
+	MICROSOFT_TENANT_ID: undefined as string | undefined,
+	MICROSOFT_AUTHORITY: undefined as string | undefined,
 	ADDRESS_HEADER: undefined as string | undefined,
 	AUTH_ACCESS_MODE: undefined as string | undefined,
 	ALLOWED_EMAILS: undefined as string | undefined,
@@ -56,6 +60,8 @@ describe('getServerConfig', () => {
 		expect(config.authAccessMode).toBe('allowlist');
 		expect(config.googleOAuthConfigured).toBe(false);
 		expect(config.cognitoConfigured).toBe(false);
+		expect(config.microsoftConfigured).toBe(false);
+		expect(config.microsoftAuthority).toBe('https://login.microsoftonline.com');
 		expect(config.ipAddressHeaders).toEqual(['x-forwarded-for', 'x-client-ip']);
 		expect(config.allowedEmails).toEqual([]);
 		expect(config.allowedDomains).toEqual([]);
@@ -108,6 +114,54 @@ describe('getServerConfig', () => {
 		for (const key of Object.keys(validCognito) as Array<keyof typeof validCognito>) {
 			resetEnv({ ...validCognito, [key]: '' });
 			expect(getServerConfig().cognitoConfigured).toBe(false);
+		}
+	});
+
+	it('treats .env.example Microsoft Entra ID placeholders as unconfigured and supports optional MICROSOFT_AUTHORITY', () => {
+		resetEnv({
+			MICROSOFT_CLIENT_ID: 'your-microsoft-client-id',
+			MICROSOFT_CLIENT_SECRET: 'CHANGE_ME_MICROSOFT_CLIENT_SECRET',
+			MICROSOFT_TENANT_ID: 'your-tenant-id'
+		});
+		const placeholderConfig = getServerConfig();
+		expect(placeholderConfig.microsoftConfigured).toBe(false);
+		expect(placeholderConfig.microsoftAuthority).toBe('https://login.microsoftonline.com');
+
+		resetEnv({
+			MICROSOFT_CLIENT_ID: 'your-entra-client-id',
+			MICROSOFT_CLIENT_SECRET: 'real-microsoft-secret',
+			MICROSOFT_TENANT_ID: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+		});
+		expect(getServerConfig().microsoftConfigured).toBe(false);
+
+		const validMicrosoft = {
+			MICROSOFT_CLIENT_ID: '11111111-2222-3333-4444-555555555555',
+			MICROSOFT_CLIENT_SECRET: 'real-microsoft-secret',
+			MICROSOFT_TENANT_ID: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+		};
+
+		resetEnv(validMicrosoft);
+		const configured = getServerConfig();
+		expect(configured.microsoftConfigured).toBe(true);
+		expect(configured.microsoftAuthority).toBe('https://login.microsoftonline.com');
+
+		// Custom MICROSOFT_AUTHORITY trims trailing slashes; placeholder values fall back to default
+		resetEnv({
+			...validMicrosoft,
+			MICROSOFT_AUTHORITY: 'https://contoso.ciamlogin.com///'
+		});
+		expect(getServerConfig().microsoftAuthority).toBe('https://contoso.ciamlogin.com');
+
+		resetEnv({
+			...validMicrosoft,
+			MICROSOFT_AUTHORITY: 'https://your-tenant.ciamlogin.com'
+		});
+		expect(getServerConfig().microsoftAuthority).toBe('https://login.microsoftonline.com');
+
+		// Missing any required variable disables Microsoft Entra ID
+		for (const key of Object.keys(validMicrosoft) as Array<keyof typeof validMicrosoft>) {
+			resetEnv({ ...validMicrosoft, [key]: '' });
+			expect(getServerConfig().microsoftConfigured).toBe(false);
 		}
 	});
 

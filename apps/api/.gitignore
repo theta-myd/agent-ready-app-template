@@ -1,0 +1,22 @@
+# Rust build output
+target/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.pem
+*credentials*.json
+*-sa-key.json
+*service-account*.json
+# Public cloud DB CA bundles shipped with the template (not secrets)
+!certs/rds-global-bundle.pem
+!certs/azure-pg-root-ca.pem
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log
