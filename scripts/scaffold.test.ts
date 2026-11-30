@@ -228,6 +228,13 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			);
 			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-light.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/dependabot.yml'))).toBe(true);
+			const awsWebDependabot = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
+			expect(awsWebDependabot).toContain('package-ecosystem: "github-actions"');
+			expect(awsWebDependabot).toContain('package-ecosystem: "npm"\n    directory: "/infra"');
+			expect(awsWebDependabot).toContain('directory: "/apps/web"');
+			expect(awsWebDependabot).not.toContain('directory: "/apps/desktop"');
+			expect(awsWebDependabot).not.toContain('directory: "/apps/api"');
 			expect(existsSync(join(destDir, 'apps/web/.gitignore'))).toBe(true);
 			const awsLightInfraIgnore = readFileSync(join(destDir, 'infra/.gitignore'), 'utf8').split('\n');
 			for (const pattern of ['cdk.out/', '.env', '!.env.example', '.DS_Store']) {
@@ -284,6 +291,13 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			}
 			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-standard.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/dependabot.yml'))).toBe(true);
+			const awsStdDependabot = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
+			expect(awsStdDependabot).toContain('package-ecosystem: "npm"\n    directory: "/infra"');
+			expect(awsStdDependabot).toContain('directory: "/apps/web"');
+			expect(awsStdDependabot).toContain('directory: "/apps/desktop"');
+			expect(awsStdDependabot).toContain('directory: "/apps/api"');
+			expect(awsStdDependabot).toContain('directory: "/apps/desktop/src-tauri"');
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/rust-api-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
@@ -329,6 +343,13 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			);
 			expect(existsSync(join(destDir, '.github/workflows/azure-bicep-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-azure-light.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/dependabot.yml'))).toBe(true);
+			const azWebDependabot = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
+			expect(azWebDependabot).toContain('package-ecosystem: "github-actions"');
+			expect(azWebDependabot).toContain('directory: "/apps/web"');
+			expect(azWebDependabot).not.toContain('directory: "/infra"');
+			expect(azWebDependabot).not.toContain('directory: "/apps/desktop"');
+			expect(azWebDependabot).not.toContain('directory: "/apps/api"');
 			expect(existsSync(join(destDir, '.github/workflows/deploy-azure-standard.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
@@ -381,6 +402,13 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			);
 			expect(existsSync(join(destDir, '.github/workflows/azure-bicep-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-azure-standard.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/dependabot.yml'))).toBe(true);
+			const azStdDependabot = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
+			expect(azStdDependabot).toContain('directory: "/apps/web"');
+			expect(azStdDependabot).toContain('directory: "/apps/desktop"');
+			expect(azStdDependabot).toContain('directory: "/apps/api"');
+			expect(azStdDependabot).toContain('directory: "/apps/desktop/src-tauri"');
+			expect(azStdDependabot).not.toContain('directory: "/infra"');
 			expect(existsSync(join(destDir, '.github/workflows/deploy-azure-light.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/rust-api-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
@@ -499,6 +527,14 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				readFileSync(join(destDir, '.github/workflows/terraform-validate.yml'), 'utf8')
 			).toContain('working-directory: infra');
 			expect(existsSync(join(destDir, '.gitleaks.toml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/dependabot.yml'))).toBe(true);
+			const gcpStdDependabot = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
+			expect(gcpStdDependabot).toContain('package-ecosystem: "github-actions"');
+			expect(gcpStdDependabot).toContain('package-ecosystem: "terraform"\n    directory: "/infra"');
+			expect(gcpStdDependabot).toContain('directory: "/apps/web"');
+			expect(gcpStdDependabot).toContain('directory: "/apps/desktop"');
+			expect(gcpStdDependabot).toContain('directory: "/apps/api"');
+			expect(gcpStdDependabot).toContain('directory: "/apps/desktop/src-tauri"');
 			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
 			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(true);
 			expect(readFileSync(join(destDir, 'AGENTS.md'), 'utf8')).toContain(MANAGED_BLOCK_START);
@@ -630,6 +666,81 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, 'apps/web'))).toBe(false);
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('copies target-matched .github/dependabot.yml for --with-ci across GCP web, keep-api, and desktop targets', () => {
+		const gcpWebDir = createEmptyTargetDir();
+		const gcpWebKeepApiDir = createEmptyTargetDir();
+		const desktopDir = createEmptyTargetDir();
+		try {
+			runScaffold({
+				target: 'web',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir: gcpWebDir,
+				templateRoot: REPO_ROOT
+			});
+			const gcpWebDependabot = readFileSync(join(gcpWebDir, '.github/dependabot.yml'), 'utf8');
+			expect(gcpWebDependabot).toContain('package-ecosystem: "github-actions"');
+			expect(gcpWebDependabot).toContain('package-ecosystem: "terraform"\n    directory: "/infra"');
+			expect(gcpWebDependabot).toContain('directory: "/apps/web"');
+			expect(gcpWebDependabot).not.toContain('directory: "/apps/desktop"');
+			expect(gcpWebDependabot).not.toContain('directory: "/apps/desktop/src-tauri"');
+			expect(gcpWebDependabot).not.toContain('directory: "/apps/api"');
+
+			runScaffold({
+				target: 'web',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: true,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir: gcpWebKeepApiDir,
+				templateRoot: REPO_ROOT
+			});
+			const gcpKeepApiDependabot = readFileSync(
+				join(gcpWebKeepApiDir, '.github/dependabot.yml'),
+				'utf8'
+			);
+			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "terraform"\n    directory: "/infra"');
+			expect(gcpKeepApiDependabot).toContain('directory: "/apps/web"');
+			expect(gcpKeepApiDependabot).toContain('directory: "/apps/api"');
+			expect(gcpKeepApiDependabot).not.toContain('directory: "/apps/desktop"');
+
+			runScaffold({
+				target: 'desktop',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir: desktopDir,
+				templateRoot: REPO_ROOT
+			});
+			const desktopDependabot = readFileSync(join(desktopDir, '.github/dependabot.yml'), 'utf8');
+			expect(desktopDependabot).toContain('package-ecosystem: "github-actions"');
+			expect(desktopDependabot).toContain('directory: "/apps/desktop"');
+			expect(desktopDependabot).toContain('directory: "/apps/desktop/src-tauri"');
+			expect(desktopDependabot).not.toContain('directory: "/infra"');
+			expect(desktopDependabot).not.toContain('directory: "/apps/web"');
+			expect(desktopDependabot).not.toContain('directory: "/apps/api"');
+		} finally {
+			rmSync(gcpWebDir, { recursive: true, force: true });
+			rmSync(gcpWebKeepApiDir, { recursive: true, force: true });
+			rmSync(desktopDir, { recursive: true, force: true });
 		}
 	});
 });

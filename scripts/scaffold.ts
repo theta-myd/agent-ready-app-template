@@ -108,7 +108,7 @@ Options:
   --name <slug>                    Optional app slug (3-18 lowercase alphanumeric/hyphen chars, e.g. my-app)
   --dir <path>                     Destination directory (default: current working directory)
   --keep-api                       With --variant=light, keep apps/api/ and proto/ as reference examples
-  --with-ci                        Also copy matching .github/workflows/* and .gitleaks.toml
+  --with-ci                        Also copy matching .github/workflows/*, .github/dependabot.yml, and .gitleaks.toml
   --with-docs                      Also copy full AGENTS.md, GEMINI.md, CLAUDE.md, and docs/
   --force                          Overwrite existing files instead of skipping conflicts
   --dry-run                        Preview planned file additions and conflicts without modifying anything
@@ -283,6 +283,7 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 
 	if (options.withCi) {
 		entries.add('.gitleaks.toml');
+		entries.add('.github/dependabot.yml');
 		entries.add('.github/workflows/secret-scan.yml');
 		if (options.target === 'desktop' || options.target === 'both') {
 			entries.add('.github/workflows/desktop-ci.yml');
@@ -354,6 +355,58 @@ function collectFilesRecursively(baseDir: string, entryRelPath: string): string[
 	return files;
 }
 
+function isDirectorySelected(relDir: string, selectedEntries: ReadonlySet<string>): boolean {
+	for (const entry of selectedEntries) {
+		if (relDir === entry || relDir.startsWith(`${entry}/`)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+export function filterDependabotConfigForStaging(
+	content: string,
+	stagingDir: string,
+	selectedEntries: ReadonlySet<string>
+): string {
+	const updatesMarker = /^updates:\s*$/m;
+	const match = updatesMarker.exec(content);
+	if (!match) {
+		return content;
+	}
+
+	const headerEnd = match.index + match[0].length;
+	const header = content.slice(0, headerEnd);
+	const body = content.slice(headerEnd).replace(/^\r?\n/, '');
+	if (!body.trim()) {
+		return content;
+	}
+
+	const rawBlocks = body.split(/\r?\n(?=[ \t]*-\s+package-ecosystem:)/);
+	const keptBlocks: string[] = [];
+
+	for (const rawBlock of rawBlocks) {
+		const block = rawBlock.trimEnd();
+		if (!block.trim()) continue;
+		const dirMatch = block.match(/^\s*directory:\s*["']?([^"'\r\n]+?)["']?\s*$/m);
+		if (!dirMatch) {
+			keptBlocks.push(block);
+			continue;
+		}
+		const dir = dirMatch[1].trim();
+		if (dir === '/') {
+			keptBlocks.push(block);
+			continue;
+		}
+		const relDir = dir.replace(/^\/+/, '');
+		if (isDirectorySelected(relDir, selectedEntries) && existsSync(join(stagingDir, relDir))) {
+			keptBlocks.push(block);
+		}
+	}
+
+	return `${header}\n${keptBlocks.join('\n\n')}\n`;
+}
+
 function createPreparedStagingTree(options: ScaffoldOptions): string {
 	const templateRoot = realpathSync(resolve(options.templateRoot));
 	const stagingDir = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-scaffold-')));
@@ -379,6 +432,19 @@ function createPreparedStagingTree(options: ScaffoldOptions): string {
 			yes: true,
 			rootDir: stagingDir
 		});
+
+		if (options.withCi) {
+			const dependabotPath = join(stagingDir, '.github/dependabot.yml');
+			if (existsSync(dependabotPath)) {
+				const raw = readFileSync(dependabotPath, 'utf8');
+				const selected = new Set(getSelectedOutputEntries(options));
+				writeFileSync(
+					dependabotPath,
+					filterDependabotConfigForStaging(raw, stagingDir, selected),
+					'utf8'
+				);
+			}
+		}
 
 		return stagingDir;
 	} catch (err) {
