@@ -2,6 +2,8 @@ export interface SecurityHeaderOptions {
 	isDev?: boolean;
 	isApi?: boolean;
 	formActionOrigins?: string[];
+	contentSecurityPolicy?: string;
+	referrerPolicy?: string;
 }
 
 export function buildContentSecurityPolicy(
@@ -38,10 +40,13 @@ export function applySecurityHeaders(
 
 	headers.set('X-Content-Type-Options', 'nosniff');
 	headers.set('X-Frame-Options', 'DENY');
-	headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	headers.set('Referrer-Policy', options.referrerPolicy ?? 'strict-origin-when-cross-origin');
 	headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
 	headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-	headers.set('Content-Security-Policy', buildContentSecurityPolicy(isDev, formActionOrigins));
+	headers.set(
+		'Content-Security-Policy',
+		options.contentSecurityPolicy ?? buildContentSecurityPolicy(isDev, formActionOrigins)
+	);
 
 	if (requestUrl.protocol === 'https:') {
 		headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

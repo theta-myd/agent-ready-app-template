@@ -160,7 +160,8 @@ pub fn run() {
                 .on_navigation(move |url| {
                     let plan = nav_policy.plan_navigation(&nav_throttles, url, Instant::now());
                     if plan.open_in_os {
-                        open_in_os_browser(&nav_handle, url);
+                        let handoff_url = nav_policy.prepare_handoff_url(url);
+                        open_in_os_browser(&nav_handle, &handoff_url);
                     }
                     log_refusal(plan.refusal, url);
                     plan.load_in_webview
@@ -169,7 +170,8 @@ pub fn run() {
                 .on_new_window(move |url, _features| {
                     let plan = policy.plan_new_window(&throttles, &url, Instant::now());
                     if plan.open_in_os {
-                        open_in_os_browser(&popup_handle, &url);
+                        let handoff_url = policy.prepare_handoff_url(&url);
+                        open_in_os_browser(&popup_handle, &handoff_url);
                     }
                     log_refusal(plan.refusal, &url);
                     if plan.navigate_main_window {

@@ -75,4 +75,22 @@ describe('applySecurityHeaders', () => {
 			"form-action 'self' https://accounts.google.com https://my-app.auth.ap-northeast-1.amazoncognito.com"
 		);
 	});
+
+	it('supports explicit Content-Security-Policy and Referrer-Policy overrides', () => {
+		const strictCsp =
+			"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+		const res = applySecurityHeaders(
+			new Response('ok', { status: 200 }),
+			new URL('https://app.example.com/api/auth/callback/microsoft'),
+			{
+				isDev: false,
+				isApi: true,
+				contentSecurityPolicy: strictCsp,
+				referrerPolicy: 'no-referrer'
+			}
+		);
+		expect(res.headers.get('content-security-policy')).toBe(strictCsp);
+		expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+		expect(res.headers.get('cache-control')).toBe('no-store');
+	});
 });

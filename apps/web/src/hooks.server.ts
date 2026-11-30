@@ -5,6 +5,12 @@ import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isEmailAllowed } from '#lib/server/allowlist.js';
 import { AUTH_BASE_PATH, getAuth, isAllowedAuthHttpPath } from '#lib/server/auth.js';
 import { getBackendAuthMode } from '#lib/server/backend.js';
+import {
+	buildDesktopCallbackDeepLink,
+	DESKTOP_BRIDGE_CSP,
+	extractAuthCallbackProvider,
+	renderDesktopCallbackBridgeResponse
+} from '#lib/server/desktop-auth.js';
 import { assertMockScreensAllowed, getServerConfig } from '#lib/server/env.js';
 import { applySecurityHeaders } from '#lib/server/security-headers.js';
 import { building } from '$app/env';
@@ -42,6 +48,23 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 				event.url,
 				securityOptions
 			);
+		}
+		if (event.request.method === 'GET' && config.desktopDeepLinkScheme) {
+			const provider = extractAuthCallbackProvider(pathname);
+			if (provider) {
+				const deepLinkUrl = buildDesktopCallbackDeepLink(
+					event.url,
+					provider,
+					config.desktopDeepLinkScheme
+				);
+				if (deepLinkUrl) {
+					return applySecurityHeaders(renderDesktopCallbackBridgeResponse(deepLinkUrl), event.url, {
+						...securityOptions,
+						contentSecurityPolicy: DESKTOP_BRIDGE_CSP,
+						referrerPolicy: 'no-referrer'
+					});
+				}
+			}
 		}
 		const auth = await getAuth();
 		const response = await svelteKitHandler({ event, resolve, auth, building });

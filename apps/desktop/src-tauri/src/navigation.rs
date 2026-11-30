@@ -9,6 +9,12 @@ use crate::config;
 /// and for ordinary external links.
 pub const EXTERNAL_OPEN_INTERVAL: Duration = Duration::from_secs(1);
 
+/// Prefix attached to the OAuth `state` parameter when handing off an authorization request for
+/// this application to the OS browser. The web server recognizes this prefix on
+/// `/api/auth/callback/<provider>`, strips it, and renders a deep-link handoff back to this
+/// desktop window so Better Auth verifies `state` against the WebView's own state cookie.
+pub const DESKTOP_OAUTH_STATE_PREFIX: &str = "arat-desktop.";
+
 /// Where a navigation or new-window request from the main WebView may go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NavigationDecision {
@@ -265,6 +271,67 @@ impl NavigationPolicy {
         }
     }
 
+    /// Prepares a URL for hand-off to the OS browser.
+    ///
+    /// When the URL is a sign-in request to a supported identity provider whose `redirect_uri`
+    /// targets this application's `/api/auth/callback/<provider>` endpoint and carries a single
+    /// non-empty `state` parameter, prefixes `state` with [`DESKTOP_OAUTH_STATE_PREFIX`] so the
+    /// web callback hands the authorization response back to the desktop shell via deep link.
+    /// All other URLs (ordinary external links, logout URLs, third-party OAuth requests) are
+    /// returned unchanged.
+    pub fn prepare_handoff_url(&self, url: &Url) -> Url {
+        if self.decide(url) != NavigationDecision::IdentityProvider {
+            return url.clone();
+        }
+
+        let pairs: Vec<(String, String)> = url
+            .query_pairs()
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+
+        let redirect_uris: Vec<&str> = pairs
+            .iter()
+            .filter(|(key, _)| key == "redirect_uri")
+            .map(|(_, value)| value.as_str())
+            .collect();
+        if redirect_uris.len() != 1 {
+            return url.clone();
+        }
+        let Ok(redirect_url) = Url::parse(redirect_uris[0]) else {
+            return url.clone();
+        };
+        if !self.is_app_page(&redirect_url) || !is_supported_auth_callback_path(redirect_url.path())
+        {
+            return url.clone();
+        }
+
+        let states: Vec<&str> = pairs
+            .iter()
+            .filter(|(key, _)| key == "state")
+            .map(|(_, value)| value.as_str())
+            .collect();
+        if states.len() != 1
+            || states[0].is_empty()
+            || states[0].starts_with(DESKTOP_OAUTH_STATE_PREFIX)
+        {
+            return url.clone();
+        }
+
+        let mut tagged = url.clone();
+        {
+            let mut query = tagged.query_pairs_mut();
+            query.clear();
+            for (key, value) in &pairs {
+                if key == "state" {
+                    query.append_pair(key, &format!("{DESKTOP_OAUTH_STATE_PREFIX}{value}"));
+                } else {
+                    query.append_pair(key, value);
+                }
+            }
+        }
+        tagged
+    }
+
     fn matches_in_window_origin(&self, url: &Url) -> bool {
         contains_origin(&self.app_origins, url) || contains_origin(&self.extra_origins, url)
     }
@@ -302,6 +369,13 @@ fn plan_handoff(
 
 fn is_http(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
+}
+
+fn is_supported_auth_callback_path(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/auth/callback/google" | "/api/auth/callback/cognito" | "/api/auth/callback/microsoft"
+    )
 }
 
 fn http_origins<'a>(urls: impl IntoIterator<Item = &'a Url>) -> Vec<Origin> {
@@ -1118,5 +1192,92 @@ mod tests {
         let later = start + EXTERNAL_OPEN_INTERVAL;
         assert!(throttles.try_acquire_at(Handoff::IdentityProvider, later));
         assert!(throttles.try_acquire_at(Handoff::External, later));
+    }
+
+    #[test]
+    fn prepare_handoff_url_prefixes_state_for_supported_app_oauth_callbacks() {
+        let policy = NavigationPolicy::new(
+            [&url("https://app.example.com")],
+            [],
+            Some("auth.example.com".to_string()),
+            Some("contoso.ciamlogin.com".to_string()),
+        );
+
+        for (raw, expected_redirect) in [
+            (
+                "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=g1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgoogle&state=rawstate123&scope=openid+email",
+                "https://app.example.com/api/auth/callback/google",
+            ),
+            (
+                "https://demo.auth.ap-northeast-1.amazoncognito.com/oauth2/authorize?client_id=c1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fcognito&state=rawstate123",
+                "https://app.example.com/api/auth/callback/cognito",
+            ),
+            (
+                "https://auth.example.com/oauth2/authorize?client_id=c2&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fcognito&state=rawstate123",
+                "https://app.example.com/api/auth/callback/cognito",
+            ),
+            (
+                "https://login.microsoftonline.com/tenant-1/oauth2/v2.0/authorize?client_id=m1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fmicrosoft&state=rawstate123&code_challenge=abc",
+                "https://app.example.com/api/auth/callback/microsoft",
+            ),
+            (
+                "https://contoso.ciamlogin.com/tenant-1/oauth2/v2.0/authorize?client_id=m2&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fmicrosoft&state=rawstate123",
+                "https://app.example.com/api/auth/callback/microsoft",
+            ),
+        ] {
+            let input = url(raw);
+            let prepared = policy.prepare_handoff_url(&input);
+            let params: Vec<(String, String)> = prepared
+                .query_pairs()
+                .map(|(k, v)| (k.into_owned(), v.into_owned()))
+                .collect();
+
+            assert!(
+                params.contains(&(
+                    "state".to_string(),
+                    format!("{DESKTOP_OAUTH_STATE_PREFIX}rawstate123")
+                )),
+                "{prepared}"
+            );
+            assert!(
+                params.contains(&("redirect_uri".to_string(), expected_redirect.to_string())),
+                "{prepared}"
+            );
+            // Tagging is idempotent.
+            assert_eq!(policy.prepare_handoff_url(&prepared), prepared);
+        }
+    }
+
+    #[test]
+    fn prepare_handoff_url_leaves_non_app_or_non_oauth_urls_unchanged() {
+        let policy = NavigationPolicy::new(
+            [&url("https://app.example.com")],
+            [&url("https://embed.example.net")],
+            None,
+            None,
+        );
+
+        for unchanged in [
+            // Cognito logout has no state or redirect_uri.
+            "https://demo.auth.ap-northeast-1.amazoncognito.com/logout?client_id=c1&logout_uri=https%3A%2F%2Fapp.example.com%2Flogin",
+            // Foreign redirect_uri must not be tagged.
+            "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fevil.example%2Fapi%2Fauth%2Fcallback%2Fgoogle&state=abc",
+            // Additional embed origin is not an app page.
+            "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fembed.example.net%2Fapi%2Fauth%2Fcallback%2Fgoogle&state=abc",
+            // Non-callback path on app origin must not be tagged.
+            "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fapp.example.com%2Flogin&state=abc",
+            // Unsupported callback provider must not be tagged.
+            "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgithub&state=abc",
+            // Empty or duplicate state must not be tagged.
+            "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgoogle&state=",
+            "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgoogle&state=a&state=b",
+            // Duplicate redirect_uri must not be tagged.
+            "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgoogle&redirect_uri=https%3A%2F%2Fevil.example%2Fcb&state=abc",
+            // Ordinary external link must not be tagged.
+            "https://example.com/oauth?redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgoogle&state=abc",
+        ] {
+            let input = url(unchanged);
+            assert_eq!(policy.prepare_handoff_url(&input), input, "{unchanged}");
+        }
     }
 }

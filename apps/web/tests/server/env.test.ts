@@ -21,6 +21,7 @@ const envMock = vi.hoisted(() => ({
 	MICROSOFT_TENANT_ID: undefined as string | undefined,
 	MICROSOFT_AUTHORITY: undefined as string | undefined,
 	ADDRESS_HEADER: undefined as string | undefined,
+	DESKTOP_DEEP_LINK_SCHEME: undefined as string | undefined,
 	AUTH_ACCESS_MODE: undefined as string | undefined,
 	ALLOWED_EMAILS: undefined as string | undefined,
 	ALLOWED_DOMAINS: undefined as string | undefined,
@@ -328,5 +329,16 @@ describe('getServerConfig', () => {
 		for (const key of readEnvKeys) {
 			expect(declaredKeys, `src/env.ts must declare ${key}`).toContain(key);
 		}
+	});
+
+	it('resolves DESKTOP_DEEP_LINK_SCHEME with dev default and prod opt-in', () => {
+		expect(getServerConfig('development').desktopDeepLinkScheme).toBe('agentreadyapp');
+		expect(getServerConfig('production').desktopDeepLinkScheme).toBeNull();
+
+		resetEnv({ DESKTOP_DEEP_LINK_SCHEME: 'MyCustomApp' });
+		expect(getServerConfig('production').desktopDeepLinkScheme).toBe('mycustomapp');
+
+		resetEnv({ DESKTOP_DEEP_LINK_SCHEME: 'your-app-scheme' });
+		expect(getServerConfig('production').desktopDeepLinkScheme).toBeNull();
 	});
 });

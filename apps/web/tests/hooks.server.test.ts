@@ -135,6 +135,65 @@ describe('hooks.server handle', () => {
 		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(4);
 	});
 
+	it('bridges desktop-tagged OAuth callbacks to the configured custom deep-link scheme before Better Auth', async () => {
+		getServerConfigMock.mockReturnValue(
+			makeConfig({
+				microsoftClientId: '11111111-2222-3333-4444-555555555555',
+				microsoftClientSecret: 'ms-secret',
+				microsoftTenantId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+				microsoftConfigured: true,
+				desktopDeepLinkScheme: 'myapp'
+			})
+		);
+
+		const bridged = await handle({
+			event: makeEvent(
+				'/api/auth/callback/microsoft?code=auth-code&state=arat-desktop.rawState123&session_state=ignored'
+			) as unknown as Parameters<Handle>[0]['event'],
+			resolve
+		});
+		expect(bridged.status).toBe(200);
+		expect(bridged.headers.get('content-type')).toBe('text/html; charset=utf-8');
+		expect(bridged.headers.get('cache-control')).toBe('no-store');
+		expect(bridged.headers.get('referrer-policy')).toBe('no-referrer');
+		expect(bridged.headers.get('content-security-policy')).toContain("default-src 'none'");
+		const html = await bridged.text();
+		expect(html).toContain('myapp://auth/callback/microsoft?state=rawState123&amp;code=auth-code');
+		expect(html).not.toContain('session_state');
+		expect(html).not.toContain('<script');
+		expect(svelteKitHandlerMock).not.toHaveBeenCalled();
+		expect(getAuthMock).not.toHaveBeenCalled();
+
+		// Unprefixed regular browser callback still delegates to Better Auth.
+		const regular = await handle({
+			event: makeEvent(
+				'/api/auth/callback/microsoft?code=auth-code&state=rawState123'
+			) as unknown as Parameters<Handle>[0]['event'],
+			resolve
+		});
+		expect(regular.status).toBe(200);
+		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(1);
+
+		// When desktopDeepLinkScheme is disabled (null), even prefixed state goes to Better Auth.
+		getServerConfigMock.mockReturnValue(
+			makeConfig({
+				microsoftClientId: '11111111-2222-3333-4444-555555555555',
+				microsoftClientSecret: 'ms-secret',
+				microsoftTenantId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+				microsoftConfigured: true,
+				desktopDeepLinkScheme: null
+			})
+		);
+		const disabled = await handle({
+			event: makeEvent(
+				'/api/auth/callback/microsoft?code=auth-code&state=arat-desktop.rawState123'
+			) as unknown as Parameters<Handle>[0]['event'],
+			resolve
+		});
+		expect(disabled.status).toBe(200);
+		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(2);
+	});
+
 	it('returns 404 JSON with security headers for disallowed /api/auth* paths before svelteKitHandler', async () => {
 		const blockedPaths = [
 			'/api/auth',
