@@ -85,6 +85,31 @@ function collectRustFiles(dir: string): string[] {
 	return out;
 }
 
+/** Standard hints and READMEs must match the generated profile-less `compose.yaml`. */
+function expectStandardComposeHints(root: string): void {
+	const stdIndex = readFileSync(join(root, 'apps/web/src/lib/server/standard/index.ts'), 'utf8');
+	expect(stdIndex).toContain('Start PostgreSQL with "docker compose up -d"');
+	expect(readFileSync(join(root, 'apps/web/README.md'), 'utf8')).toContain('docker compose up -d');
+	expect(readFileSync(join(root, 'apps/api/.env.example'), 'utf8')).toContain(
+		'docker compose up -d'
+	);
+	expect(readFileSync(join(root, 'apps/api/README.md'), 'utf8')).toContain(
+		'docker compose up -d --wait'
+	);
+	expect(readFileSync(join(root, 'apps/api/tests/rls_integration.rs'), 'utf8')).toContain(
+		'docker compose up -d --wait'
+	);
+	for (const rel of [
+		'apps/web/src/lib/server/standard/index.ts',
+		'apps/web/README.md',
+		'apps/api/.env.example',
+		'apps/api/README.md',
+		'apps/api/tests/rls_integration.rs'
+	]) {
+		expect(readFileSync(join(root, rel), 'utf8')).not.toContain('--profile standard');
+	}
+}
+
 /** The rewritten `vite.config.ts` must keep the Paraglide plugin: `src/lib/paraglide/` is gitignored and only the plugin regenerates it for a plain `vite build` / `vite dev`. */
 function expectParaglideVitePlugin(root: string): void {
 	const viteConfig = readFileSync(join(root, 'apps/web/vite.config.ts'), 'utf8');
@@ -280,6 +305,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(compose).toContain('"${POSTGRES_PORT:-5432}:5432"');
 			expect(compose).not.toContain('firestore-emulator');
 			expect(compose).not.toContain('profiles:');
+			expectStandardComposeHints(tempRoot);
 
 			// Infra promoted directly under infra/ & renamed
 			expect(existsSync(join(tempRoot, 'infra/cloud_sql.tf'))).toBe(true);
@@ -744,6 +770,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(compose).toContain('postgres:18-alpine');
 			expect(compose).toContain('./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro');
 			expect(compose).not.toContain('profiles:');
+			expectStandardComposeHints(tempRoot);
 
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
 			expect(envExample).toContain('ARCHITECTURE_VARIANT=standard');
@@ -911,6 +938,31 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(compose).not.toContain('postgres');
 			expect(compose).not.toContain('profiles:');
 
+			// Local Cosmos DB Emulator hints match the generated compose.yaml (single service, no profiles)
+			const cosmosCfg = readFileSync(
+				join(tempRoot, 'apps/web/src/lib/server/light/azure/config.ts'),
+				'utf8'
+			);
+			expect(cosmosCfg).toContain('Start it with "docker compose up -d"');
+			for (const rel of ['apps/web/messages/en.json', 'apps/web/messages/ja.json']) {
+				const messages: Record<string, string> = JSON.parse(
+					readFileSync(join(tempRoot, rel), 'utf8')
+				);
+				expect(messages.todos_unconfigured_cosmos_desc).toContain('docker compose up -d');
+			}
+			for (const rel of [
+				'apps/web/src/lib/server/light/azure/config.ts',
+				'apps/web/tests/server/light/cosmos.test.ts',
+				'apps/web/messages/en.json',
+				'apps/web/messages/ja.json',
+				'apps/web/README.md'
+			]) {
+				expect(readFileSync(join(tempRoot, rel), 'utf8')).not.toContain('--profile azure-light');
+			}
+			const webReadme = readFileSync(join(tempRoot, 'apps/web/README.md'), 'utf8');
+			expect(webReadme).toContain('# 1. Start the local Azure Cosmos DB Emulator from repo root');
+			expect(webReadme).not.toContain('# 1. Start the local Firestore Emulator');
+
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
 			expect(envExample).toContain('LIGHT_DATASTORE=cosmos');
 			expect(envExample).toContain('AZURE_COSMOS_EMULATOR_ENDPOINT=http://localhost:8081');
@@ -1040,6 +1092,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(compose).toContain('./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro');
 			expect(compose).not.toContain('cosmos-emulator');
 			expect(compose).not.toContain('profiles:');
+			expectStandardComposeHints(tempRoot);
 
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
 			expect(envExample).toContain('ARCHITECTURE_VARIANT=standard');
