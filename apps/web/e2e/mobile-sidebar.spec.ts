@@ -1,4 +1,4 @@
-import { type BrowserContext, expect, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { signIn } from './mock-screens.shared';
 import { AppShellPage } from './pages/app-shell-page';
 
@@ -83,28 +83,26 @@ test.describe('mobile sidebar sheet', () => {
 
 	test('stays open on a modified click that opens a link in a new tab', async () => {
 		const page = await session.newPage();
-		const openedPages: (typeof page)[] = [];
-		const onPage = (newPage: typeof page) => {
-			openedPages.push(newPage);
-		};
-		session.on('page', onPage);
+		let newTab: Page | undefined;
 		try {
 			await page.goto('/');
 			const appShell = new AppShellPage(page);
 
 			await appShell.openMobileSidebar();
 			await expect(appShell.mobileSidebar).toBeVisible();
+			const opened = session.waitForEvent('page');
 			await appShell.mobileSidebar.locator('a[href="/todos"]').click({
 				modifiers: ['ControlOrMeta']
 			});
+			newTab = await opened;
+			await expect(newTab).toHaveURL(/\/todos$/);
 
+			// The new tab has loaded, so a close would have started by now. A closing sheet is still
+			// visible while it animates out, but it reports `data-state="closed"` at once.
 			await expect(page).toHaveURL(/\/$/);
-			await expect(appShell.mobileSidebar).toBeVisible();
+			await expect(appShell.mobileSidebar).toHaveAttribute('data-state', 'open');
 		} finally {
-			session.off('page', onPage);
-			for (const opened of openedPages) {
-				await opened.close();
-			}
+			await newTab?.close();
 			await page.close();
 		}
 	});
