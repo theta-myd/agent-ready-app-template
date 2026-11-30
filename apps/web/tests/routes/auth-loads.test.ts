@@ -34,6 +34,10 @@ import { load as layoutLoad } from '../../src/routes/(app)/+layout.server.js';
 import { load as loginLoad } from '../../src/routes/login/+page.server.js';
 import { load as unauthorizedLoad } from '../../src/routes/unauthorized/+page.server.js';
 
+function loginEvent(search = ''): Parameters<typeof loginLoad>[0] {
+	return { url: new URL(`http://localhost/login${search}`) } as Parameters<typeof loginLoad>[0];
+}
+
 describe('route server load guards', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -55,7 +59,8 @@ describe('route server load guards', () => {
 	});
 
 	it('login load exposes E2E, Google OAuth, Cognito, and Microsoft flags', () => {
-		expect(loginLoad({} as Parameters<typeof loginLoad>[0])).toEqual({
+		expect(loginLoad(loginEvent())).toEqual({
+			callbackError: null,
 			enableE2ePasswordAuth: true,
 			googleOAuthConfigured: false,
 			cognitoConfigured: false,
@@ -70,11 +75,31 @@ describe('route server load guards', () => {
 			cognitoConfigured: true,
 			microsoftConfigured: true
 		});
-		expect(loginLoad({} as Parameters<typeof loginLoad>[0])).toEqual({
+		expect(loginLoad(loginEvent())).toEqual({
+			callbackError: null,
 			enableE2ePasswordAuth: false,
 			googleOAuthConfigured: true,
 			cognitoConfigured: true,
 			microsoftConfigured: true
+		});
+	});
+
+	it('login load reduces the callback error query parameter to a known code', () => {
+		expect(loginLoad(loginEvent('?error=account_not_linked'))).toMatchObject({
+			callbackError: 'account_not_linked'
+		});
+		// Any other value becomes `unknown`; the raw value never reaches the page data.
+		for (const query of [
+			'?error=unable_to_link_account',
+			'?error=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+			'?error=other',
+			'?error=ACCOUNT_NOT_LINKED'
+		]) {
+			expect(loginLoad(loginEvent(query))).toMatchObject({ callbackError: 'unknown' });
+		}
+		expect(loginLoad(loginEvent('?error='))).toMatchObject({ callbackError: null });
+		expect(loginLoad(loginEvent('?error_description=account_not_linked'))).toMatchObject({
+			callbackError: null
 		});
 	});
 

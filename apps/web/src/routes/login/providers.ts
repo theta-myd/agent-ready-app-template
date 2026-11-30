@@ -9,6 +9,29 @@ export interface LoginProviderFlags {
 	enableE2ePasswordAuth: boolean;
 }
 
+/**
+ * Sign-in errors the login page can explain. Better Auth redirects a failed OAuth callback to the
+ * `errorCallbackURL` (`/login`) with `?error=<code>`; every code without its own message is `unknown`.
+ */
+export type LoginCallbackError = 'account_not_linked' | 'unknown';
+
+/** Reduces the `error` query parameter to a known code, so the page never echoes the raw value. */
+export function parseLoginCallbackError(
+	value: string | null | undefined
+): LoginCallbackError | null {
+	if (!value) {
+		return null;
+	}
+	return value === 'account_not_linked' ? 'account_not_linked' : 'unknown';
+}
+
+export function getLoginCallbackErrorMessage(error: LoginCallbackError | null): string | null {
+	if (!error) {
+		return null;
+	}
+	return error === 'account_not_linked' ? m.login_account_not_linked() : m.login_sign_in_failed();
+}
+
 export interface LoginProviderState {
 	providers: SocialLoginProvider[];
 	hasSocialProvider: boolean;

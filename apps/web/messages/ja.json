@@ -43,6 +43,7 @@
 	"login_provider_failed": "{provider} サインインに失敗しました。",
 	"login_invalid_credentials": "メールアドレスまたはパスワードが正しくありません。",
 	"login_sign_in_failed": "サインインに失敗しました。",
+	"login_account_not_linked": "このメールアドレスでは、このサインイン方法を利用できませんでした。以前に別の方法でサインインしたことがある場合は、その方法をお試しください。解決しない場合は管理者にお問い合わせください。",
 	"login_no_provider_title": "サインインプロバイダーが未設定です",
 	"login_no_provider_prefix": "サインインを有効にするには、環境変数に Microsoft Entra ID（",
 	"login_no_provider_cognito": "）、Amazon Cognito（",

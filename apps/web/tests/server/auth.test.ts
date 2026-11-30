@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedServerConfig } from '#lib/server/env.js';
 
 const { getServerConfigMock, createAuthSessionStoreMock } = vi.hoisted(() => ({
@@ -23,8 +23,10 @@ vi.mock('#lib/server/backend.js', () => ({
 import { setAccountCookie } from 'better-auth/cookies';
 import { isEmailAllowed } from '#lib/server/allowlist.js';
 import {
+	ACCOUNT_OPTIONS,
 	buildAuthIpAddressHeaders,
 	buildCognitoLogoutUrl,
+	buildSharedAuthOptions,
 	buildSocialProviders,
 	getAuth,
 	hasSignedInProvider
@@ -96,6 +98,81 @@ const VALID_MICROSOFT = {
 	microsoftAuthority: 'https://login.microsoftonline.com',
 	microsoftConfigured: true
 };
+
+const APP_ORIGIN = 'https://d111111abcdef8.cloudfront.net';
+const GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
+const COGNITO_TOKEN_ENDPOINT = `https://${VALID_COGNITO.cognitoDomain}/oauth2/token`;
+
+type SocialProviderId = 'google' | 'cognito' | 'microsoft';
+type AuthInstance = Awaited<ReturnType<typeof getAuth>>;
+
+function base64Url(value: unknown): string {
+	return Buffer.from(JSON.stringify(value)).toString('base64url');
+}
+
+/** An unsigned ID token: the callback reads the claims of the token it got from the token endpoint. */
+function fakeIdToken(claims: Record<string, unknown>): string {
+	return `${base64Url({ alg: 'RS256', typ: 'JWT' })}.${base64Url(claims)}.signature`;
+}
+
+/** Answers the providers' token endpoints with the given ID-token claims. No request leaves the test. */
+function stubTokenEndpoints(claimsByEndpoint: Record<string, Record<string, unknown>>): void {
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (input: string | URL | Request) => {
+			const url = input instanceof Request ? input.url : String(input);
+			const claims = claimsByEndpoint[url];
+			if (!claims) {
+				throw new Error(`Unexpected outbound request in a unit test: ${url}`);
+			}
+			return Response.json({
+				access_token: 'unit-test-access-token',
+				token_type: 'Bearer',
+				expires_in: 3600,
+				id_token: fakeIdToken(claims)
+			});
+		})
+	);
+}
+
+function cookieHeader(response: Response): string {
+	return response.headers
+		.getSetCookie()
+		.map((cookie) => cookie.split(';')[0])
+		.join('; ');
+}
+
+/**
+ * Runs the redirect flow the login page starts (`signIn.social` with `errorCallbackURL: '/login'`)
+ * through the Better Auth handler and returns the callback response.
+ */
+async function signInThroughCallback(
+	auth: AuthInstance,
+	provider: SocialProviderId
+): Promise<Response> {
+	const start = await auth.handler(
+		new Request(`${APP_ORIGIN}/api/auth/sign-in/social`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: APP_ORIGIN },
+			body: JSON.stringify({ provider, callbackURL: '/', errorCallbackURL: '/login' })
+		})
+	);
+	expect(start.status).toBe(200);
+	const { url } = (await start.json()) as { url: string };
+	const state = new URL(url).searchParams.get('state');
+	expect(state).toBeTruthy();
+
+	return auth.handler(
+		new Request(
+			`${APP_ORIGIN}/api/auth/callback/${provider}?code=unit-test-code&state=${encodeURIComponent(state ?? '')}`,
+			{ headers: { cookie: cookieHeader(start) } }
+		)
+	);
+}
+
+function hasSessionCookie(response: Response): boolean {
+	return response.headers.getSetCookie().some((cookie) => /session_token=[^;]/.test(cookie));
+}
 
 describe('auth multi-provider configuration', () => {
 	beforeEach(() => {
@@ -451,6 +528,7 @@ describe('auth multi-provider configuration', () => {
 		getServerConfigMock.mockReturnValue(makeConfig(VALID_COGNITO));
 		const auth = await getAuth();
 		const ctx = await auth.$context;
+		expect(ctx.options.account?.storeAccountCookie).toBe(true);
 
 		const mintCookieHeader = async (account: {
 			id: string;
@@ -508,5 +586,227 @@ describe('auth multi-provider configuration', () => {
 			await hasSignedInProvider(auth, new Headers({ cookie: googleCookie }), 'cognito', 'user-2')
 		).toBe(false);
 		expect(await hasSignedInProvider(auth, new Headers(), 'cognito')).toBe(false);
+
+		const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			const failingAuth = {
+				$context: Promise.reject(new Error('context boom')),
+				api: {
+					listUserAccounts: vi.fn(async () => {
+						throw new Error('db boom');
+					})
+				}
+			} as unknown as Parameters<typeof hasSignedInProvider>[0];
+
+			expect(
+				await hasSignedInProvider(
+					failingAuth,
+					new Headers({ cookie: 'better-auth.account_data=super-secret-cookie' }),
+					'cognito',
+					'user-1'
+				)
+			).toBe(false);
+			expect(warnSpy).toHaveBeenCalledTimes(2);
+			for (const call of warnSpy.mock.calls) {
+				expect(call.join(' ')).not.toContain('super-secret-cookie');
+			}
+		} finally {
+			warnSpy.mockRestore();
+		}
+	});
+});
+
+describe('auth account linking and ID-token sign-in defaults', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		getServerConfigMock.mockReturnValue(
+			makeConfig({ ...VALID_GOOGLE, ...VALID_COGNITO, ...VALID_MICROSOFT })
+		);
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('disables implicit account linking in the Better Auth options', async () => {
+		expect(ACCOUNT_OPTIONS).toEqual({ accountLinking: { disableImplicitLinking: true } });
+
+		const auth = await getAuth();
+		expect(auth.options.account?.accountLinking?.disableImplicitLinking).toBe(true);
+	});
+
+	it('builds the production and the E2E configuration from the same shared options', () => {
+		// createAuth spreads these options into both instances, so the E2E server (bun:sqlite, which
+		// this runner may not have) carries the same account and provider defaults as production.
+		for (const enableE2ePasswordAuth of [false, true]) {
+			const shared = buildSharedAuthOptions(
+				makeConfig({
+					...VALID_GOOGLE,
+					...VALID_COGNITO,
+					...VALID_MICROSOFT,
+					enableE2ePasswordAuth
+				})
+			);
+			expect(shared.account).toBe(ACCOUNT_OPTIONS);
+			expect(shared.socialProviders?.google).toMatchObject({ disableIdTokenSignIn: true });
+			expect(shared.socialProviders?.cognito).toMatchObject({ disableIdTokenSignIn: true });
+			expect(shared.socialProviders?.microsoft).toMatchObject({ disableIdTokenSignIn: true });
+			expect(shared.baseURL).toBe(APP_ORIGIN);
+			expect(shared.advanced.useSecureCookies).toBe(true);
+		}
+	});
+
+	it('disables ID-token sign-in on every social provider', async () => {
+		const providers = buildSocialProviders(
+			makeConfig({ ...VALID_GOOGLE, ...VALID_COGNITO, ...VALID_MICROSOFT })
+		);
+		expect(providers?.google).toMatchObject({ disableIdTokenSignIn: true });
+		expect(providers?.cognito).toMatchObject({ disableIdTokenSignIn: true });
+		expect(providers?.microsoft).toMatchObject({ disableIdTokenSignIn: true });
+
+		// The endpoint refuses a client-submitted ID token before it looks at the token
+		// (the stub fails the test if a verification request were sent).
+		stubTokenEndpoints({});
+		const auth = await getAuth();
+		for (const provider of ['google', 'cognito', 'microsoft'] as const) {
+			await expect(
+				auth.api.signInSocial({
+					body: { provider, idToken: { token: fakeIdToken({ sub: 'any' }) } }
+				})
+			).rejects.toMatchObject({
+				status: 'NOT_FOUND',
+				body: { code: 'ID_TOKEN_NOT_SUPPORTED' }
+			});
+		}
+	});
+
+	it('refuses a client-submitted ID token on the link endpoint as well', async () => {
+		const email = 'link-id-token@example.com';
+		stubTokenEndpoints({
+			[COGNITO_TOKEN_ENDPOINT]: { sub: 'cognito-sub-4', email, email_verified: true, name: 'Di' }
+		});
+		const auth = await getAuth();
+		const signedIn = await signInThroughCallback(auth, 'cognito');
+		expect(hasSessionCookie(signedIn)).toBe(true);
+
+		for (const provider of ['google', 'cognito', 'microsoft'] as const) {
+			const response = await auth.handler(
+				new Request(`${APP_ORIGIN}/api/auth/link-social`, {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/json',
+						origin: APP_ORIGIN,
+						cookie: cookieHeader(signedIn)
+					},
+					body: JSON.stringify({
+						provider,
+						callbackURL: '/',
+						idToken: { token: fakeIdToken({ sub: 'any', email, email_verified: true }) }
+					})
+				})
+			);
+			expect(response.status).toBe(404);
+			expect(await response.json()).toMatchObject({ code: 'ID_TOKEN_NOT_SUPPORTED' });
+		}
+
+		const { internalAdapter } = await auth.$context;
+		const stored = await internalAdapter.findUserByEmail(email, { includeAccounts: true });
+		expect(stored?.accounts.map((account) => account.providerId)).toEqual(['cognito']);
+	});
+
+	it('refuses a second provider with the same verified email instead of linking it', async () => {
+		const email = 'linking@example.com';
+		stubTokenEndpoints({
+			[COGNITO_TOKEN_ENDPOINT]: { sub: 'cognito-sub-1', email, email_verified: true, name: 'Ada' },
+			[GOOGLE_TOKEN_ENDPOINT]: { sub: 'google-sub-1', email, email_verified: true, name: 'Ada' }
+		});
+		const auth = await getAuth();
+
+		// First sign-in creates the user with a Cognito account.
+		const first = await signInThroughCallback(auth, 'cognito');
+		expect(first.status).toBe(302);
+		expect(first.headers.get('location')).toBe('/');
+		expect(hasSessionCookie(first)).toBe(true);
+
+		// The same verified email from Google is refused and sent back to the login page.
+		const second = await signInThroughCallback(auth, 'google');
+		expect(second.status).toBe(302);
+		expect(second.headers.get('location')).toBe('/login?error=account_not_linked');
+		expect(hasSessionCookie(second)).toBe(false);
+
+		const { internalAdapter } = await auth.$context;
+		const stored = await internalAdapter.findUserByEmail(email, { includeAccounts: true });
+		expect(stored?.accounts.map((account) => account.providerId)).toEqual(['cognito']);
+
+		// The first provider keeps working.
+		const again = await signInThroughCallback(auth, 'cognito');
+		expect(again.headers.get('location')).toBe('/');
+		expect(hasSessionCookie(again)).toBe(true);
+	});
+
+	it('still signs in with a provider account that is already linked to the user', async () => {
+		const email = 'already-linked@example.com';
+		stubTokenEndpoints({
+			[COGNITO_TOKEN_ENDPOINT]: { sub: 'cognito-sub-2', email, email_verified: true, name: 'Bo' },
+			[GOOGLE_TOKEN_ENDPOINT]: { sub: 'google-sub-2', email, email_verified: true, name: 'Bo' }
+		});
+		const auth = await getAuth();
+
+		const first = await signInThroughCallback(auth, 'cognito');
+		expect(first.headers.get('location')).toBe('/');
+
+		// A link that exists in the database (made before this default, or by an explicit link).
+		const { internalAdapter } = await auth.$context;
+		const stored = await internalAdapter.findUserByEmail(email);
+		if (!stored) {
+			throw new Error('Expected the first sign-in to create the user');
+		}
+		await internalAdapter.linkAccount({
+			providerId: 'google',
+			accountId: 'google-sub-2',
+			userId: stored.user.id
+		});
+
+		const second = await signInThroughCallback(auth, 'google');
+		expect(second.status).toBe(302);
+		expect(second.headers.get('location')).toBe('/');
+		expect(hasSessionCookie(second)).toBe(true);
+	});
+
+	it('refuses the same provider when its account ID for the email has changed', async () => {
+		const email = 'subject-changed@example.com';
+		stubTokenEndpoints({
+			[COGNITO_TOKEN_ENDPOINT]: { sub: 'cognito-sub-old', email, email_verified: true, name: 'Cy' }
+		});
+		const auth = await getAuth();
+		const first = await signInThroughCallback(auth, 'cognito');
+		expect(first.headers.get('location')).toBe('/');
+
+		// The provider now reports another subject for the same email (for example the user was
+		// re-created at the provider). It is a provider account that is not linked to the user.
+		stubTokenEndpoints({
+			[COGNITO_TOKEN_ENDPOINT]: { sub: 'cognito-sub-new', email, email_verified: true, name: 'Cy' }
+		});
+		const refused = await signInThroughCallback(auth, 'cognito');
+		expect(refused.status).toBe(302);
+		expect(refused.headers.get('location')).toBe('/login?error=account_not_linked');
+		expect(hasSessionCookie(refused)).toBe(false);
+
+		const { internalAdapter } = await auth.$context;
+		const stored = await internalAdapter.findUserByEmail(email, { includeAccounts: true });
+		expect(stored?.accounts.map((account) => account.accountId)).toEqual(['cognito-sub-old']);
+
+		// The repair documented in the README: point the stored account at the new provider account ID.
+		const staleAccount = stored?.accounts[0];
+		if (!stored || !staleAccount) {
+			throw new Error('Expected the first sign-in to create the user and its account');
+		}
+		await internalAdapter.updateAccount(staleAccount.id, { accountId: 'cognito-sub-new' });
+		const repaired = await signInThroughCallback(auth, 'cognito');
+		expect(repaired.headers.get('location')).toBe('/');
+		expect(hasSessionCookie(repaired)).toBe(true);
+		const after = await internalAdapter.findUserByEmail(email, { includeAccounts: true });
+		expect(after?.user.id).toBe(stored.user.id);
+		expect(after?.accounts).toHaveLength(1);
 	});
 });
