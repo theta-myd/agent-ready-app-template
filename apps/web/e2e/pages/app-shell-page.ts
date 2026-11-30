@@ -18,7 +18,7 @@ export class AppShellPage {
 		this.html = page.locator('html');
 		this.breadcrumb = page.getByLabel('breadcrumb');
 		this.sidebarToggle = page.getByRole('button', { name: 'Toggle Sidebar' }).first();
-		this.mobileSidebar = page.getByRole('dialog');
+		this.mobileSidebar = page.getByRole('dialog', { name: 'Sidebar' });
 		this.themeSubMenuTrigger = page.getByRole('menuitem', { name: /^(Theme|テーマ)$/ });
 		this.languageSubMenuTrigger = page.getByRole('menuitem', { name: /^(Language|言語)$/ });
 		this.licensesMenuItem = page.getByRole('menuitem', { name: /^(Licenses|ライセンス)$/ });

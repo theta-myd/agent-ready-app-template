@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
+const SIGN_IN_PATH = '/api/auth/sign-in/email';
+
 export type ThemeOption = 'Light' | 'Dark' | 'System';
 export type LanguageOption = 'English' | '日本語';
 
@@ -41,7 +43,9 @@ export class LoginPage {
 	}
 
 	async goto(): Promise<void> {
-		await this.page.goto('/login');
+		// Wait for SvelteKit's dynamic client chunks to finish loading so the login form is hydrated
+		// before Playwright fills and submits it on a cold browser.
+		await this.page.goto('/login', { waitUntil: 'networkidle' });
 	}
 
 	themeMenuItem(option: ThemeOption): Locator {
@@ -63,8 +67,19 @@ export class LoginPage {
 	}
 
 	async signInWithEmail(email: string, password: string): Promise<void> {
-		await this.emailInput.fill(email);
-		await this.passwordInput.fill(password);
-		await this.emailSignInButton.click();
+		// Better Auth rate-limits `/api/auth/sign-in/email` to 3 requests per 10 seconds by default,
+		// so consecutive E2E specs or retries can hit 429: wait as long as the response asks and retry once.
+		for (let attempt = 1; ; attempt++) {
+			await this.emailInput.fill(email);
+			await this.passwordInput.fill(password);
+			const response = this.page.waitForResponse((r) => new URL(r.url()).pathname === SIGN_IN_PATH);
+			await this.emailSignInButton.click();
+			const result = await response;
+			if (result.status() !== 429 || attempt === 2) {
+				return;
+			}
+			const retryAfter = Number(result.headers()['x-retry-after']) || 10;
+			await this.page.waitForTimeout(Math.min(retryAfter + 1, 15) * 1000);
+		}
 	}
 }

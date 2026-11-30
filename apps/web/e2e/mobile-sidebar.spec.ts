@@ -1,56 +1,111 @@
-import { expect, test } from '@playwright/test';
+import { type BrowserContext, expect, test } from '@playwright/test';
+import { signIn } from './mock-screens.shared';
 import { AppShellPage } from './pages/app-shell-page';
-import { LoginPage } from './pages/login-page';
-import { E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './test-account';
+
+const MOBILE_VIEWPORT = { width: 375, height: 800 };
 
 // On phone widths the sidebar is a sheet over the page. It must not stay open over the page the
 // user asked for.
 test.describe('mobile sidebar sheet', () => {
-	test.use({ viewport: { width: 375, height: 800 } });
+	// Sign in once for the group so the suite stays within Better Auth's sign-in rate limit (3 per
+	// 10 seconds by default).
+	let session: BrowserContext;
 
-	test.beforeEach(async ({ page }) => {
-		const loginPage = new LoginPage(page);
-		await loginPage.goto();
-		await loginPage.signInWithEmail(E2E_TEST_EMAIL, E2E_TEST_PASSWORD);
-		await expect(page).toHaveURL(/\/$/);
-	});
-
-	test('closes after selecting a page link', async ({ page }) => {
-		const appShell = new AppShellPage(page);
-
-		await appShell.openMobileSidebar();
-		await expect(appShell.mobileSidebar).toBeVisible();
-		await appShell.mobileSidebar.locator('a[href="/todos"]').click();
-
-		await expect(page).toHaveURL(/\/todos$/);
-		await expect(appShell.mobileSidebar).toBeHidden();
-	});
-
-	test('closes after selecting a same-page anchor, also when it is selected again', async ({
-		page
-	}) => {
-		const appShell = new AppShellPage(page);
-		const anchor = appShell.mobileSidebar.locator('a[href^="#"]:visible').first();
-
-		// The second round selects the anchor the URL already points at: nothing navigates.
-		for (const round of ['first', 'repeated']) {
-			await appShell.openMobileSidebar();
-			await expect(appShell.mobileSidebar, round).toBeVisible();
-			await anchor.click();
-
-			await expect(page, round).toHaveURL(/\/#[\w-]+$/);
-			await expect(appShell.mobileSidebar, round).toBeHidden();
+	test.beforeAll(async ({ browser }) => {
+		session = await browser.newContext({ viewport: MOBILE_VIEWPORT });
+		const page = await session.newPage();
+		try {
+			await signIn(page);
+			await expect(page).toHaveURL(/\/$/);
+		} finally {
+			await page.close();
 		}
 	});
 
-	test('closes after navigating from the user menu', async ({ page }) => {
-		const appShell = new AppShellPage(page);
+	test.afterAll(async () => {
+		await session?.close();
+	});
 
-		await appShell.openMobileSidebar();
-		await expect(appShell.mobileSidebar).toBeVisible();
-		await appShell.navigateToLicenses();
+	test('closes after selecting a page link', async () => {
+		const page = await session.newPage();
+		try {
+			await page.goto('/');
+			const appShell = new AppShellPage(page);
 
-		await expect(page).toHaveURL(/\/licenses$/);
-		await expect(appShell.mobileSidebar).toBeHidden();
+			await appShell.openMobileSidebar();
+			await expect(appShell.mobileSidebar).toBeVisible();
+			await appShell.mobileSidebar.locator('a[href="/todos"]').click();
+
+			await expect(page).toHaveURL(/\/todos$/);
+			await expect(appShell.mobileSidebar).toBeHidden();
+		} finally {
+			await page.close();
+		}
+	});
+
+	test('closes after selecting a same-page anchor, also when it is selected again', async () => {
+		const page = await session.newPage();
+		try {
+			await page.goto('/');
+			const appShell = new AppShellPage(page);
+			const anchor = appShell.mobileSidebar.locator('a[href^="#"]:visible').first();
+
+			// The second round selects the anchor the URL already points at: nothing navigates.
+			for (const round of ['first', 'repeated']) {
+				await appShell.openMobileSidebar();
+				await expect(appShell.mobileSidebar, round).toBeVisible();
+				await anchor.click();
+
+				await expect(page, round).toHaveURL(/\/#[\w-]+$/);
+				await expect(appShell.mobileSidebar, round).toBeHidden();
+			}
+		} finally {
+			await page.close();
+		}
+	});
+
+	test('closes after navigating from the user menu', async () => {
+		const page = await session.newPage();
+		try {
+			await page.goto('/');
+			const appShell = new AppShellPage(page);
+
+			await appShell.openMobileSidebar();
+			await expect(appShell.mobileSidebar).toBeVisible();
+			await appShell.navigateToLicenses();
+
+			await expect(page).toHaveURL(/\/licenses$/);
+			await expect(appShell.mobileSidebar).toBeHidden();
+		} finally {
+			await page.close();
+		}
+	});
+
+	test('stays open on a modified click that opens a link in a new tab', async () => {
+		const page = await session.newPage();
+		const openedPages: (typeof page)[] = [];
+		const onPage = (newPage: typeof page) => {
+			openedPages.push(newPage);
+		};
+		session.on('page', onPage);
+		try {
+			await page.goto('/');
+			const appShell = new AppShellPage(page);
+
+			await appShell.openMobileSidebar();
+			await expect(appShell.mobileSidebar).toBeVisible();
+			await appShell.mobileSidebar.locator('a[href="/todos"]').click({
+				modifiers: ['ControlOrMeta']
+			});
+
+			await expect(page).toHaveURL(/\/$/);
+			await expect(appShell.mobileSidebar).toBeVisible();
+		} finally {
+			session.off('page', onPage);
+			for (const opened of openedPages) {
+				await opened.close();
+			}
+			await page.close();
+		}
 	});
 });

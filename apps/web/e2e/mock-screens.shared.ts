@@ -24,23 +24,13 @@ export const manifest: MockManifest | undefined = existsSync(manifestFile)
 	? (JSON.parse(readFileSync(manifestFile, 'utf8')) as MockManifest)
 	: undefined;
 
-const SIGN_IN_PATH = '/api/auth/sign-in/email';
-
 /**
- * Signs in with the E2E test account. Better Auth allows 3 sign-ins per 10 seconds by default, and the
- * smoke tests sign in too, so a retried test or a new worker can hit the limit: on 429, wait as long as
- * the response asks and try once more.
+ * Signs in with the E2E test account (`LoginPage.signInWithEmail` handles Better Auth's 429
+ * rate-limit window with a single retry).
  */
 export async function signIn(page: Page): Promise<void> {
 	const loginPage = new LoginPage(page);
-	for (let attempt = 1; ; attempt++) {
-		await loginPage.goto();
-		const response = page.waitForResponse((r) => new URL(r.url()).pathname === SIGN_IN_PATH);
-		await loginPage.signInWithEmail(E2E_TEST_EMAIL, E2E_TEST_PASSWORD);
-		const result = await response;
-		if (result.status() !== 429 || attempt === 2) break;
-		const retryAfter = Number(result.headers()['x-retry-after']) || 10;
-		await page.waitForTimeout(Math.min(retryAfter + 1, 15) * 1000);
-	}
+	await loginPage.goto();
+	await loginPage.signInWithEmail(E2E_TEST_EMAIL, E2E_TEST_PASSWORD);
 	await expect(page).not.toHaveURL(/\/login$/);
 }

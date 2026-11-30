@@ -46,11 +46,23 @@ afterNavigate(() => {
 });
 
 // A same-page anchor (`#section`) scrolls without a navigation, so `afterNavigate` does not run for
-// it. Close the sheet when a link in the navigation lists is activated.
+// it. Close the sheet when a link in the navigation lists is activated in the current tab.
 function closeMobileOnLinkClick(event: MouseEvent) {
-	if (event.target instanceof Element && event.target.closest('a[href]')) {
-		sidebar.setOpenMobile(false);
+	if (
+		event.defaultPrevented ||
+		event.button !== 0 ||
+		event.metaKey ||
+		event.ctrlKey ||
+		event.shiftKey ||
+		event.altKey
+	) {
+		return;
 	}
+	const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+	if (!anchor) return;
+	const target = anchor.getAttribute('target');
+	if (target && target !== '_self') return;
+	sidebar.setOpenMobile(false);
 }
 </script>
 
