@@ -2,9 +2,9 @@
 
 # agent-ready-app-template
 
-An **agent-ready** full-stack cloud web & desktop application template (**Light** `<$10/month` & **Standard** Rust Connect RPC + PostgreSQL 18 RLS) for **Google Cloud** and **AWS**, built around **Svelte 5 + SvelteKit 3** and **Tauri** — designed so AI coding agents skip repetitive architecture boilerplate and spend tokens on your product.
+An **agent-ready** full-stack cloud web & desktop application template (**Light** `<$10/month` & **Standard** Rust Connect RPC + PostgreSQL 18 RLS) for **Google Cloud**, **AWS**, and **Microsoft Azure**, built around **Svelte 5 + SvelteKit 3** and **Tauri** — designed so AI coding agents skip repetitive architecture boilerplate and spend tokens on your product.
 
-> **Status:** Both **GCP** (Light & Standard) and **AWS** (Light: CloudFront + Lambda Web Functions + Aurora DSQL + Cognito; Standard: CloudFront VPC Origin + ECS Fargate + Service Connect + Aurora PostgreSQL 18 Serverless v2) architectures are implemented and **live-verified end-to-end** across app, IaC, CI/CD, and CLI (`--cloud=gcp|aws`). Supports both `bunx` scaffolding for existing repositories and `bun run init` for new repositories. See [CHANGELOG.md](./CHANGELOG.md).
+> **Status:** **GCP** (Light & Standard) and **AWS** (Light & Standard) architectures are implemented and **live-verified end-to-end** across app, IaC, CI/CD, and CLI. **Azure** (Light: Container Apps Consumption + Cosmos DB Serverless + Entra ID; Standard: Container Apps + VNet + PostgreSQL 18 Flexible Server RLS) is implemented across app, Bicep + AVM IaC, CI/CD, and CLI (`--cloud=azure`), with live end-to-end verification tracked in [#117](https://github.com/theta-mynd/agent-ready-app-template/issues/117). Supports both `bunx` scaffolding for existing repositories and `bun run init` for new repositories. See [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 
@@ -14,9 +14,9 @@ Asking an AI coding agent to build an application from scratch often burns token
 
 **agent-ready-app-template** flips that workflow:
 
-1. **Skip boilerplate, spend tokens on features:** Start from a verified baseline that already solves multi-provider auth (Google OAuth 2.0 and Amazon Cognito Managed Login, env-toggled on `/login`), allowlist authorization, security headers (CSP/HSTS), PostgreSQL Row-Level Security, distroless containers / Lambda Web Functions, Terraform & AWS CDK IaC, and keyless OIDC CI/CD.
+1. **Skip boilerplate, spend tokens on features:** Start from a verified baseline that already solves multi-provider auth (Google OAuth 2.0, Amazon Cognito Managed Login, and Microsoft Entra ID Workforce OAuth, env-toggled on `/login`), allowlist authorization, security headers (CSP/HSTS), PostgreSQL Row-Level Security, distroless containers / Lambda Web Functions, Terraform / AWS CDK / Azure Bicep (+ AVM) IaC, and keyless OIDC CI/CD.
 2. **Built for AI coding agents from day one:** Ships with explicit guardrails (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`), OKF v0.3 Architecture Decision Records (`docs/adr/`), bundled Svelte 5 / `shadcn-svelte` skills (`apps/web/.agents/skills/`), and a cleanly layered BFF (`src/lib/server/`) so agents can extend or customize safely without architectural drift.
-3. **Pick Cloud (`gcp` / `aws`) and Variant (`light` / `standard`), then customize freely:** Run `bunx` or `bun run init` to lock in your target cloud and variant, drop unused scaffolding, and customize freely from there.
+3. **Pick Cloud (`gcp` / `aws` / `azure`) and Variant (`light` / `standard`), then customize freely:** Run `bunx` or `bun run init` to lock in your target cloud and variant, drop unused scaffolding, and customize freely from there.
 
 ---
 
@@ -39,15 +39,18 @@ bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --c
 # Place AWS Light web stack (apps/web + Lambda Web Functions + AWS CDK infra/ + compose.yaml) with CI/CD
 bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=aws --name=my-app --with-ci --yes
 
+# Place Azure Light web stack (apps/web + Cosmos DB + Azure Bicep infra/ + compose.yaml) with CI/CD
+bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=azure --name=my-app --with-ci --yes
+
 # Place the Tauri desktop wrapper only (apps/desktop/)
 bunx github:theta-mynd/agent-ready-app-template --target=desktop --name=my-app --yes
 
-# Place both web (AWS Standard: apps/web + apps/api + AWS CDK infra/ + proto/ + docker/) and desktop, plus CI/CD
-bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --cloud=aws --name=my-saas --with-ci --yes
+# Place both web (Azure Standard: apps/web + apps/api + Azure Bicep infra/ + proto/ + docker/) and desktop, plus CI/CD
+bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --cloud=azure --name=my-saas --with-ci --yes
 ```
 
 Key behaviors for existing repositories:
-- **Focused `infra/`:** Only the selected cloud & variant (e.g., `gcp/light` or `aws/standard`) is promoted directly under `infra/` — unused `aws/`, `azure/`, and `gcp/` subdirectories are omitted.
+- **Focused `infra/`:** Only the selected cloud & variant (e.g., `gcp/light`, `aws/standard`, or `azure/light`) is promoted directly under `infra/` — unused `aws/`, `azure/`, and `gcp/` subdirectories are omitted.
 - **Per-app `.gitignore`:** `apps/web/`, `apps/api/`, `apps/desktop/`, and `infra/` each carry their own `.gitignore` (dependencies, build output, generated code, `.env*`), so your root `.gitignore` is never modified.
 - **Safe conflict handling:** Existing files (such as `compose.yaml`) are skipped by default and listed in the summary; pass `--force` only if you want to overwrite them.
 - **Upstream feedback skill (always placed):** Places the `arat-feedback` Agent Skill (`.agents/skills/arat-feedback/SKILL.md`) and appends/updates a managed section in `AGENTS.md` (preserving existing `AGENTS.md` content) instructing agents to use it for sanitized upstream issues after user approval.
@@ -56,7 +59,7 @@ Key behaviors for existing repositories:
 
 ### Option B: Create a New Repository from This Template (`bun run init`)
 
-After creating a repository from this template, run `bun run init` from the repository root to lock the project to **GCP or AWS** and **Light or Standard**:
+After creating a repository from this template, run `bun run init` from the repository root to lock the project to **GCP, AWS, or Azure** and **Light or Standard**:
 
 ```bash
 # Interactive mode (prompts for cloud, variant, optional app slug, and options)
@@ -68,7 +71,7 @@ bun run init -- --variant=standard --cloud=gcp --name=my-saas-app --dry-run
 # GCP Standard (Cloud Run v2 + Cloud SQL PG 18; promotes infra/gcp/standard/ -> infra/)
 bun run init -- --variant=standard --cloud=gcp --name=my-saas-app --yes
 
-# GCP Light (Cloud Run v2 + Firestore; removes Standard BFF, AWS Light code, apps/api/, proto/)
+# GCP Light (Cloud Run v2 + Firestore; removes Standard BFF, AWS/Azure Light code, apps/api/, proto/)
 bun run init -- --variant=light --cloud=gcp --name=my-lean-app --yes
 
 # AWS Light (CloudFront + Lambda Web Functions + Aurora DSQL; promotes infra/aws/light/ -> infra/)
@@ -77,23 +80,29 @@ bun run init -- --variant=light --cloud=aws --name=my-aws-app --yes
 # AWS Standard (CloudFront VPC Origin + ECS Fargate + Aurora PG 18; promotes infra/aws/standard/ -> infra/)
 bun run init -- --variant=standard --cloud=aws --name=my-aws-saas --yes
 
+# Azure Light (Container Apps Consumption + Cosmos DB Serverless; promotes infra/azure/light/ -> infra/)
+bun run init -- --variant=light --cloud=azure --name=my-azure-app --yes
+
+# Azure Standard (Container Apps + VNet + PostgreSQL 18 Flexible Server RLS; promotes infra/azure/standard/ -> infra/)
+bun run init -- --variant=standard --cloud=azure --name=my-azure-saas --yes
+
 # Initialize as Light while keeping apps/api/ & proto/ as reference examples
 bun run init -- --variant=light --cloud=gcp --keep-api --yes
 ```
 
-What `bun run init` does across the 4 supported `(cloud, variant)` combinations:
+What `bun run init` does across the 6 supported `(cloud, variant)` combinations:
 
-| Area | `--cloud=gcp --variant=light` | `--cloud=gcp --variant=standard` | `--cloud=aws --variant=light` | `--cloud=aws --variant=standard` |
-| --- | --- | --- | --- | --- |
-| **BFF (`apps/web/src/lib/server/`)** | Keeps `light/gcp/`; removes `light/aws/`, `lambda/`, `standard/`, `src/lib/gen/`; locks `backend.ts` & `light/index.ts` | Keeps `standard/`; removes `light/` & `lambda/`; locks `backend.ts` | Keeps `light/aws/` & `lambda/`; removes `light/gcp/`, `standard/`, `src/lib/gen/`; locks `backend.ts` & `light/index.ts` | Keeps `standard/`; removes `light/` & `lambda/`; locks `backend.ts` |
-| **Dependencies (`apps/web/package.json`)** | Keeps `@google-cloud/firestore`; removes `pg`, `@connectrpc/*`, `@bufbuild/*`, `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node` | Keeps `pg`, `@connectrpc/*`, `@bufbuild/*`; removes `@google-cloud/firestore`, `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node` | Keeps `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node`, `bundle:lambda`; removes `@google-cloud/firestore`, `pg`, `@connectrpc/*`, `@bufbuild/*` | Keeps `pg`, `@connectrpc/*`, `@bufbuild/*`; removes `@google-cloud/firestore`, `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node` |
-| **Rust API & Proto** | Removed (retained with `--keep-api`) | Kept | Removed (retained with `--keep-api`) | Kept |
-| **Local Compose (`compose.yaml`)** | Firestore Emulator | PostgreSQL 18 (`auth`/`app` RLS init) | PostgreSQL 18 (`postgres` DB, local DSQL substitute) | PostgreSQL 18 (`auth`/`app` RLS init) |
-| **IaC (`infra/`)** | Promotes `gcp/light/` → `infra/` (Terraform) | Promotes `gcp/standard/` → `infra/` (Terraform) | Promotes `aws/light/` → `infra/` (AWS CDK) | Promotes `aws/standard/` → `infra/` (AWS CDK) |
-| **CI/CD (`.github/workflows/`)** | `terraform-validate.yml` + `deploy-gcp.yml` | `terraform-validate.yml` + `deploy-gcp-standard.yml` | `aws-cdk-ci.yml` + `deploy-aws-light.yml` | `aws-cdk-ci.yml` + `deploy-aws-standard.yml` |
-| **Rename (`--name=<slug>`)** | Package names, Tauri app/scheme, Terraform `service_name`, deploy defaults | Same + `apps/api/Cargo.toml` | Package names, Tauri app/scheme, CDK `prefix`/`stackPrefix` & tests | Same + `apps/api/Cargo.toml` |
+| Area | `--cloud=gcp --variant=light` | `--cloud=gcp --variant=standard` | `--cloud=aws --variant=light` | `--cloud=aws --variant=standard` | `--cloud=azure --variant=light` | `--cloud=azure --variant=standard` |
+| --- | --- | --- | --- | --- | --- | --- |
+| **BFF (`apps/web/src/lib/server/`)** | Keeps `light/gcp/`; removes `light/{aws,azure}/`, `lambda/`, `standard/`, `src/lib/gen/`; locks `backend.ts` & `light/index.ts` | Keeps `standard/`; removes `light/` & `lambda/`; locks `backend.ts` | Keeps `light/aws/` & `lambda/`; removes `light/{gcp,azure}/`, `standard/`, `src/lib/gen/`; locks `backend.ts` & `light/index.ts` | Keeps `standard/`; removes `light/` & `lambda/`; locks `backend.ts` | Keeps `light/azure/`; removes `light/{gcp,aws}/`, `lambda/`, `standard/`, `src/lib/gen/`; locks `backend.ts` & `light/index.ts` | Keeps `standard/`; removes `light/` & `lambda/`; locks `backend.ts` |
+| **Dependencies (`apps/web/package.json`)** | Keeps `@google-cloud/firestore`; removes `pg`, `@connectrpc/*`, `@bufbuild/*`, `postgres`, `@aws-sdk/*`, `@azure/*`, `@sveltejs/adapter-node` | Keeps `pg`, `@connectrpc/*`, `@bufbuild/*`; removes `@google-cloud/firestore`, `postgres`, `@aws-sdk/*`, `@azure/*`, `@sveltejs/adapter-node` | Keeps `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node`, `bundle:lambda`; removes `@google-cloud/firestore`, `@azure/*`, `pg`, `@connectrpc/*`, `@bufbuild/*` | Keeps `pg`, `@connectrpc/*`, `@bufbuild/*`; removes `@google-cloud/firestore`, `postgres`, `@aws-sdk/*`, `@azure/*`, `@sveltejs/adapter-node` | Keeps `@azure/cosmos`, `@azure/identity`; removes `@google-cloud/firestore`, `pg`, `@connectrpc/*`, `@bufbuild/*`, `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node` | Keeps `pg`, `@connectrpc/*`, `@bufbuild/*`; removes `@google-cloud/firestore`, `postgres`, `@aws-sdk/*`, `@azure/*`, `@sveltejs/adapter-node` |
+| **Rust API & Proto** | Removed (retained with `--keep-api`) | Kept | Removed (retained with `--keep-api`) | Kept | Removed (retained with `--keep-api`) | Kept |
+| **Local Compose (`compose.yaml`)** | Firestore Emulator | PostgreSQL 18 (`auth`/`app` RLS init) | PostgreSQL 18 (`postgres` DB, local DSQL substitute) | PostgreSQL 18 (`auth`/`app` RLS init) | Cosmos DB Linux vNext Emulator | PostgreSQL 18 (`auth`/`app` RLS init) |
+| **IaC (`infra/`)** | Promotes `gcp/light/` → `infra/` (Terraform) | Promotes `gcp/standard/` → `infra/` (Terraform) | Promotes `aws/light/` → `infra/` (AWS CDK) | Promotes `aws/standard/` → `infra/` (AWS CDK) | Promotes `azure/light/` → `infra/` (Azure Bicep + AVM) | Promotes `azure/standard/` → `infra/` (Azure Bicep + AVM) |
+| **CI/CD (`.github/workflows/`)** | `terraform-validate.yml` + `deploy-gcp.yml` | `terraform-validate.yml` + `deploy-gcp-standard.yml` | `aws-cdk-ci.yml` + `deploy-aws-light.yml` | `aws-cdk-ci.yml` + `deploy-aws-standard.yml` | `azure-bicep-ci.yml` + `deploy-azure-light.yml` | `azure-bicep-ci.yml` + `deploy-azure-standard.yml` |
+| **Rename (`--name=<slug>`)** | Package names, Tauri app/scheme, Terraform `service_name`, deploy defaults | Same + `apps/api/Cargo.toml` | Package names, Tauri app/scheme, CDK `prefix`/`stackPrefix` & tests | Same + `apps/api/Cargo.toml` | Package names, Tauri app/scheme, Bicep `projectName` (`main.bicep` & `*.bicepparam`) | Same (`appName`) + `apps/api/Cargo.toml` |
 
-> **Multi-provider authentication:** Both GCP and AWS share the same Better Auth setup in `apps/web`: `/login` dynamically renders **Google OAuth 2.0** and/or **Amazon Cognito Managed Login** buttons based on which credentials are configured in environment variables (`GOOGLE_CLIENT_*`, `COGNITO_*`), so you can enable either or both on any cloud.
+> **Multi-provider authentication:** GCP, AWS, and Azure share the same Better Auth setup in `apps/web`: `/login` dynamically renders **Google OAuth 2.0**, **Amazon Cognito Managed Login**, and/or **Microsoft Entra ID (Workforce)** buttons based on which credentials are configured in environment variables (`GOOGLE_CLIENT_*`, `COGNITO_*`, `MICROSOFT_*`), so you can enable any combination on any cloud.
 
 ---
 
@@ -147,7 +156,30 @@ Prioritizes **AWS Well-Architected best practices** (Private Subnets, NAT Gatewa
 - **Authentication:** **Amazon Cognito Managed Login v2** (optional Google OAuth 2.0) + Better Auth PostgreSQL DB sessions (`auth` schema) + HS256 `x-app-user-token` to internal Rust API
 - **Infra (`infra/aws/standard`):** Standalone TypeScript **AWS CDK** (`Network`, `Data`, `Edge`, `Auth`, `Service`, `Budget`, `GithubOidc`), `cdk-nag` checks, dev pause/teardown runbook, and AWS Budgets alerts (`$100` dev / `$350` prod)
 - **Design Docs:** [aws/standard-architecture.drawio](./docs/architecture/aws/standard-architecture.drawio) | [infra/aws/README.md](./infra/aws/README.md) | [ADR-0004](./docs/adr/0004-aws-standard-architecture.md)
-- **Multi-cloud roadmap:** Future `infra/azure` (Azure Bicep, [#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55))
+
+### 5. Azure Light Architecture (`<$10/month`, Scale-to-Zero Serverless)
+
+![Azure Light Architecture](./docs/architecture/azure/light-architecture.drawio.svg)
+
+- **Cost target:** **<$10/month** (typically **~$5.10–$7.00/month** including ACR Basic `~$5/mo`) with `minReplicas = 0` and zero VNet / NAT Gateway / Dedicated profile / Front Door fixed charges
+- **Compute (`apps/web`):** **Azure Container Apps (Consumption)** (`japaneast`, `minReplicas = 0`, `0.5 vCPU / 1Gi`, `linux/amd64` hardened **distroless** image pulled passwordlessly from **ACR Basic** via User-Assigned Managed Identity `AcrPull`)
+- **Authentication:** `better-auth` in **Stateless JWE Cookie** mode + **Microsoft Entra ID (Workforce)** (`MICROSOFT_CLIENT_*` / `MICROSOFT_TENANT_ID`; optional Google OAuth 2.0 toggle) with secrets referenced from **Azure Key Vault** (RBAC mode)
+- **Datastore:** **Azure Cosmos DB for NoSQL (Serverless)** (`$0` idle, `disableLocalAuthentication: true`, keyless Entra ID data-plane RBAC `Cosmos DB Built-in Data Contributor`, partition key `/userId`; local dev uses the official Linux vNext Emulator via `docker compose --profile azure-light up -d`)
+- **Infra & Guardrails (`infra/azure/light`):** **Azure Bicep + AVM** (`br/public:avm/...`), two-step Key Vault secret bootstrap (`enableKeyVaultSecretRefs = false` -> populate -> `true`), keyless GitHub Actions OIDC (`id-deploy`), and `$10/mo` Azure Consumption Budget alerts
+- **Design Docs:** [azure/light-architecture.drawio](./docs/architecture/azure/light-architecture.drawio) | [infra/azure/README.md](./infra/azure/README.md) | [ADR-0005](./docs/adr/0005-azure-light-architecture.md)
+
+### 6. Azure Standard Architecture (Well-Architected Container Apps + PostgreSQL 18 Flexible Server RLS)
+
+![Azure Standard Architecture](./docs/architecture/azure/standard-architecture.drawio.svg)
+
+Prioritizes **Azure Well-Architected best practices** (VNet-integrated Container Apps, internal Rust API ingress, Private DNS-delegated PostgreSQL 18, scoped UAMIs, and sequential migration Jobs):
+
+- **Edge & Ingress:** Direct HTTPS ingress on **Azure Container Apps** (default) or optional internal-only ACA Environment behind **Azure Application Gateway WAF_v2** (`edgeMode = 'app-gateway-waf'`)
+- **Compute (`apps/web` & `apps/api`):** **Azure Container Apps (VNet-integrated)** running external `apps/web` BFF + internal-only `apps/api` Rust Connect RPC (`external: false` inside ACA Environment) + sequential `db-bootstrap` and `api-migrate` **Container Apps Jobs** (separate scoped UAMIs: `id-web`, `id-api`, `id-migrate`)
+- **Database:** **Azure Database for PostgreSQL 18 Flexible Server** in a delegated private subnet + Private DNS Zone (`sslmode=verify-full` with pinned combined Azure Root CA bundle `apps/*/certs/azure-pg-root-ca.pem`; `japaneast` General Purpose default with `ZoneRedundant` HA in prod, plus cost-optimized `japanwest` Burstable `Basv2` dev param file)
+- **Authentication:** **Microsoft Entra ID (Workforce)** (optional Google OAuth 2.0) + Better Auth PostgreSQL DB sessions (`auth` schema) + HS256 `x-app-user-token` to internal Rust API; Option A baseline (mixed Entra + SCRAM-SHA-256 via Key Vault) with downstream passwordless Entra MI blueprint in ADR-0006 §4.5
+- **Infra (`infra/azure/standard`):** **Azure Bicep + AVM**, ACR + Key Vault (RBAC + soft-delete + purge protection), Log Analytics (+ optional Application Insights), keyless GitHub Actions OIDC, and Azure Consumption Budget alerts
+- **Design Docs:** [azure/standard-architecture.drawio](./docs/architecture/azure/standard-architecture.drawio) | [infra/azure/README.md](./infra/azure/README.md) | [ADR-0006](./docs/adr/0006-azure-standard-architecture.md)
 
 ---
 
@@ -157,17 +189,18 @@ Prioritizes **AWS Well-Architected best practices** (Private Subnets, NAT Gatewa
 agent-ready-app-template/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/        # Bug & feature request forms (Issues-only workflow)
-│   ├── workflows/             # CI (Web App, Rust API, Desktop, Scripts, Terraform, AWS CDK, Gitleaks) & GCP/AWS Deploy
+│   ├── workflows/             # CI (Web App, Rust API, Desktop, Scripts, Terraform, AWS CDK, Azure Bicep, Gitleaks) & GCP/AWS/Azure Deploy
 │   ├── CONTRIBUTING.md
 │   ├── SECURITY.md
 │   ├── dependabot.yml
 │   └── release.yml
 ├── apps/
 │   ├── web/                   # Svelte 5 + SvelteKit 3 (adapter-bun / adapter-node) + shadcn-svelte + better-auth
+│   │   ├── certs/             # Pinned public CA bundles (AWS RDS global CA & Azure PostgreSQL root CAs)
 │   │   ├── lambda/            # AWS Light Lambda Web Functions entrypoint & Aurora DSQL db-job
-│   │   └── src/lib/server/    # Core facade (backend.ts, auth.ts) + light/{gcp,aws}/ + standard/
+│   │   └── src/lib/server/    # Core facade (backend.ts, auth.ts) + light/{gcp,aws,azure}/ + standard/
 │   ├── api/                   # Rust Connect RPC + Axum + sqlx + PostgreSQL 18 RLS API (Standard)
-│   └── desktop/               # Tauri v2 desktop wrapper (Google OAuth & Cognito Managed Login + Deep Link)
+│   └── desktop/               # Tauri v2 desktop wrapper (Google OAuth, Cognito Managed Login, & Microsoft Entra ID + Deep Link)
 ├── infra/
 │   ├── gcp/                   # Terraform (light/ and standard/ root modules)
 │   │   ├── light/             # Scale-to-zero Cloud Run v2 + Firestore (<$10/month)
@@ -175,16 +208,18 @@ agent-ready-app-template/
 │   ├── aws/                   # AWS CDK TypeScript (light/ and standard/ standalone projects)
 │   │   ├── light/             # CloudFront + Lambda Web Functions + Aurora DSQL + Cognito (<$10/month)
 │   │   └── standard/          # CloudFront VPC Origin + ECS Fargate + Service Connect + Aurora PG 18
-│   └── azure/                 # Placeholder for future Azure Bicep (#55)
+│   └── azure/                 # Azure Bicep + AVM (light/ and standard/ root templates)
+│       ├── light/             # Scale-to-zero Container Apps + Cosmos DB Serverless + Entra ID (<$10/month)
+│       └── standard/          # VNet Container Apps (web/api/jobs) + PostgreSQL 18 Flexible Server RLS
 ├── docker/
 │   └── postgres/initdb.d/     # Local PostgreSQL 18 init scripts (`01-init.sql`: auth/app schemas & RLS roles)
 ├── docs/
 │   ├── adr/                   # OKF v0.3 Architecture Decision Records (English canonical)
-│   ├── architecture/          # .drawio / .drawio.svg architecture diagrams (gcp/ and aws/)
+│   ├── architecture/          # .drawio / .drawio.svg architecture diagrams (gcp/, aws/, and azure/)
 │   └── ja/                    # Synchronized Japanese documentation mirrors
 ├── proto/                     # Buf v2 Protobuf definitions (TenantService, TodoService)
 ├── scripts/
-│   ├── init.ts                # Template initializer (`bun run init`) for GCP/AWS & Light/Standard
+│   ├── init.ts                # Template initializer (`bun run init`) for GCP/AWS/Azure & Light/Standard
 │   ├── init.test.ts           # End-to-end matrix tests for `bun run init` (`bun run test:init`)
 │   ├── scaffold.ts            # `bunx` scaffold CLI for existing repositories (web / desktop / both)
 │   ├── scaffold.test.ts       # Tests for `scripts/scaffold.ts` (`bun run test:scaffold`)
@@ -193,7 +228,7 @@ agent-ready-app-template/
 ├── CHANGELOG.md               # Release history (Keep a Changelog)
 ├── CLAUDE.md                  # Claude Code workspace rules (imports AGENTS.md)
 ├── GEMINI.md                  # Antigravity / Gemini workspace rules (includes AGENTS.md)
-├── compose.yaml               # Local Firestore Emulator (default), AWS Light PG 18 (`aws-light`), & Standard PG 18 (`standard`)
+├── compose.yaml               # Local Firestore (default), AWS Light PG 18 (`aws-light`), Azure Light Cosmos (`azure-light`), & Standard PG 18 (`standard`)
 ├── package.json               # Root CLI bin (`bunx`) & scripts (`init`, `scaffold`, `test:init`, `test:scaffold`)
 ├── .gitleaks.toml
 ├── .gitignore
@@ -215,8 +250,8 @@ agent-ready-app-template/
 This is a **public template repository**. Never commit real credentials or environment-specific state:
 
 - Only commit `*.example` files (`.env.example`, `terraform.tfvars.example`) with dummy placeholder values (`CHANGE_ME`).
-- Real `.env*`, `*.tfvars`, `*.tfstate*`, `*.pem`, `*.key`, and service account JSON files are blocked via `.gitignore` (pinned public RDS CA bundles under `apps/*/certs/rds-global-bundle.pem` are explicitly allowed).
-- CI authentication uses **keyless OIDC** on both Google Cloud (Workload Identity Federation) and AWS (IAM OIDC Identity Provider) instead of long-lived static credentials.
+- Real `.env*`, `*.tfvars`, `*.tfstate*`, `*.pem`, `*.key`, and service account JSON files are blocked via `.gitignore` (pinned public CA bundles under `apps/*/certs/rds-global-bundle.pem` and `apps/*/certs/azure-pg-root-ca.pem` are explicitly allowed).
+- CI authentication uses **keyless OIDC** across Google Cloud (Workload Identity Federation), AWS (IAM OIDC Identity Provider), and Microsoft Azure (Entra ID Federated Identity Credential) instead of long-lived static credentials.
 - All commits to `main` are scanned with **Gitleaks** (`.github/workflows/secret-scan.yml`).
 
 ---
