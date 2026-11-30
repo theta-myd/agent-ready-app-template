@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+	cpSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -22,6 +23,7 @@ import {
 	parseScaffoldArgs,
 	pathExistsOnDisk,
 	planDependabotMerge,
+	planWebClaudeSkillActions,
 	runScaffold,
 	validateTarget
 } from './scaffold.ts';
@@ -1302,6 +1304,106 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				`name: ${UPSTREAM_FEEDBACK_SKILL_NAME}`
 			);
 		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('exposes web skills under apps/web/.claude/skills when the template source holds no symlinks', () => {
+		// A package-manager extraction of the GitHub tarball (the `bunx github:...` path) drops the
+		// committed symlinks and leaves apps/web/.claude/skills/ empty.
+		const templateCopy = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-template-')));
+		const destDir = createEmptyTargetDir();
+		try {
+			const excluded = new Set([
+				'.git',
+				'.worktrees',
+				'node_modules',
+				'target',
+				'.svelte-kit',
+				'build'
+			]);
+			cpSync(REPO_ROOT, templateCopy, {
+				recursive: true,
+				filter: (src) => {
+					const rel = src.slice(REPO_ROOT.length + 1).replace(/\\/g, '/');
+					if (rel === 'apps/web/.claude') return false;
+					return !rel.split('/').some((part) => excluded.has(part));
+				}
+			});
+			mkdirSync(join(templateCopy, 'apps/web/.claude/skills'), { recursive: true });
+
+			const res = runScaffold({
+				target: 'web',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: false,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: templateCopy
+			});
+
+			for (const webSkill of [
+				'shadcn-svelte',
+				'svelte-code-writer',
+				'svelte-core-bestpractices'
+			]) {
+				const relPath = `apps/web/.claude/skills/${webSkill}`;
+				expect(res.actions.filter((entry) => entry.relPath === relPath)).toHaveLength(1);
+				const webSkillLink = join(destDir, relPath);
+				if (process.platform !== 'win32') {
+					expect(lstatSync(webSkillLink).isSymbolicLink()).toBe(true);
+					expect(readlinkSync(webSkillLink)).toBe(`../../.agents/skills/${webSkill}`);
+				}
+				expect(readFileSync(join(webSkillLink, 'SKILL.md'), 'utf8')).toBe(
+					readFileSync(join(destDir, 'apps/web/.agents/skills', webSkill, 'SKILL.md'), 'utf8')
+				);
+			}
+		} finally {
+			rmSync(templateCopy, { recursive: true, force: true });
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('plans web skill links from the canonical directories and only for web targets', () => {
+		const stagingDir = createEmptyTargetDir();
+		const destDir = createEmptyTargetDir();
+		try {
+			mkdirSync(join(stagingDir, 'apps/web/.agents/skills/alpha'), { recursive: true });
+			const stagedSkills = join(stagingDir, 'apps/web/.agents/skills');
+			writeFileSync(join(stagedSkills, 'alpha/SKILL.md'), '# alpha\n', 'utf8');
+			writeFileSync(join(stagedSkills, 'README.md'), '# not a skill\n', 'utf8');
+
+			const planned = planWebClaudeSkillActions(stagingDir, destDir, {
+				target: 'web',
+				force: false
+			});
+			expect(planned.map((entry) => [entry.kind, entry.relPath, entry.symlinkTarget])).toEqual([
+				['create', 'apps/web/.claude/skills/alpha', '../../.agents/skills/alpha']
+			]);
+			expect(
+				planWebClaudeSkillActions(stagingDir, destDir, { target: 'desktop', force: false })
+			).toEqual([]);
+
+			// An existing entry (even a text stub left by a core.symlinks=false checkout) is skipped
+			// without --force and replaced with it.
+			mkdirSync(join(destDir, 'apps/web/.claude/skills'), { recursive: true });
+			writeFileSync(
+				join(destDir, 'apps/web/.claude/skills/alpha'),
+				'../../.agents/skills/alpha',
+				'utf8'
+			);
+			expect(
+				planWebClaudeSkillActions(stagingDir, destDir, { target: 'both', force: false })[0]?.kind
+			).toBe('skip');
+			expect(
+				planWebClaudeSkillActions(stagingDir, destDir, { target: 'both', force: true })[0]?.kind
+			).toBe('overwrite');
+		} finally {
+			rmSync(stagingDir, { recursive: true, force: true });
 			rmSync(destDir, { recursive: true, force: true });
 		}
 	});

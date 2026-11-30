@@ -97,6 +97,8 @@ export interface ScaffoldResult {
 
 export const CLAUDE_FEEDBACK_SKILL_PATH = `.claude/skills/${UPSTREAM_FEEDBACK_SKILL_NAME}`;
 export const CLAUDE_FEEDBACK_SKILL_TARGET = `../../.agents/skills/${UPSTREAM_FEEDBACK_SKILL_NAME}`;
+export const WEB_AGENT_SKILLS_DIR = 'apps/web/.agents/skills';
+export const WEB_CLAUDE_SKILLS_DIR = 'apps/web/.claude/skills';
 
 const SYMLINK_FALLBACK_ERROR_CODES = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'EINVAL', 'ENOSYS']);
 
@@ -1008,6 +1010,50 @@ function planClaudeFeedbackSkillAction(
 	};
 }
 
+/**
+ * Plans `apps/web/.claude/skills/<name>` -> `../../.agents/skills/<name>` for every bundled web skill.
+ *
+ * The links are planned from the canonical skill directories instead of from the template's committed
+ * symlinks, because those symlinks do not reach the CLI on every path: a package-manager extraction of
+ * the GitHub tarball (`bunx github:...`) leaves `apps/web/.claude/skills/` empty, and a checkout with
+ * `core.symlinks=false` turns each link into a small text file.
+ */
+export function planWebClaudeSkillActions(
+	stagingDir: string,
+	destRoot: string,
+	options: Pick<ScaffoldOptions, 'target' | 'force'>
+): PlannedCopyAction[] {
+	if (options.target !== 'web' && options.target !== 'both') {
+		return [];
+	}
+	const stagedSkillsDir = join(stagingDir, WEB_AGENT_SKILLS_DIR);
+	if (!existsSync(stagedSkillsDir)) {
+		return [];
+	}
+
+	const actions: PlannedCopyAction[] = [];
+	for (const name of readdirSync(stagedSkillsDir).sort()) {
+		const stagedSkillDir = join(stagedSkillsDir, name);
+		if (!statSync(stagedSkillDir).isDirectory()) continue;
+
+		const relPath = `${WEB_CLAUDE_SKILLS_DIR}/${name}`;
+		const destPath = join(destRoot, relPath);
+		const kind: PlannedCopyAction['kind'] = !pathExistsOnDisk(destPath)
+			? 'create'
+			: options.force
+				? 'overwrite'
+				: 'skip';
+		actions.push({
+			kind,
+			relPath,
+			srcPath: stagedSkillDir,
+			symlinkTarget: `../../.agents/skills/${name}`,
+			destPath
+		});
+	}
+	return actions;
+}
+
 function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): PlannedCopyAction[] {
 	const destRoot = resolve(options.destDir);
 	const selectedEntries = getSelectedOutputEntries(options);
@@ -1020,8 +1066,16 @@ function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): 
 		}
 	}
 
+	// Web skill links are planned from the canonical directories below, so whatever the staged
+	// template holds at those paths (a symlink, a text stub, or a dereferenced copy) is not copied.
+	const webClaudeSkillActions = planWebClaudeSkillActions(stagingDir, destRoot, options);
+	const webClaudeSkillPaths = webClaudeSkillActions.map((action) => action.relPath);
+
 	const actions: PlannedCopyAction[] = [];
 	for (const relPath of [...relFiles].sort()) {
+		if (webClaudeSkillPaths.some((p) => relPath === p || relPath.startsWith(`${p}/`))) {
+			continue;
+		}
 		const srcPath = join(stagingDir, relPath);
 		const destPath = join(destRoot, relPath);
 		const alreadyExists = pathExistsOnDisk(destPath);
@@ -1044,6 +1098,8 @@ function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): 
 			actions.push({ kind, relPath, srcPath, destPath });
 		}
 	}
+
+	actions.push(...webClaudeSkillActions);
 
 	const claudeFeedbackAction = planClaudeFeedbackSkillAction(stagingDir, destRoot, options);
 	if (claudeFeedbackAction) {
