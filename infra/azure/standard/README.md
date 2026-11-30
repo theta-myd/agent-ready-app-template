@@ -78,9 +78,11 @@ eval "$(az deployment group show -g "$RG" -n azure-standard-step1 --query proper
 ')"
 ```
 
-### 2. Populate Key Vault Secrets (Step 2)
+### 2. Register Microsoft Entra ID Application & Populate Key Vault Secrets (Step 2)
 
-Grant your signed-in operator user `Key Vault Secrets Officer` on `$KV_NAME` if not already assigned, then run the idempotent helper script:
+Register a Microsoft Entra ID (Workforce) application with Web redirect URI `${WEB_URL}/api/auth/callback/microsoft` and enable verified-email ID token optional claims (`email`, `xms_edov`, `verified_primary_email`, `verified_secondary_email`) so allowlist verification accepts verified users (see `infra/azure/light/README.md` §2 for the exact `az ad app create` + `az ad app update --optional-claims` commands).
+
+Grant your signed-in operator user `Key Vault Secrets Officer` on `$KV_NAME` if not already assigned (allow ~30–60s for RBAC propagation), then run the idempotent helper script:
 
 ```bash
 KEY_VAULT_NAME="$KV_NAME" \
@@ -98,41 +100,57 @@ This creates/preserves:
 
 ### 3. Build & Push `linux/amd64` Images to ACR
 
+On Apple Silicon / ARM64 hosts (where local QEMU emulation can lack AVX2 required by `oven/bun:1`), prefer **ACR Tasks** (`az acr build`) to build natively on Azure `linux/amd64` infrastructure:
+
 ```bash
-az acr login --name "$ACR_NAME"
 TAG="$(git rev-parse --short HEAD)"
 
-docker buildx build --platform linux/amd64 --push \
-  -t "${ACR_LOGIN_SERVER}/web:${TAG}" \
-  -f apps/web/Dockerfile apps/web
+# Recommended (especially on Apple Silicon / ARM64): build natively on Azure linux/amd64 via ACR Tasks
+az acr build --registry "$ACR_NAME" --platform linux/amd64 --image "web:${TAG}" --file apps/web/Dockerfile apps/web
+az acr build --registry "$ACR_NAME" --platform linux/amd64 --image "api:${TAG}" --file apps/api/Dockerfile .
 
-docker buildx build --platform linux/amd64 --push \
-  -t "${ACR_LOGIN_SERVER}/api:${TAG}" \
-  -f apps/api/Dockerfile .
+# Alternative on native x86_64 Docker hosts:
+# az acr login --name "$ACR_NAME"
+# docker buildx build --platform linux/amd64 --push -t "${ACR_LOGIN_SERVER}/web:${TAG}" -f apps/web/Dockerfile apps/web
+# docker buildx build --platform linux/amd64 --push -t "${ACR_LOGIN_SERVER}/api:${TAG}" -f apps/api/Dockerfile .
 ```
 
-### 4. Wire Key Vault Secret References & Run Migration Jobs (`db-bootstrap` -> `api-migrate`)
+### 4. Wire Key Vault Secret References, Run Migration Jobs (`db-bootstrap` -> `api-migrate`), and Roll Out Apps
+
+Wire Key Vault secret references and migration Job images first, run `db-bootstrap` -> `api-migrate` so the `app_user` / `auth_user` roles and schemas exist, and then roll out `api` and `web` (mirroring `.github/workflows/deploy-azure-standard.yml`):
 
 ```bash
+# 4a. Enable Key Vault secret references and point migration Jobs at the new images
 az deployment group create \
   --resource-group "$RG" \
-  --name azure-standard-step2 \
+  --name azure-standard-step2-jobs \
+  --parameters infra/azure/standard/main.dev.bicepparam \
+  --parameters \
+    enableKeyVaultSecretRefs=true \
+    dbBootstrapContainerImage="${ACR_LOGIN_SERVER}/web:${TAG}" \
+    apiMigrateContainerImage="${ACR_LOGIN_SERVER}/api:${TAG}"
+
+# 4b. Run db-bootstrap and api-migrate sequentially inside the VNet
+AZURE_RESOURCE_GROUP="$RG" \
+DB_BOOTSTRAP_JOB_NAME="$DB_BOOTSTRAP_JOB" \
+API_MIGRATE_JOB_NAME="$API_MIGRATE_JOB" \
+  ./infra/azure/standard/scripts/run-jobs.sh
+
+# 4c. Roll out apps/api and apps/web onto the bootstrapped & migrated database
+az deployment group create \
+  --resource-group "$RG" \
+  --name azure-standard-step2-apps \
   --parameters infra/azure/standard/main.dev.bicepparam \
   --parameters \
     enableKeyVaultSecretRefs=true \
     webContainerImage="${ACR_LOGIN_SERVER}/web:${TAG}" \
     apiContainerImage="${ACR_LOGIN_SERVER}/api:${TAG}"
-
-AZURE_RESOURCE_GROUP="$RG" \
-DB_BOOTSTRAP_JOB_NAME="$DB_BOOTSTRAP_JOB" \
-API_MIGRATE_JOB_NAME="$API_MIGRATE_JOB" \
-  ./infra/azure/standard/scripts/run-jobs.sh
 ```
 
 Verify the public `/api/health` endpoint:
 
 ```bash
-WEB_URL="$(az deployment group show -g "$RG" -n azure-standard-step2 --query properties.outputs.webUrl.value -o tsv)"
+WEB_URL="$(az deployment group show -g "$RG" -n azure-standard-step2-apps --query properties.outputs.webUrl.value -o tsv)"
 curl -fsS "${WEB_URL}/api/health"
 ```
 

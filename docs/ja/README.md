@@ -4,7 +4,7 @@
 
 **AI コーディングエージェントがそのまま開発を始められる** Google Cloud / AWS / Microsoft Azure 対応 Web & デスクトップアプリテンプレートです（**Svelte 5 + SvelteKit 3 + Tauri** ベース、**Light** 月額 $10 未満 / **Standard** Rust Connect RPC + PostgreSQL 18 RLS の 2 構成に対応）。毎回のアーキテクチャ設計や試行錯誤によるトークン消費を抑え、ビジネスロジックとカスタマイズに集中できます。
 
-> **ステータス:** **GCP**（Light / Standard）および **AWS**（Light / Standard）の 4 構成はアプリ・IaC・CI/CD・CLI まで実装済み・**実機 E2E 検証済み**です。**Azure**（Light: Container Apps Consumption + Cosmos DB Serverless + Entra ID、Standard: Container Apps + VNet + PostgreSQL 18 Flexible Server RLS）もアプリ・Bicep + AVM IaC・CI/CD・CLI（`--cloud=azure`）まで実装済みで、実機 E2E 検証は [#117](https://github.com/theta-mynd/agent-ready-app-template/issues/117) で追跡中です。既存リポジトリへの `bunx` 配置と新規リポジトリ向けの `bun run init` の両方に対応しています。変更履歴は [CHANGELOG.md](../../CHANGELOG.md) を参照してください。
+> **ステータス:** **GCP**（Light / Standard）・**AWS**（Light / Standard）・**Microsoft Azure**（Light: Container Apps Consumption + Cosmos DB Serverless + Entra ID、Standard: VNet 統合 Container Apps + 内部 Rust API + PostgreSQL 18 Flexible Server RLS）の全 6 構成すべてがアプリ・IaC・CI/CD・CLI（`--cloud=gcp|aws|azure`）まで実装済み・**実機 E2E 検証済み**です。既存リポジトリへの `bunx` 配置と新規リポジトリ向けの `bun run init` の両方に対応しています。変更履歴は [CHANGELOG.md](../../CHANGELOG.md) を参照してください。
 
 ---
 

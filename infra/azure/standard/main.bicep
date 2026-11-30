@@ -682,6 +682,9 @@ var apiSecretEnv = enableKeyVaultSecretRefs
     ]
   : []
 
+var useApiAppImage = !startsWith(apiContainerImage, 'mcr.microsoft.com/azuredocs/containerapps-helloworld')
+var useWebAppImage = !startsWith(webContainerImage, 'mcr.microsoft.com/azuredocs/containerapps-helloworld')
+
 module apiApp 'br/public:avm/res/app/container-app:0.23.1' = {
   params: {
     name: apiAppName
@@ -693,7 +696,7 @@ module apiApp 'br/public:avm/res/app/container-app:0.23.1' = {
     ingressExternal: false
     // Internal-only ingress accepts Envoy mesh calls at http://<api-app-name>; environment peerTrafficEncryption secures in-transit traffic.
     ingressAllowInsecure: true
-    ingressTargetPort: 8080
+    ingressTargetPort: useApiAppImage ? 8080 : 80
     ingressTransport: 'auto'
     managedIdentities: {
       systemAssigned: false
@@ -871,7 +874,7 @@ module webApp 'br/public:avm/res/app/container-app:0.23.1' = {
     activeRevisionsMode: 'Single'
     ingressExternal: true
     ingressAllowInsecure: false
-    ingressTargetPort: 8080
+    ingressTargetPort: useWebAppImage ? 8080 : 80
     ingressTransport: 'auto'
     managedIdentities: {
       systemAssigned: false
@@ -952,28 +955,30 @@ module webApp 'br/public:avm/res/app/container-app:0.23.1' = {
           webGoogleEnv,
           webAppInsightsEnv
         )
-        probes: [
-          {
-            type: 'Readiness'
-            httpGet: {
-              path: '/api/health'
-              port: 8080
-              scheme: 'HTTP'
-            }
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          }
-          {
-            type: 'Liveness'
-            httpGet: {
-              path: '/api/health'
-              port: 8080
-              scheme: 'HTTP'
-            }
-            initialDelaySeconds: 15
-            periodSeconds: 30
-          }
-        ]
+        probes: useWebAppImage
+          ? [
+              {
+                type: 'Readiness'
+                httpGet: {
+                  path: '/api/health'
+                  port: 8080
+                  scheme: 'HTTP'
+                }
+                initialDelaySeconds: 5
+                periodSeconds: 10
+              }
+              {
+                type: 'Liveness'
+                httpGet: {
+                  path: '/api/health'
+                  port: 8080
+                  scheme: 'HTTP'
+                }
+                initialDelaySeconds: 15
+                periodSeconds: 30
+              }
+            ]
+          : []
       }
     ]
   }

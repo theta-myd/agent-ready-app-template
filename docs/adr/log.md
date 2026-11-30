@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-11-30
+* **Verification & Promotion**: Promoted [ADR-0005: Light Architecture Design (Azure)](0005-azure-light-architecture.md) and [ADR-0006: Standard Architecture Design (Azure)](0006-azure-standard-architecture.md) from `draft` / `proposed` to `stable` / `accepted` (with human verification and synchronized Japanese mirrors) following live Azure `japaneast` deployment, browser Entra ID / Cosmos DB / PostgreSQL 18 RLS verification, and clean Resource Group teardown ([Issue #117](https://github.com/theta-mynd/agent-ready-app-template/issues/117)).
 * **Creation**: Authored [ADR-0005: Light Architecture Design (Azure)](0005-azure-light-architecture.md) and [ADR-0006: Standard Architecture Design (Azure)](0006-azure-standard-architecture.md) (`draft` / `proposed`) along with their synchronized Japanese mirrors ([docs/ja/adr/0005-azure-light-architecture.md](../ja/adr/0005-azure-light-architecture.md), [docs/ja/adr/0006-azure-standard-architecture.md](../ja/adr/0006-azure-standard-architecture.md)) and Azure architecture diagrams under `docs/architecture/azure/`, and registered them in [index.md](index.md) for [Issue #55](https://github.com/theta-mynd/agent-ready-app-template/issues/55) ([Issue #111](https://github.com/theta-mynd/agent-ready-app-template/issues/111)).
 
 ## 2026-11-29

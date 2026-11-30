@@ -122,6 +122,16 @@
 
 ---
 
-## 7. 実環境検証ステータス
+## 7. 実環境検証記録
 
-- **ステータス:** Azure 実環境へのデプロイ・疎通検証・クリーン削除は [Issue #117](https://github.com/theta-mynd/agent-ready-app-template/issues/117) で実施予定。検証完了後に `draft` / `proposed` から `stable` / `accepted` へ昇格します。
+- **ステータス:** `2026-11-30` に `japaneast` 実環境で **検証完了・承認済み**（[Issue #117](https://github.com/theta-mynd/agent-ready-app-template/issues/117) / 親 Issue [#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55)）。
+- **検証済み項目:**
+  - 2 段階 Key Vault ブートストラップ（`enableKeyVaultSecretRefs = false` → シークレット投入 → `true`）で新規リソースグループへエラーなくデプロイ完了。
+  - ACR Tasks（`az acr build --platform linux/amd64`）で `apps/web`（`linux/amd64` distroless）をビルド・プッシュし、`id-web`（`AcrPull`、ACR Basic `adminUserEnabled: false` / `anonymousPullEnabled: false`）によるパスワードレス取得を確認。
+  - `GET /api/health`（`{"status":"ok","architecture":"light","firestore":"cloud"}`）、セキュリティヘッダー（`HSTS` / `CSP` / `X-Frame-Options: DENY` / `X-Content-Type-Options: nosniff` / `Referrer-Policy`）、未認証 `/` → `302 /login`、`minReplicas: 0` / `allowInsecure: false` を確認。
+  - ブラウザから **Microsoft Entra ID（Workforce）** で Allowlist ログインし、Stateless JWE Cookie セッションおよび **Azure Cosmos DB for NoSQL（Serverless）**（`disableLocalAuth: true`・`EnableServerless`・鍵なし Entra ID RBAC `Cosmos DB Built-in Data Contributor`）での Todo CRUD を実機確認。
+  - リソースグループおよび一時 Entra ID アプリ登録を削除し、課金残存リソースゼロを確認。
+- **実機検証で反映した知見:**
+  - **Entra ID `optionalClaims.idToken`:** 既定のアプリ登録では ID トークンに `xms_edov` / `verified_primary_email` が含まれず `isMicrosoftEmailVerified()` が拒否するため、`infra/azure/light/README.md` に `az ad app update --optional-claims`（`email`, `xms_edov`, `verified_primary_email`, `verified_secondary_email`）手順を追記。
+  - **Apple Silicon での `linux/amd64` ビルド:** ローカル QEMU エミュレーションは `oven/bun:1` が要求する AVX2 を欠く場合があるため、`az acr build --platform linux/amd64`（ACR Tasks）を推奨手順として追記。
+  - **Key Vault RBAC 反映待ち:** `Key Vault Secrets Officer` 付与後、初回 `az keyvault secret set` まで約 30〜60 秒の反映待ちが発生する旨を反映。

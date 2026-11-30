@@ -15,15 +15,17 @@ tags:
   - tauri
   - bicep
   - avm
-status: draft
+status: stable
 x-adr-id: "ADR-0005"
-x-adr-status: "proposed"
+x-adr-status: "accepted"
 x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-11-30T08:35:00+09:00"
-verified: []
+  at: "2026-11-30T11:25:00+09:00"
+verified:
+  - by: "human:theta"
+    at: "2026-11-30T11:21:53+09:00"
 stale_after: "2027-05-30T00:00:00Z"
 sources:
   - id: aca-billing
@@ -194,7 +196,7 @@ Symmetric with [infra/gcp/light/](../../infra/gcp/light/) and [infra/aws/light/]
   - `br/public:avm/res/managed-identity/user-assigned-identity:0.6.0` — Runtime UAMI (`id-web`) and optional GitHub Actions OIDC UAMI (`id-deploy`) with `federatedIdentityCredentials`
   - `br/public:avm/res/container-registry/registry:0.13.3` — ACR Basic (`anonymousPullEnabled: false`, `adminUserEnabled: false`, `AcrPull` assignment)
   - `br/public:avm/res/key-vault/vault:0.15.0` — Key Vault Standard (`enableRbacAuthorization: true`, `enablePurgeProtection: true`, `Key Vault Secrets User` assignment)
-  - `br/public:avm/res/document-db/database-account:0.21.2` — Cosmos DB for NoSQL Serverless (`capabilitiesToAdd: ['EnableServerless']`, `disableLocalAuthentication: true`, `sqlDatabases` + `containers` partitioned by `/userId`, and `sqlRoleAssignments` granting `Cosmos DB Built-in Data Contributor` to `id-web`)
+  - `br/public:avm/res/document-db/database-account:0.21.2` — Cosmos DB for NoSQL Serverless (`capacityMode: 'Serverless'`, `disableLocalAuthentication: true`, `sqlDatabases` + `containers` partitioned by `/userId`, and `sqlRoleAssignments` granting `Cosmos DB Built-in Data Contributor` to `id-web`)
   - `br/public:avm/res/app/managed-environment:0.17.1` — Container Apps Environment (Workload Profiles v2, Consumption-only profile, managed network, Log Analytics)
   - `br/public:avm/res/app/container-app:0.23.1` — `apps/web` Container App (`minReplicas: 0`, `external: true`, `allowInsecure: false`, `targetPort: 8080`, Key Vault secret references, `/api/health` readiness/liveness probes)
   - `br/public:avm/res/consumption/budget/rg-scope:0.1.0` — Resource Group monthly budget (`$10` USD with 50% / 80% / 100% alerts)
@@ -203,9 +205,19 @@ Symmetric with [infra/gcp/light/](../../infra/gcp/light/) and [infra/aws/light/]
 
 ---
 
-## 7. Live Verification Status
+## 7. Live Verification Record
 
-- **Status:** Pending live Azure deployment, end-to-end verification, and clean teardown (tracked in [Issue #117](https://github.com/theta-mynd/agent-ready-app-template/issues/117)). Once verified, this ADR will be promoted from `draft` / `proposed` to `stable` / `accepted`.
+- **Status:** **Verified & Accepted** on `2026-11-30` in `japaneast` ([Issue #117](https://github.com/theta-mynd/agent-ready-app-template/issues/117), parent [Issue #55](https://github.com/theta-mynd/agent-ready-app-template/issues/55)).
+- **Verified Behaviors:**
+  - Two-step Azure Bicep + AVM bootstrap (`enableKeyVaultSecretRefs = false` -> Key Vault secret population -> `true`) deployed cleanly into a fresh Resource Group with zero errors.
+  - Built and pushed `apps/web` (`linux/amd64` distroless) via ACR Tasks (`az acr build --platform linux/amd64`), pulled passwordlessly by `id-web` (`AcrPull`, ACR Basic `adminUserEnabled: false`, `anonymousPullEnabled: false`).
+  - Verified `GET /api/health` (`{"status":"ok","architecture":"light","firestore":"cloud"}`), security headers (`HSTS`, `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`), unauthenticated `/` -> `302 /login`, and `minReplicas: 0` / `allowInsecure: false`.
+  - Verified interactive browser login via **Microsoft Entra ID (Workforce)** with `AUTH_ACCESS_MODE="allowlist"`, Stateless JWE Cookie sessions, and end-to-end Todo CRUD against **Azure Cosmos DB for NoSQL Serverless** (`disableLocalAuth: true`, `EnableServerless`) via keyless Entra ID RBAC (`Cosmos DB Built-in Data Contributor`).
+  - Verified clean Resource Group deletion and temporary Entra ID App Registration removal with zero residual billable resources.
+- **Operational Findings Incorporated into Documentation:**
+  - **Entra ID `optionalClaims.idToken`:** Default Entra ID App Registrations omit `xms_edov` and `verified_primary_email` from ID tokens, causing `isMicrosoftEmailVerified()` to reject allowlisted users; added `az ad app update --optional-claims` (`email`, `xms_edov`, `verified_primary_email`, `verified_secondary_email`) to `infra/azure/light/README.md`.
+  - **Apple Silicon `linux/amd64` builds:** Local QEMU emulation can lack AVX2 required by `oven/bun:1`; documented `az acr build --platform linux/amd64` (ACR Tasks) as the recommended cloud-native build path.
+  - **Key Vault RBAC propagation:** Newly assigned `Key Vault Secrets Officer` roles take ~30–60s before initial `az keyvault secret set` succeeds.
 
 [^aca-billing]: Billing in Azure Container Apps (Consumption Plan & Monthly Free Grants)
 [^aca-containers]: Containers in Azure Container Apps (linux/amd64 Requirement & Limits)

@@ -163,6 +163,16 @@ Browser / Tauri
 
 ---
 
-## 7. 実環境検証ステータス
+## 7. 実環境検証記録
 
-- **ステータス:** Azure 実環境へのデプロイ・疎通検証・クリーン削除は [Issue #117](https://github.com/theta-mynd/agent-ready-app-template/issues/117) で実施予定。検証完了後に `draft` / `proposed` から `stable` / `accepted` へ昇格します。
+- **ステータス:** `2026-11-30` に `japaneast` 実環境で **検証完了・承認済み**（[Issue #117](https://github.com/theta-mynd/agent-ready-app-template/issues/117) / 親 Issue [#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55)）。
+- **検証済み項目:**
+  - Azure Bicep + AVM で VNet（`10.0.0.0/16`）・委任サブネット（`snet-aca` `/23`・`snet-pg` `/27`）・NSG・Private DNS Zone（`privatelink.postgres.database.azure.com`）・PostgreSQL 18 Flexible Server（`Standard_D2ds_v5`・`publicNetworkAccess: 'Disabled'`・`activeDirectoryAuth: 'Enabled'`）・Key Vault・ACR・VNet 統合 Container Apps Environment・`web` / 内部専用 `api`・`db-bootstrap` / `api-migrate` Jobs を一括プロビジョニング。
+  - `infra/azure/standard/scripts/bootstrap-secrets.sh` で Key Vault 10 シークレットを投入し、ACR Tasks（`az acr build --platform linux/amd64`）で `apps/web`・`apps/api`（`linux/amd64` distroless）をビルド・プッシュ。
+  - `infra/azure/standard/scripts/run-jobs.sh` で `db-bootstrap`（`migrator` / `auth_user` / `app_user` ロールおよび `auth` / `app` スキーマ初期化）→ `api-migrate`（Rust `sqlx --migrate-only`）を順次実行し、Private VNet + TLS 1.3 `sslmode=verify-full` + 結合 Azure Root CA バンドル（`/certs/azure-pg-root-ca.pem`）経由で両方 `Succeeded` を確認。
+  - `GET /api/health`（`{"status":"ok","architecture":"standard","api":"configured","authDb":"configured"}`）、セキュリティヘッダー、内部専用 `api`（`external: false`）のインターネットからの直接アクセス `404` 遮断、ブラウザでの **Microsoft Entra ID（Workforce）** ログイン＋ Better Auth PostgreSQL DB セッション（`auth` スキーマ）、および内部 Rust Connect RPC API 経由のテナント分離 `FORCE ROW LEVEL SECURITY` Todo CRUD を実機確認。
+  - リソースグループおよび一時 Entra ID アプリ登録を削除し、課金残存リソースゼロを確認。
+- **実機検証で発見・修正した点:**
+  - **Step 1 プレースホルダのポート / プローブ（`infra/azure/standard/main.bicep`）:** `useApiAppImage` / `useWebAppImage` ガードを追加し、Step 1 の `containerapps-helloworld` がポート `80`・プローブなしで正常起動するよう修正。
+  - **マイグレーション先行ロールアウト順（`infra/azure/standard/README.md`）:** `.github/workflows/deploy-azure-standard.yml` と同じく、Key Vault 参照＋ Job イメージ更新 → `run-jobs.sh` 実行 → `api` / `web` ロールアウトの順序へ揃え、`db-bootstrap` 前に `api` が起動して `ActivationFailed` になるのを防止。
+  - **Entra ID `optionalClaims.idToken` & Apple Silicon ビルド:** `xms_edov` / `verified_primary_email` の任意クレーム設定と `az acr build --platform linux/amd64` 手順を `infra/azure/standard/README.md` に追記。
