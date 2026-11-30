@@ -90,6 +90,12 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 ```
 
+For a machine-readable JUnit XML report (`target/nextest/ci/junit.xml`, configured in [`.config/nextest.toml`](./.config/nextest.toml)), run the same suite with optional `cargo-nextest`:
+
+```bash
+cargo nextest run --profile ci
+```
+
 ## Container Build (Distroless)
 
 Build from the **repository root** so `proto/` and `apps/api/` are both available in the Docker build context:

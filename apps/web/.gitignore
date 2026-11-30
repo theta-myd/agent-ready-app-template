@@ -19,6 +19,9 @@ project.inlang/cache/
 test-results/
 playwright-report/
 
+# Machine-readable test reports (Vitest `unit.json`, Playwright `e2e.json`)
+test-reports/
+
 # Environment variables & secrets
 .env
 .env.*

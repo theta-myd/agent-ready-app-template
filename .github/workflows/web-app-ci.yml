@@ -55,12 +55,6 @@ jobs:
         run: bunx playwright install --with-deps chromium
 
       - name: Run Playwright E2E Smoke Tests
-        env:
-          ENABLE_E2E_PASSWORD_AUTH: "true"
-          AUTH_ACCESS_MODE: "allowlist"
-          BETTER_AUTH_SECRET: "e2e-test-only-better-auth-secret-0000"
-          E2E_TEST_EMAIL: "e2e@example.com"
-          E2E_TEST_PASSWORD: "e2e-local-password-1234"
         run: bun run test:e2e
 
   docker-build:

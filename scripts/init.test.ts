@@ -46,7 +46,10 @@ function createTempRepoCopy(): string {
 				!p.includes('/build') &&
 				!p.includes('/target') &&
 				!p.includes('/.terraform') &&
-				!p.includes('/cdk.out')
+				!p.includes('/cdk.out') &&
+				!p.includes('/test-reports') &&
+				!p.includes('/test-results') &&
+				!p.includes('/playwright-report')
 		});
 	}
 
@@ -86,6 +89,14 @@ function runCleanWebBuild(appDir: string, label: string): void {
 		throw new Error(`${label} build failed:\n${buildRes.stdout}\n${buildRes.stderr}`);
 	}
 	expect(existsSync(join(paraglideDir, 'server.js'))).toBe(true);
+}
+
+function expectUnitTestReport(appDir: string): void {
+	const reportPath = join(appDir, 'test-reports/unit.json');
+	expect(existsSync(reportPath)).toBe(true);
+	const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+	expect(report.numTotalTests).toBeGreaterThan(0);
+	expect(report.numFailedTests).toBe(0);
 }
 
 function runCmd(cmd: string[], cwd: string): { exitCode: number; stdout: string; stderr: string } {
@@ -291,6 +302,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			if (testRes.exitCode !== 0) {
 				throw new Error(`GCP Standard test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
 			}
+			expectUnitTestReport(appDir);
 			runCleanWebBuild(appDir, 'GCP Standard');
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
@@ -389,6 +401,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			if (testRes.exitCode !== 0) {
 				throw new Error(`GCP Light test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
 			}
+			expectUnitTestReport(appDir);
 			runCleanWebBuild(appDir, 'GCP Light');
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
@@ -515,6 +528,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			if (testRes.exitCode !== 0) {
 				throw new Error(`AWS Light web test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
 			}
+			expectUnitTestReport(appDir);
 			runCleanWebBuild(appDir, 'AWS Light web');
 			const bundleRes = runCmd(['bun', 'run', 'bundle:lambda'], appDir);
 			if (bundleRes.exitCode !== 0) {
@@ -647,6 +661,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			if (testRes.exitCode !== 0) {
 				throw new Error(`AWS Standard web test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
 			}
+			expectUnitTestReport(appDir);
 			runCleanWebBuild(appDir, 'AWS Standard web');
 
 			// Real promoted AWS CDK install (--frozen-lockfile) + check + test
@@ -803,6 +818,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			if (testRes.exitCode !== 0) {
 				throw new Error(`Azure Light web test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
 			}
+			expectUnitTestReport(appDir);
 			runCleanWebBuild(appDir, 'Azure Light');
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
@@ -937,6 +953,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 					`Azure Standard web test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`
 				);
 			}
+			expectUnitTestReport(appDir);
 			runCleanWebBuild(appDir, 'Azure Standard');
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });

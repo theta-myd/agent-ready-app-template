@@ -88,6 +88,9 @@ const EXCLUDED_SEGMENTS = new Set([
 	'target',
 	'.terraform',
 	'cdk.out',
+	'test-reports',
+	'test-results',
+	'playwright-report',
 	'.DS_Store'
 ]);
 
