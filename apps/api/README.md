@@ -100,7 +100,7 @@ cargo nextest run --profile ci
 
 Third-party license notices for the compiled Rust crates are generated with [`cargo-about`](https://embarkstudios.github.io/cargo-about/) using [`about.toml`](./about.toml) and [`about.hbs`](./about.hbs), committed at [`THIRD_PARTY_LICENSES.txt`](./THIRD_PARTY_LICENSES.txt), and copied into the runtime container image at `/licenses/THIRD_PARTY_LICENSES.txt` by [`Dockerfile`](./Dockerfile).
 
-- **Regenerating and verifying locally** (requires `cargo-about`, e.g. `cargo install --locked cargo-about@0.9.2`):
+- **Regenerating and verifying locally:** use cargo-about **0.9.2**, the version CI installs (another version can generate different output and fail the CI drift check). Its binary needs the `cli` feature: `cargo install --locked --features cli cargo-about@0.9.2`.
 
   ```bash
   cd apps/api
@@ -112,6 +112,7 @@ Third-party license notices for the compiled Rust crates are generated with [`ca
   diff -u THIRD_PARTY_LICENSES.txt "$tmp"
   ```
 
+- **After dependency updates:** whenever `Cargo.lock` changes (including Dependabot `cargo` pull requests), regenerate `THIRD_PARTY_LICENSES.txt` with the command above and commit it in the same change.
 - **CI enforcement:** [`.github/workflows/rust-api-ci.yml`](../../.github/workflows/rust-api-ci.yml) runs `cargo about generate --locked --fail` and fails if any dependency introduces an unapproved SPDX license (outside `accepted` in `about.toml`) or if `THIRD_PARTY_LICENSES.txt` drifts out of sync with `Cargo.lock`.
 - **Coverage boundary:**
   - **Covered:** Compiled Rust crates in `apps/api` across `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` targets (`/licenses/THIRD_PARTY_LICENSES.txt`), and web npm dependencies via `apps/web/build/licenses.txt` in [`apps/web`](../web/README.md).

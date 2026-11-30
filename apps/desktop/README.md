@@ -90,7 +90,9 @@ Before building a release installer (`bun run build` / `cargo build --release`),
 Third-party license notices for the compiled Rust crates are generated with [`cargo-about`](https://embarkstudios.github.io/cargo-about/) using [`src-tauri/about.toml`](./src-tauri/about.toml) and [`src-tauri/about.hbs`](./src-tauri/about.hbs), committed at [`src-tauri/resources/licenses.html`](./src-tauri/resources/licenses.html), and bundled as a Tauri resource (`bundle.resources` in [`src-tauri/tauri.conf.json`](./src-tauri/tauri.conf.json)).
 
 - **In-app access:** Choose **Help → Third-Party Licenses** from the application menu. The shell resolves the bundled `resources/licenses.html` file and opens it in the OS default browser via `tauri-plugin-opener` without creating a second WebView window.
-- **Regenerating and verifying locally** (requires `cargo-about`, e.g. `cargo install --locked cargo-about@0.9.2`):
+  - **macOS:** the item is added to the Help menu of Tauri's default macOS menu bar (application, File, Edit, View, Window, Help).
+  - **Windows / Linux:** Tauri attaches no default menu there, so the window gets a menu bar with only a **Help** menu holding this item.
+- **Regenerating and verifying locally:** use cargo-about **0.9.2**, the version CI installs (another version can generate different output and fail the CI drift check). Its binary needs the `cli` feature: `cargo install --locked --features cli cargo-about@0.9.2`.
 
   ```bash
   cd apps/desktop
@@ -98,9 +100,11 @@ Third-party license notices for the compiled Rust crates are generated with [`ca
   bun run licenses:check
   ```
 
+  `licenses:check` runs [`scripts/check-licenses.ts`](./scripts/check-licenses.ts) with Bun (no POSIX shell needed, so it also works on Windows), ignoring CRLF/LF differences.
+- **After dependency updates:** whenever `src-tauri/Cargo.lock` changes (including Dependabot `cargo` pull requests), run `bun run licenses:generate` and commit the regenerated `src-tauri/resources/licenses.html` in the same change.
 - **CI enforcement:** [`.github/workflows/desktop-ci.yml`](../../.github/workflows/desktop-ci.yml) runs `cargo about generate --locked --fail` and fails on either an unapproved crate license (any SPDX license outside `accepted` in `src-tauri/about.toml`) or drift against the committed `src-tauri/resources/licenses.html`.
 - **Coverage boundary:**
-  - **Covered:** Compiled Rust crates in `apps/desktop/src-tauri` across Linux, macOS, and Windows targets (`src-tauri/resources/licenses.html`), and web npm dependencies via `apps/web/build/licenses.txt` and the in-app `/licenses` page in [`apps/web`](../web/README.md).
+  - **Covered:** Compiled Rust crates in `apps/desktop/src-tauri` for the `targets` listed in `src-tauri/about.toml` (`x86_64-unknown-linux-gnu`, `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`) (`src-tauri/resources/licenses.html`). When the web app is also placed (`--target=both`), its npm dependencies are covered separately via `apps/web/build/licenses.txt` and the in-app `/licenses` page in [`apps/web`](../web/README.md).
   - **Not covered:** OS-provided WebView runtimes (macOS WebKit, Windows Edge WebView2 Runtime, Linux WebKitGTK) and system shared libraries supplied by the host operating system, as well as container base-image OS packages (`distroless`, `glibc`, `ca-certificates`) for server workloads. Derived projects should decide whether their distribution requires separate notices for those components.
 
 ## Verification & Build

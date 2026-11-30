@@ -22,8 +22,9 @@ accepted = [
     "Unicode-3.0",
     "Zlib",
     "CC0-1.0",
-    # Weak file-level copyleft required by transitive Tauri/wry dependencies
-    # (`dirs`/`option-ext` and `tauri-utils`/`dom_query`/`cssparser`/`selectors`).
+    # Weak file-level copyleft used by transitive Tauri dependencies:
+    # `option-ext` (via `dirs`) and `cssparser`, `cssparser-macros`, `dtoa-short`,
+    # and `selectors` (via `tauri-utils` -> `dom_query`).
     "MPL-2.0",
 ]
 

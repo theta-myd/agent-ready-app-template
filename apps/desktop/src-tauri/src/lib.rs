@@ -10,8 +10,10 @@ use std::time::Instant;
 
 use config::WindowTarget;
 use navigation::{HandoffThrottles, NavigationPolicy, NewWindowPlan, Refusal};
+#[cfg(target_os = "macos")]
+use tauri::menu::MenuItemKind;
 #[cfg(desktop)]
-use tauri::menu::{Menu, MenuItem, MenuItemKind, Submenu, HELP_SUBMENU_ID};
+use tauri::menu::{Menu, MenuItem, Submenu, HELP_SUBMENU_ID};
 #[cfg(desktop)]
 use tauri::path::BaseDirectory;
 use tauri::webview::NewWindowResponse;
@@ -58,9 +60,11 @@ fn open_in_os_browser(app: &AppHandle, url: &Url) {
     let _ = app.opener().open_url(url.as_str(), None::<&str>);
 }
 
+/// Builds the application menu. Tauri only attaches a default menu on macOS, so macOS keeps
+/// that default menu with the licenses item added to its Help submenu, while Windows and Linux
+/// get a menu bar with only a Help submenu instead of the full default File/Edit/Window menus.
 #[cfg(desktop)]
 fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let menu = Menu::default(app)?;
     let licenses_item = MenuItem::with_id(
         app,
         THIRD_PARTY_LICENSES_MENU_ID,
@@ -69,15 +73,25 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         None::<&str>,
     )?;
 
-    if let Some(MenuItemKind::Submenu(help_menu)) = menu.get(HELP_SUBMENU_ID) {
-        help_menu.append(&licenses_item)?;
-    } else {
-        let help_menu =
-            Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[&licenses_item])?;
-        menu.append(&help_menu)?;
+    #[cfg(target_os = "macos")]
+    {
+        let menu = Menu::default(app)?;
+        if let Some(MenuItemKind::Submenu(help_menu)) = menu.get(HELP_SUBMENU_ID) {
+            help_menu.append(&licenses_item)?;
+        } else {
+            let help_menu =
+                Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[&licenses_item])?;
+            menu.append(&help_menu)?;
+        }
+        Ok(menu)
     }
 
-    Ok(menu)
+    #[cfg(not(target_os = "macos"))]
+    {
+        let help_menu =
+            Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[&licenses_item])?;
+        Menu::with_items(app, &[&help_menu])
+    }
 }
 
 #[cfg(desktop)]
@@ -445,6 +459,28 @@ mod tests {
         assert!(
             html.contains("Third-Party Licenses"),
             "bundled licenses HTML should contain the notice heading"
+        );
+
+        // The notice must list real crates, not just the template heading: the locked `tauri`
+        // crate is always compiled into the binary.
+        let lockfile = std::fs::read_to_string(manifest_dir.join("Cargo.lock"))
+            .expect("Cargo.lock should be readable");
+        let tauri_version = lockfile
+            .split("[[package]]")
+            .find_map(|package| {
+                let mut lines = package.lines().map(str::trim);
+                lines.find(|line| *line == r#"name = "tauri""#)?;
+                lines
+                    .next()?
+                    .strip_prefix(r#"version = ""#)?
+                    .strip_suffix('"')
+                    .map(str::to_owned)
+            })
+            .expect("Cargo.lock should lock the tauri crate");
+        let tauri_entry = format!(">tauri {tauri_version}</a>");
+        assert!(
+            html.contains(&tauri_entry),
+            "bundled licenses HTML should list the locked tauri crate ({tauri_entry}); run `bun run licenses:generate`"
         );
     }
 }
