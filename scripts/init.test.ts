@@ -82,6 +82,18 @@ function expectParaglideVitePlugin(root: string): void {
 	expect(viteConfig).toContain('paraglideVitePlugin(paraglideOptions)');
 }
 
+/** Delete any previously compiled Paraglide output and verify a clean `bun run build` regenerates it via the Vite plugin. */
+function runCleanWebBuild(appDir: string, label: string): void {
+	const paraglideDir = join(appDir, 'src/lib/paraglide');
+	rmSync(paraglideDir, { recursive: true, force: true });
+	expect(existsSync(paraglideDir)).toBe(false);
+	const buildRes = runCmd(['bun', '--bun', 'run', 'build'], appDir);
+	if (buildRes.exitCode !== 0) {
+		throw new Error(`${label} build failed:\n${buildRes.stdout}\n${buildRes.stderr}`);
+	}
+	expect(existsSync(join(paraglideDir, 'server.js'))).toBe(true);
+}
+
 function runCmd(cmd: string[], cwd: string): { exitCode: number; stdout: string; stderr: string } {
 	const proc = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' });
 	return {
@@ -280,10 +292,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 				if (testRes.exitCode !== 0) {
 					throw new Error(`GCP Standard test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
 				}
-				const buildRes = runCmd(['bun', '--bun', 'run', 'build'], appDir);
-				if (buildRes.exitCode !== 0) {
-					throw new Error(`GCP Standard build failed:\n${buildRes.stdout}\n${buildRes.stderr}`);
-				}
+				runCleanWebBuild(appDir, 'GCP Standard');
 			} finally {
 				rmSync(tempRoot, { recursive: true, force: true });
 			}
@@ -382,10 +391,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 				if (testRes.exitCode !== 0) {
 					throw new Error(`GCP Light test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
 				}
-				const buildRes = runCmd(['bun', '--bun', 'run', 'build'], appDir);
-				if (buildRes.exitCode !== 0) {
-					throw new Error(`GCP Light build failed:\n${buildRes.stdout}\n${buildRes.stderr}`);
-				}
+				runCleanWebBuild(appDir, 'GCP Light');
 			} finally {
 				rmSync(tempRoot, { recursive: true, force: true });
 			}
@@ -514,10 +520,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 						`AWS Light web test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`
 					);
 				}
-				const buildRes = runCmd(['bun', '--bun', 'run', 'build'], appDir);
-				if (buildRes.exitCode !== 0) {
-					throw new Error(`AWS Light web build failed:\n${buildRes.stdout}\n${buildRes.stderr}`);
-				}
+				runCleanWebBuild(appDir, 'AWS Light web');
 				const bundleRes = runCmd(['bun', 'run', 'bundle:lambda'], appDir);
 				if (bundleRes.exitCode !== 0) {
 					throw new Error(
@@ -655,12 +658,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 						`AWS Standard web test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`
 					);
 				}
-				const buildRes = runCmd(['bun', '--bun', 'run', 'build'], appDir);
-				if (buildRes.exitCode !== 0) {
-					throw new Error(
-						`AWS Standard web build failed:\n${buildRes.stdout}\n${buildRes.stderr}`
-					);
-				}
+				runCleanWebBuild(appDir, 'AWS Standard web');
 
 				// Real promoted AWS CDK install (--frozen-lockfile) + check + test
 				const infraDir = join(tempRoot, 'infra');
