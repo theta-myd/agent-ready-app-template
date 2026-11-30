@@ -10,14 +10,27 @@ import {
 	shouldUseStandardE2eSessionStore
 } from '#lib/server/auth.js';
 import { getBackendAuthMode } from '#lib/server/backend.js';
+import {
+	buildDesktopCallbackDeepLink,
+	DESKTOP_BRIDGE_CSP,
+	extractAuthCallbackProvider,
+	renderDesktopCallbackBridgeResponse
+} from '#lib/server/desktop-auth.js';
 import { assertMockScreensAllowed, getServerConfig } from '#lib/server/env.js';
 import { applySecurityHeaders } from '#lib/server/security-headers.js';
 import { building } from '$app/env';
 
 // Refuse to start when ENABLE_MOCK_SCREENS=true reaches a production deployment, so fixtures can never
 // replace real data (see assertMockScreensAllowed). The build has no runtime environment, so skip it there.
+// An ignored DESKTOP_DEEP_LINK_SCHEME value only disables the desktop sign-in handoff, so it is logged
+// instead of stopping the server.
 export const init: ServerInit = () => {
-	if (!building) assertMockScreensAllowed(getServerConfig());
+	if (building) return;
+	const config = getServerConfig();
+	assertMockScreensAllowed(config);
+	if (config.desktopDeepLinkSchemeWarning) {
+		console.warn(`[auth] ${config.desktopDeepLinkSchemeWarning}`);
+	}
 };
 
 const PUBLIC_PATHS = ['/login', '/logout', '/unauthorized', '/api/health'];
@@ -47,6 +60,23 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 				event.url,
 				securityOptions
 			);
+		}
+		if (event.request.method === 'GET' && config.desktopDeepLinkScheme) {
+			const provider = extractAuthCallbackProvider(pathname);
+			if (provider) {
+				const deepLinkUrl = buildDesktopCallbackDeepLink(
+					event.url,
+					provider,
+					config.desktopDeepLinkScheme
+				);
+				if (deepLinkUrl) {
+					return applySecurityHeaders(renderDesktopCallbackBridgeResponse(deepLinkUrl), event.url, {
+						...securityOptions,
+						contentSecurityPolicy: DESKTOP_BRIDGE_CSP,
+						referrerPolicy: 'no-referrer'
+					});
+				}
+			}
 		}
 		const auth = await getAuth();
 		const response = await svelteKitHandler({ event, resolve, auth, building });

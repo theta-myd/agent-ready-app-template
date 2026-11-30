@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { variables as declaredEnvVariables } from '../../src/env.js';
 
 const envMock = vi.hoisted(() => ({
 	ARCHITECTURE_VARIANT: undefined as string | undefined,
@@ -18,6 +21,7 @@ const envMock = vi.hoisted(() => ({
 	MICROSOFT_TENANT_ID: undefined as string | undefined,
 	MICROSOFT_AUTHORITY: undefined as string | undefined,
 	ADDRESS_HEADER: undefined as string | undefined,
+	DESKTOP_DEEP_LINK_SCHEME: undefined as string | undefined,
 	AUTH_ACCESS_MODE: undefined as string | undefined,
 	ALLOWED_EMAILS: undefined as string | undefined,
 	ALLOWED_DOMAINS: undefined as string | undefined,
@@ -39,6 +43,7 @@ const envMock = vi.hoisted(() => ({
 
 vi.mock('$app/env/private', () => envMock);
 
+import { DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME } from '#lib/server/desktop-auth.js';
 import {
 	assertProductionAuthSecret,
 	DEFAULT_ARCHITECTURE_VARIANT,
@@ -330,5 +335,44 @@ describe('getServerConfig', () => {
 		expect(() => assertProductionAuthSecret(getServerConfig(), 'development')).not.toThrow();
 		resetEnv({ ...validBase, INTERNAL_API_JWT_SECRET: '', ENABLE_E2E_PASSWORD_AUTH: 'true' });
 		expect(() => assertProductionAuthSecret(getServerConfig(), 'production')).not.toThrow();
+	});
+
+	it('declares every readEnv() key from server/env.ts in src/env.ts so local vite dev loads .env', () => {
+		const serverEnvSource = readFileSync(
+			resolve(import.meta.dirname, '../../src/lib/server/env.ts'),
+			'utf8'
+		);
+		const readEnvKeys = Array.from(
+			new Set(Array.from(serverEnvSource.matchAll(/readEnv\('([A-Z0-9_]+)'\)/g), (m) => m[1]))
+		).sort();
+		const declaredKeys = Object.keys(declaredEnvVariables).sort();
+
+		expect(readEnvKeys.length).toBeGreaterThan(0);
+		for (const key of readEnvKeys) {
+			expect(declaredKeys, `src/env.ts must declare ${key}`).toContain(key);
+		}
+	});
+
+	it('resolves DESKTOP_DEEP_LINK_SCHEME with dev default and prod opt-in', () => {
+		// The development default is the template placeholder until `init --name` rewrites it.
+		expect(getServerConfig('development').desktopDeepLinkScheme).toBe(
+			DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME
+		);
+		expect(getServerConfig('development').desktopDeepLinkSchemeWarning).toBeNull();
+		expect(getServerConfig('production').desktopDeepLinkScheme).toBeNull();
+
+		resetEnv({ DESKTOP_DEEP_LINK_SCHEME: 'MyCustomApp' });
+		expect(getServerConfig('production').desktopDeepLinkScheme).toBe('mycustomapp');
+
+		expect(getServerConfig('production').desktopDeepLinkSchemeWarning).toBeNull();
+
+		// A placeholder or unusable value disables the bridge in every mode and is reported.
+		resetEnv({ DESKTOP_DEEP_LINK_SCHEME: 'your-app-scheme' });
+		for (const mode of ['production', 'development'] as const) {
+			expect(getServerConfig(mode).desktopDeepLinkScheme).toBeNull();
+			expect(getServerConfig(mode).desktopDeepLinkSchemeWarning).toContain(
+				'DESKTOP_DEEP_LINK_SCHEME'
+			);
+		}
 	});
 });

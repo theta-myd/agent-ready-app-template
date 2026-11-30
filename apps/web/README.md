@@ -19,6 +19,7 @@ src/lib/server/
 ├── allowlist.ts           # Core: email/domain allowlist authorization
 ├── auth.ts                # Core: Better Auth setup (delegates session store to backend.ts)
 ├── backend.ts             # Core: SINGLE variant entry point (locked to one adapter by bun run init)
+├── desktop-auth.ts        # Core: stateless OS-browser -> desktop deep-link OAuth callback bridge
 ├── env.ts                 # Core: typed environment config & production guardrails
 ├── security-headers.ts    # Core: CSP & HTTP security headers
 ├── todos-repo.ts          # Core: thin domain facade delegating to backend.ts
