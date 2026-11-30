@@ -109,6 +109,11 @@ bun run synth -- -c env=prod -c domainName=app.example.com -c hostedZoneId=Z0000
 3. **Post-first-deploy ALB Security Group hardening (recommended):**
    After the CloudFront VPC Origin creates `CloudFront-VPCOrigins-Service-SG` in your VPC, look up its SG ID and set `AWS_STANDARD_CF_ORIGIN_SG_ID` (or `-c cloudFrontOriginSecurityGroupId=sg-...`) so the Internal ALB restricts ingress exclusively to the VPC Origin service security group instead of the regional CloudFront prefix list (`pl-58a04531`).
 
+### Production Branch Guard & GitHub Environment Protection
+
+- **Workflow default-branch guard (`prod`):** When `environment` is `prod`, `.github/workflows/deploy-aws-standard.yml` enforces `GITHUB_REF == refs/heads/<default_branch>` as its first step before assuming the AWS OIDC role (`dev` deployments remain allowed from any branch). The guard catches a mistaken ref selection; a `workflow_dispatch` run uses the workflow file from the selected ref, so the guard alone does not enforce the restriction.
+- **Recommended GitHub Environment rules (`prod`):** Under **Settings → Environments → `prod`**, restrict **Deployment branches and tags** to the repository's default branch (e.g., `main`) and optionally configure **Required reviewers**. This Environment rule is what enforces the restriction: the AWS OIDC role trust is bound to the `prod` Environment, so a run that GitHub does not admit to that Environment cannot obtain the production credentials.
+
 ---
 
 ## RDS Global CA Bundle Verification
