@@ -69,8 +69,19 @@ export function mockEnabled(): boolean {
 type MockEvent = { url: URL; setHeaders: (headers: Record<string, string>) => void };
 
 // SvelteKit throws when a request sets the same header twice. Every load of one request (layout and
-// page) shares the same `setHeaders`, so remember it and set the headers only on the first call.
-const headersSent = new WeakSet<MockEvent['setHeaders']>();
+// page) shares the same `setHeaders`, so remember it and set each header only on the first call.
+const noStoreSent = new WeakSet<MockEvent['setHeaders']>();
+const stateSent = new WeakSet<MockEvent['setHeaders']>();
+
+/**
+ * Marks a mock-screen response as not cacheable. Use this instead of setting `cache-control` directly:
+ * it is safe when another load of the same request (a layout calling `mockState`) has already set it.
+ */
+export function mockNoStore(setHeaders: MockEvent['setHeaders']): void {
+	if (noStoreSent.has(setHeaders)) return;
+	noStoreSent.add(setHeaders);
+	setHeaders({ 'cache-control': 'no-store' });
+}
 
 /**
  * With mock screens on, returns the fixture state named by `?state=` (404 for an unknown name), or the
@@ -91,12 +102,10 @@ export function mockState<T>(
 			name === undefined ? 'This screen has no mock states' : `Unknown mock state: ${name}`
 		);
 	}
-	if (!headersSent.has(event.setHeaders)) {
-		headersSent.add(event.setHeaders);
-		event.setHeaders({
-			[MOCK_STATE_HEADER]: encodeURIComponent(name),
-			'cache-control': 'no-store'
-		});
+	mockNoStore(event.setHeaders);
+	if (!stateSent.has(event.setHeaders)) {
+		stateSent.add(event.setHeaders);
+		event.setHeaders({ [MOCK_STATE_HEADER]: encodeURIComponent(name) });
 	}
 	return states[name];
 }

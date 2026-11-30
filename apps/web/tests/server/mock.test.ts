@@ -24,7 +24,13 @@ afterEach(() => {
 });
 
 import { assertMockScreensAllowed, getServerConfig } from '#lib/server/env.js';
-import { MOCK_STATE_HEADER, mockEnabled, mockIndex, mockState } from '#lib/server/mock.js';
+import {
+	MOCK_STATE_HEADER,
+	mockEnabled,
+	mockIndex,
+	mockNoStore,
+	mockState
+} from '#lib/server/mock.js';
 
 const states = { filled: { message: 'Saved' }, empty: { message: '' } };
 
@@ -172,6 +178,38 @@ describe('mockState', () => {
 		expect(mockState(states, { url, setHeaders }, true)).toEqual({ message: '' });
 		expect(mockState(states, { url, setHeaders }, true)).toEqual({ message: '' });
 		expect(headers[MOCK_STATE_HEADER]).toBe('empty');
+	});
+
+	it('shares no-store with mockNoStore in either order (the /mock index under a layout that calls mockState)', () => {
+		// SvelteKit's setHeaders throws for a header that is already set.
+		const strictSetHeaders = () => {
+			const headers: Record<string, string> = {};
+			const setHeaders = (values: Record<string, string>) => {
+				for (const [key, value] of Object.entries(values)) {
+					if (key in headers) throw new Error(`"${key}" header is already set`);
+					headers[key] = value;
+				}
+			};
+			return { headers, setHeaders };
+		};
+		const url = new URL('http://localhost/mock');
+
+		const layoutFirst = strictSetHeaders();
+		mockState(states, { url, setHeaders: layoutFirst.setHeaders }, true);
+		mockNoStore(layoutFirst.setHeaders);
+		mockNoStore(layoutFirst.setHeaders);
+		expect(layoutFirst.headers).toEqual({
+			[MOCK_STATE_HEADER]: 'filled',
+			'cache-control': 'no-store'
+		});
+
+		const pageFirst = strictSetHeaders();
+		mockNoStore(pageFirst.setHeaders);
+		mockState(states, { url, setHeaders: pageFirst.setHeaders }, true);
+		expect(pageFirst.headers).toEqual({
+			[MOCK_STATE_HEADER]: 'filled',
+			'cache-control': 'no-store'
+		});
 	});
 
 	it('encodes a non-ASCII state id in the header', () => {
