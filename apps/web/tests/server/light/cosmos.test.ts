@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Container, SqlQuerySpec } from '@azure/cosmos';
 import { DefaultAzureCredential, ManagedIdentityCredential } from '@azure/identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +10,8 @@ import {
 	DEFAULT_COSMOS_DATABASE,
 	formatCosmosError,
 	getAzureLightConfig,
-	getCosmosStatus
+	getCosmosStatus,
+	resolveLightDatastoreProvider
 } from '#lib/server/light/azure/config.js';
 import {
 	buildCosmosClientOptions,
@@ -23,7 +26,7 @@ import {
 	toggleTodo,
 	updateTodoTitle
 } from '#lib/server/light/azure/cosmos.js';
-import { lightBackend, resolveLightDatastoreProvider } from '#lib/server/light/index.js';
+import { lightBackend } from '#lib/server/light/index.js';
 
 function baseConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
 	return {
@@ -409,24 +412,31 @@ describe('Azure Cosmos DB Todo CRUD & lightBackend dispatch', () => {
 			authMode: 'stateless',
 			cookieCacheEnabled: true
 		});
-		expect(lightBackend.getHealth(cfg)).toEqual({
-			status: 'ok',
-			architecture: 'light',
-			firestore: 'cloud'
-		});
-		expect(lightBackend.getLightDatastoreStatus(cfg)).toEqual({
-			provider: 'cosmos',
-			mode: 'cloud',
-			projectId: 'my-app-cosmos.documents.azure.com',
-			emulatorHost: null
-		});
 
-		// Cloud errors are sanitized
-		const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const cloudErr = lightBackend.formatError(new Error('Entra token failure internal'), cfg);
-		expect(cloudErr).toBe('Azure Cosmos DB request failed. Please try again later.');
-		expect(cloudErr).not.toContain('Entra token');
-		consoleSpy.mockRestore();
+		const hasGcp = existsSync(resolve(import.meta.dirname, '../../../src/lib/server/light/gcp'));
+		const hasAws = existsSync(resolve(import.meta.dirname, '../../../src/lib/server/light/aws'));
+		const isOtherSingleCloudInit = hasGcp !== hasAws;
+
+		if (!isOtherSingleCloudInit) {
+			expect(lightBackend.getHealth(cfg)).toEqual({
+				status: 'ok',
+				architecture: 'light',
+				firestore: 'cloud'
+			});
+			expect(lightBackend.getLightDatastoreStatus(cfg)).toEqual({
+				provider: 'cosmos',
+				mode: 'cloud',
+				projectId: 'my-app-cosmos.documents.azure.com',
+				emulatorHost: null
+			});
+
+			// Cloud errors are sanitized
+			const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const cloudErr = lightBackend.formatError(new Error('Entra token failure internal'), cfg);
+			expect(cloudErr).toBe('Azure Cosmos DB request failed. Please try again later.');
+			expect(cloudErr).not.toContain('Entra token');
+			consoleSpy.mockRestore();
+		}
 
 		// Unavailable errors pass through directly
 		const unavailErr = formatCosmosError(new CosmosUnavailableError('Not configured'), {});

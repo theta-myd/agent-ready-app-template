@@ -2,12 +2,10 @@ import type { ServerConfig } from '../env.js';
 import type {
 	ApiCaller,
 	BackendAdapter,
-	LightDatastoreProvider,
 	LightDatastoreStatus,
 	TodoItem,
 	TodosLoadResult
 } from '../types.js';
-import { resolveLightDatastoreProvider as resolveAwsOrFirestoreProvider } from './aws/config.js';
 import {
 	createTodo as createDsqlTodo,
 	deleteTodo as deleteDsqlTodo,
@@ -17,7 +15,13 @@ import {
 	toggleTodo as toggleDsqlTodo,
 	updateTodoTitle as updateDsqlTodoTitle
 } from './aws/dsql.js';
-import { formatCosmosError, getAzureLightConfig, getCosmosStatus } from './azure/config.js';
+import {
+	formatCosmosError,
+	getCosmosStatus,
+	resolveLightDatastoreProvider
+} from './azure/config.js';
+
+export { resolveLightDatastoreProvider };
 
 function getFirestoreStatusSync(config: ServerConfig): LightDatastoreStatus {
 	if (config.firestoreEmulatorHost) {
@@ -44,29 +48,6 @@ function getFirestoreStatusSync(config: ServerConfig): LightDatastoreStatus {
 		projectId: 'not-set',
 		emulatorHost: null
 	};
-}
-
-/**
- * Selects the Light architecture datastore provider across GCP, AWS, and Azure.
- *
- * Precedence:
- * 1. Explicit `LIGHT_DATASTORE` / `LIGHT_DATASTORE_PROVIDER` (`cosmos` | `dsql` | `firestore`)
- * 2. Azure Cosmos DB configured (`AZURE_COSMOS_EMULATOR_ENDPOINT` or `AZURE_COSMOS_ENDPOINT`)
- * 3. AWS Aurora DSQL (`DATABASE_AUTH=dsql`, or `DATABASE_URL` when Firestore is unconfigured)
- * 4. Default: `'firestore'` (preserves GCP Light compatibility)
- */
-export function resolveLightDatastoreProvider(
-	config: ServerConfig,
-	env: Record<string, string | undefined> = process.env
-): LightDatastoreProvider {
-	const azure = getAzureLightConfig(env);
-	if (azure.lightDatastore) {
-		return azure.lightDatastore;
-	}
-	if (azure.emulatorEndpointConfigured || azure.endpointConfigured) {
-		return 'cosmos';
-	}
-	return resolveAwsOrFirestoreProvider(config, env);
 }
 
 // Lazy-load cloud-specific SDKs only when their provider is active so AWS Lambda Web Functions

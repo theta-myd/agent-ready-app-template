@@ -1,3 +1,4 @@
+import type { ServerConfig } from '../../env.js';
 import {
 	type LightDatastoreProvider,
 	type LightDatastoreStatus,
@@ -162,4 +163,46 @@ export function formatCosmosError(
 	}
 	console.error('[cosmos] request failed:', err);
 	return 'Azure Cosmos DB request failed. Please try again later.';
+}
+
+function isFirestoreConfigured(config: ServerConfig): boolean {
+	if (config.firestoreEmulatorHost) {
+		return true;
+	}
+	return (
+		Boolean(config.googleCloudProject) &&
+		!config.googleCloudProject.startsWith('your-gcp-project-id')
+	);
+}
+
+/**
+ * Selects the Light architecture datastore provider across GCP, AWS, and Azure.
+ *
+ * Precedence:
+ * 1. Explicit `LIGHT_DATASTORE` / `LIGHT_DATASTORE_PROVIDER` (`cosmos` | `dsql` | `firestore`)
+ * 2. Azure Cosmos DB configured (`AZURE_COSMOS_EMULATOR_ENDPOINT` or `AZURE_COSMOS_ENDPOINT`)
+ * 3. AWS Aurora DSQL (`DATABASE_AUTH=dsql`, or `DATABASE_URL` when Firestore is unconfigured)
+ * 4. Default: `'firestore'` (preserves GCP Light compatibility)
+ */
+export function resolveLightDatastoreProvider(
+	config: ServerConfig,
+	env: Record<string, string | undefined> = process.env
+): LightDatastoreProvider {
+	const azure = getAzureLightConfig(env);
+	if (azure.lightDatastore) {
+		return azure.lightDatastore;
+	}
+	if (azure.emulatorEndpointConfigured || azure.endpointConfigured) {
+		return 'cosmos';
+	}
+	const rawAuth = env.DATABASE_AUTH?.trim().toLowerCase() ?? '';
+	if (rawAuth === 'dsql') {
+		return 'dsql';
+	}
+	const databaseUrl = env.DATABASE_URL?.trim() ?? '';
+	const databaseUrlConfigured = databaseUrl.length > 0 && !databaseUrl.includes('CHANGE_ME');
+	if (databaseUrlConfigured && !isFirestoreConfigured(config)) {
+		return 'dsql';
+	}
+	return 'firestore';
 }
