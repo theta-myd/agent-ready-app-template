@@ -16,6 +16,7 @@ import {
 	MANAGED_BLOCK_START,
 	UPSTREAM_FEEDBACK_SKILL_NAME,
 	UPSTREAM_FEEDBACK_SKILL_PATH,
+	upstreamFeedbackSkillContent,
 	upsertManagedAgentsSection
 } from './upstream-feedback.ts';
 
@@ -91,6 +92,12 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		expect(refreshed).toContain('## Footer');
 		expect(refreshed).not.toContain('old content');
 		expect(refreshed).toContain(UPSTREAM_FEEDBACK_SKILL_PATH);
+	});
+
+	it('includes all supported clouds (gcp, aws, azure) in the arat-feedback skill issue template', () => {
+		const skillMd = upstreamFeedbackSkillContent();
+		expect(skillMd).toContain(`name: ${UPSTREAM_FEEDBACK_SKILL_NAME}`);
+		expect(skillMd).toContain('cloud (`gcp` / `aws` / `azure`)');
 	});
 });
 
