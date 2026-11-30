@@ -1434,6 +1434,20 @@ function updateJsonFile(filePath: string, mutator: (data: Record<string, unknown
 	writeFileSync(filePath, `${JSON.stringify(parsed, null, indent)}\n`, 'utf8');
 }
 
+function collectRustFiles(dir: string): string[] {
+	if (!existsSync(dir)) return [];
+	const out: string[] = [];
+	for (const entry of readdirSync(dir).sort()) {
+		const full = join(dir, entry);
+		if (statSync(full).isDirectory()) {
+			out.push(...collectRustFiles(full));
+		} else if (entry.endsWith('.rs')) {
+			out.push(full);
+		}
+	}
+	return out;
+}
+
 const KNOWN_CLOUD_DIRS = ['aws', 'azure', 'gcp'] as const;
 const PROMOTE_SKIP_ENTRIES = new Set([
 	'.terraform',
@@ -2254,6 +2268,41 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 					writeFileSync(
 						apiCargoLockPath,
 						src.replace(/^name = "agent-ready-app-api"/m, `name = "${slug}-api"`),
+						'utf8'
+					);
+				}
+			);
+		}
+
+		// The library crate name follows the package name, so `use agent_ready_app_api::...` must follow too.
+		const apiRustFiles = willKeepApi
+			? [join(root, 'apps/api/src'), join(root, 'apps/api/tests')].flatMap((dir) =>
+					collectRustFiles(dir)
+				)
+			: [];
+		for (const rustPath of apiRustFiles) {
+			if (!readFileSync(rustPath, 'utf8').includes('agent_ready_app_api')) continue;
+			const relRustPath = relative(root, rustPath).split('\\').join('/');
+			addWrite(relRustPath, `Update Rust API crate references to "${snake}_api"`, () => {
+				const src = readFileSync(rustPath, 'utf8');
+				writeFileSync(rustPath, src.replaceAll('agent_ready_app_api', `${snake}_api`), 'utf8');
+			});
+		}
+
+		const apiEnvExamplePath = join(root, 'apps/api/.env.example');
+		if (
+			willKeepApi &&
+			existsSync(apiEnvExamplePath) &&
+			readFileSync(apiEnvExamplePath, 'utf8').includes('agent_ready_app_api')
+		) {
+			addWrite(
+				'apps/api/.env.example',
+				`Update Rust API RUST_LOG crate example to "${snake}_api"`,
+				() => {
+					const src = readFileSync(apiEnvExamplePath, 'utf8');
+					writeFileSync(
+						apiEnvExamplePath,
+						src.replaceAll('agent_ready_app_api', `${snake}_api`),
 						'utf8'
 					);
 				}
