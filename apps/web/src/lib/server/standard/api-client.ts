@@ -71,7 +71,7 @@ function mapTodo(todo: Todo): StandardTodoItem {
 function requireApiConfig(config: ServerConfig): ServerConfig {
 	if (!config.apiConfigured) {
 		throw new ApiUnavailableError(
-			'Standard Connect RPC API is not configured. Set API_BASE_URL (e.g. http://localhost:8081) in .env.'
+			'Standard Connect RPC API is not configured. Set API_BASE_URL (e.g. http://localhost:8080) in .env.'
 		);
 	}
 	return config;

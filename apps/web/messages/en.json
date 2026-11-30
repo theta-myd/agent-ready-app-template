@@ -111,7 +111,7 @@
 	"todos_description": "Create, Read, Update, and Delete items via SvelteKit load() and form actions.",
 	"todos_workspace_tenant": "Workspace tenant:",
 	"todos_unconfigured_standard_title": "Connect RPC API not configured",
-	"todos_unconfigured_standard_desc": "Set API_BASE_URL=http://localhost:8081 and INTERNAL_API_JWT_SECRET in .env to persist tenant-scoped TODO items via PostgreSQL RLS.",
+	"todos_unconfigured_standard_desc": "Set API_BASE_URL=http://localhost:8080 and INTERNAL_API_JWT_SECRET in .env to persist tenant-scoped TODO items via PostgreSQL RLS.",
 	"todos_unconfigured_dsql_title": "Aurora DSQL not configured",
 	"todos_unconfigured_dsql_desc": "Set DATABASE_URL (e.g. local PostgreSQL 18 via docker compose --profile aws-light up -d postgres-dsql) and LIGHT_DATASTORE=dsql in .env to persist TODO items.",
 	"todos_unconfigured_cosmos_title": "Azure Cosmos DB not configured",
