@@ -1,13 +1,22 @@
 #!/usr/bin/env bun
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync
+} from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import {
 	UPSTREAM_FEEDBACK_SKILL_NAME,
 	UPSTREAM_FEEDBACK_SKILL_PATH,
-	upstreamFeedbackSkillContent,
-	upsertManagedAgentsSection
+	upsertManagedAgentsSection,
+	upstreamFeedbackSkillContent
 } from './upstream-feedback.ts';
 
 export type ArchitectureVariant = 'light' | 'standard';
@@ -1103,6 +1112,9 @@ function azureLightComposeYaml(): string {
 # macOS / Linux (Docker Compose):
 #   docker compose up -d
 #   # Gateway: http://localhost:8081  |  Data Explorer: http://localhost:1234
+#   # Host ports (override when 8081 / 1234 are taken, e.g. by another checkout or worktree, and point
+#   # AZURE_COSMOS_EMULATOR_ENDPOINT in apps/web/.env at the same Gateway port):
+#   COSMOS_EMULATOR_PORT=18081 COSMOS_EXPLORER_PORT=11234 docker compose up -d
 #
 # Windows (WSL Containers / \`wslc\` — standalone \`run\` until compose support lands):
 #   wslc run -d --rm --name cosmos-emulator -p 8081:8081 -p 1234:1234 \\
@@ -1114,8 +1126,8 @@ services:
   cosmos-emulator:
     image: mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
     ports:
-      - "8081:8081"
-      - "1234:1234"
+      - "\${COSMOS_EMULATOR_PORT:-8081}:8081"
+      - "\${COSMOS_EXPLORER_PORT:-1234}:1234"
     environment:
       PROTOCOL: http
       ENABLE_EXPLORER: "true"
@@ -1637,7 +1649,10 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		}
 
 		if (options.cloud === 'aws') {
-			addDelete('.github/workflows/terraform-validate.yml', 'Remove GCP Terraform validate workflow');
+			addDelete(
+				'.github/workflows/terraform-validate.yml',
+				'Remove GCP Terraform validate workflow'
+			);
 			addDelete('.github/workflows/deploy-gcp.yml', 'Remove GCP Light deploy workflow');
 			addDelete('.github/workflows/deploy-gcp-standard.yml', 'Remove GCP Standard deploy workflow');
 			addDelete('.github/workflows/deploy-aws-light.yml', 'Remove AWS Light deploy workflow');
@@ -1657,7 +1672,9 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 						const src = readFileSync(awsStdDeployPath, 'utf8');
 						writeFileSync(
 							awsStdDeployPath,
-							src.replaceAll('infra/aws/standard', 'infra').replaceAll('infra/aws/README.md', 'infra/README.md'),
+							src
+								.replaceAll('infra/aws/standard', 'infra')
+								.replaceAll('infra/aws/README.md', 'infra/README.md'),
 							'utf8'
 						);
 					}
@@ -1670,7 +1687,10 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				() => writeTextFile(awsCdkCiPath, singleAwsCdkCiWorkflow('standard'))
 			);
 		} else if (options.cloud === 'azure') {
-			addDelete('.github/workflows/terraform-validate.yml', 'Remove GCP Terraform validate workflow');
+			addDelete(
+				'.github/workflows/terraform-validate.yml',
+				'Remove GCP Terraform validate workflow'
+			);
 			addDelete('.github/workflows/deploy-gcp.yml', 'Remove GCP Light deploy workflow');
 			addDelete('.github/workflows/deploy-gcp-standard.yml', 'Remove GCP Standard deploy workflow');
 			addDelete('.github/workflows/aws-cdk-ci.yml', 'Remove AWS CDK CI workflow');
@@ -1734,7 +1754,8 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addWrite(
 				'.github/workflows/terraform-validate.yml',
 				'Simplify Terraform CI workflow to validate infra',
-				() => writeTextFile(tfValidatePath, singleTerraformValidateWorkflow(options.cloud, 'standard'))
+				() =>
+					writeTextFile(tfValidatePath, singleTerraformValidateWorkflow(options.cloud, 'standard'))
 			);
 		}
 	} else {
@@ -1927,7 +1948,10 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		}
 
 		if (options.cloud === 'aws') {
-			addDelete('.github/workflows/terraform-validate.yml', 'Remove GCP Terraform validate workflow');
+			addDelete(
+				'.github/workflows/terraform-validate.yml',
+				'Remove GCP Terraform validate workflow'
+			);
 			addDelete('.github/workflows/deploy-gcp.yml', 'Remove GCP Light deploy workflow');
 			addDelete('.github/workflows/deploy-gcp-standard.yml', 'Remove GCP Standard deploy workflow');
 			addDelete('.github/workflows/deploy-aws-standard.yml', 'Remove AWS Standard deploy workflow');
@@ -1947,7 +1971,9 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 						const src = readFileSync(awsLightDeployPath, 'utf8');
 						writeFileSync(
 							awsLightDeployPath,
-							src.replaceAll('infra/aws/light', 'infra').replaceAll('infra/aws/README.md', 'infra/README.md'),
+							src
+								.replaceAll('infra/aws/light', 'infra')
+								.replaceAll('infra/aws/README.md', 'infra/README.md'),
 							'utf8'
 						);
 					}
@@ -1960,7 +1986,10 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				() => writeTextFile(awsCdkCiPath, singleAwsCdkCiWorkflow('light'))
 			);
 		} else if (options.cloud === 'azure') {
-			addDelete('.github/workflows/terraform-validate.yml', 'Remove GCP Terraform validate workflow');
+			addDelete(
+				'.github/workflows/terraform-validate.yml',
+				'Remove GCP Terraform validate workflow'
+			);
 			addDelete('.github/workflows/deploy-gcp.yml', 'Remove GCP Light deploy workflow');
 			addDelete('.github/workflows/deploy-gcp-standard.yml', 'Remove GCP Standard deploy workflow');
 			addDelete('.github/workflows/aws-cdk-ci.yml', 'Remove AWS CDK CI workflow');
@@ -2142,14 +2171,18 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 
 		const apiCargoLockPath = join(root, 'apps/api/Cargo.lock');
 		if (willKeepApi && existsSync(apiCargoLockPath)) {
-			addWrite('apps/api/Cargo.lock', `Sync Rust API lockfile package name to "${slug}-api"`, () => {
-				const src = readFileSync(apiCargoLockPath, 'utf8');
-				writeFileSync(
-					apiCargoLockPath,
-					src.replace(/^name = "agent-ready-app-api"/m, `name = "${slug}-api"`),
-					'utf8'
-				);
-			});
+			addWrite(
+				'apps/api/Cargo.lock',
+				`Sync Rust API lockfile package name to "${slug}-api"`,
+				() => {
+					const src = readFileSync(apiCargoLockPath, 'utf8');
+					writeFileSync(
+						apiCargoLockPath,
+						src.replace(/^name = "agent-ready-app-api"/m, `name = "${slug}-api"`),
+						'utf8'
+					);
+				}
+			);
 		}
 
 		const apiDockerfilePath = join(root, 'apps/api/Dockerfile');
@@ -2337,7 +2370,11 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 					() => {
 						const fullTestPath = join(infraRoot, relTest);
 						if (existsSync(fullTestPath)) {
-							writeFileSync(fullTestPath, renameAwsTokens(readFileSync(fullTestPath, 'utf8')), 'utf8');
+							writeFileSync(
+								fullTestPath,
+								renameAwsTokens(readFileSync(fullTestPath, 'utf8')),
+								'utf8'
+							);
 						}
 					}
 				);
@@ -2393,21 +2430,17 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				});
 			}
 		} else {
-			addWrite(
-				'infra/terraform.tfvars.example',
-				`Set default service_name to "${slug}"`,
-				() => {
-					const tfvarsPath = join(infraRoot, 'terraform.tfvars.example');
-					if (existsSync(tfvarsPath)) {
-						const src = readFileSync(tfvarsPath, 'utf8');
-						writeFileSync(
-							tfvarsPath,
-							src.replace(/^service_name\s*=\s*"agent-ready-app"/m, `service_name = "${slug}"`),
-							'utf8'
-						);
-					}
+			addWrite('infra/terraform.tfvars.example', `Set default service_name to "${slug}"`, () => {
+				const tfvarsPath = join(infraRoot, 'terraform.tfvars.example');
+				if (existsSync(tfvarsPath)) {
+					const src = readFileSync(tfvarsPath, 'utf8');
+					writeFileSync(
+						tfvarsPath,
+						src.replace(/^service_name\s*=\s*"agent-ready-app"/m, `service_name = "${slug}"`),
+						'utf8'
+					);
 				}
-			);
+			});
 
 			addWrite('infra/variables.tf', `Set service_name default to "${slug}"`, () => {
 				const varsPath = join(infraRoot, 'variables.tf');
@@ -2475,7 +2508,9 @@ async function promptMissingOptions(
 			console.log('\nagent-ready-app-template initializer\n');
 
 			if (!cloudStr) {
-				console.log('  1) gcp   - Google Cloud (Terraform: Cloud Run v2 + Firestore / Cloud SQL PG 18)');
+				console.log(
+					'  1) gcp   - Google Cloud (Terraform: Cloud Run v2 + Firestore / Cloud SQL PG 18)'
+				);
 				console.log(
 					'  2) aws   - Amazon Web Services (AWS CDK: Lambda Web Functions + Aurora DSQL / ECS Fargate + Aurora PG 18)'
 				);
@@ -2578,7 +2613,11 @@ async function main(): Promise<void> {
 
 	for (const action of plan) {
 		const tag =
-			action.kind === 'delete' ? '[DELETE] ' : action.kind === 'promote' ? '[PROMOTE]' : '[WRITE]  ';
+			action.kind === 'delete'
+				? '[DELETE] '
+				: action.kind === 'promote'
+					? '[PROMOTE]'
+					: '[WRITE]  ';
 		console.log(`  ${tag} ${action.path} — ${action.detail}`);
 	}
 
@@ -2637,7 +2676,9 @@ async function main(): Promise<void> {
 		console.log('       cd infra && bun install && bun run check && bun run test && bun run synth');
 	} else if (options.cloud === 'azure') {
 		console.log('  4. Verify promoted Azure Bicep infrastructure:');
-		console.log('       az bicep build --file infra/main.bicep && az bicep lint --file infra/main.bicep');
+		console.log(
+			'       az bicep build --file infra/main.bicep && az bicep lint --file infra/main.bicep'
+		);
 	}
 }
 
