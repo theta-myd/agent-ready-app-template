@@ -13,7 +13,7 @@ This file defines shared rules for all AI coding agents and contributors working
 - **No always-on fixed-cost resources:** Do NOT introduce Cloud SQL, Cloud Load Balancing, or non-zero `min_instance_count` into the Light architecture.
 - **Standard architecture (GCP):** Multi-service variant (`apps/api/` Rust Connect RPC + Axum + `sqlx` + PostgreSQL 18 RLS, Private-IP Cloud SQL + Direct VPC Egress + Private Cloud DNS, `infra/gcp/standard/`, `bun run init` switcher) is implemented and live-verified.
 - **AWS architecture (Light & Standard):** Implemented and live-verified (`infra/aws/light/` CloudFront + Lambda Web Functions + Aurora DSQL + Cognito, `infra/aws/standard/` CloudFront VPC Origin + ECS Fargate + Service Connect + Aurora PostgreSQL 18 RLS, `--cloud=aws`, ADR-0003 / ADR-0004).
-- **Azure architecture (Light & Standard):** Implemented (`infra/azure/light/` Container Apps Consumption + Cosmos DB for NoSQL Serverless + Entra ID, `infra/azure/standard/` VNet-integrated Container Apps + internal Rust API + PostgreSQL 18 Flexible Server RLS, `--cloud=azure`, ADR-0005 / ADR-0006); live end-to-end verification is tracked in [#117](https://github.com/theta-mynd/agent-ready-app-template/issues/117) (parent roadmap [#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55)).
+- **Azure architecture (Light & Standard):** Implemented and live-verified (`infra/azure/light/` Container Apps Consumption + Cosmos DB for NoSQL Serverless + Entra ID, `infra/azure/standard/` VNet-integrated Container Apps + internal Rust API + PostgreSQL 18 Flexible Server RLS, `--cloud=azure`, ADR-0005 / ADR-0006).
 
 ---
 

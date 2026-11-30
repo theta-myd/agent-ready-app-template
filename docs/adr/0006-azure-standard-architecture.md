@@ -20,15 +20,17 @@ tags:
   - tauri
   - bicep
   - avm
-status: draft
+status: stable
 x-adr-id: "ADR-0006"
-x-adr-status: "proposed"
+x-adr-status: "accepted"
 x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-11-30T08:35:00+09:00"
-verified: []
+  at: "2026-11-30T11:25:00+09:00"
+verified:
+  - by: "human:theta"
+    at: "2026-11-30T11:21:53+09:00"
 stale_after: "2027-05-30T00:00:00Z"
 sources:
   - id: aca-waf-guide
@@ -272,9 +274,19 @@ Symmetric with [infra/gcp/standard/](../../infra/gcp/standard/) and [infra/aws/s
 
 ---
 
-## 7. Live Verification Status
+## 7. Live Verification Record
 
-- **Status:** Pending live Azure deployment, end-to-end verification, and clean teardown (tracked in [Issue #117](https://github.com/theta-mynd/agent-ready-app-template/issues/117)). Once verified, this ADR will be promoted from `draft` / `proposed` to `stable` / `accepted`.
+- **Status:** **Verified & Accepted** on `2026-11-30` in `japaneast` ([Issue #117](https://github.com/theta-mynd/agent-ready-app-template/issues/117), parent [Issue #55](https://github.com/theta-mynd/agent-ready-app-template/issues/55)).
+- **Verified Behaviors:**
+  - Provisioned the full VNet (`10.0.0.0/16`), delegated subnets (`snet-aca` `/23`, `snet-pg` `/27`), NSGs, Private DNS Zone (`privatelink.postgres.database.azure.com`), PostgreSQL 18 Flexible Server (`Standard_D2ds_v5`, `publicNetworkAccess: 'Disabled'`, `activeDirectoryAuth: 'Enabled'`), Key Vault, ACR, VNet-injected Container Apps Environment, `web` + internal `api` Container Apps, and `db-bootstrap` / `api-migrate` Container Apps Jobs via Azure Bicep + AVM.
+  - Populated all 10 Key Vault secrets via `infra/azure/standard/scripts/bootstrap-secrets.sh` and built/pushed `apps/web` and `apps/api` (`linux/amd64` distroless) via ACR Tasks (`az acr build --platform linux/amd64`).
+  - Executed `infra/azure/standard/scripts/run-jobs.sh` sequentially: both `db-bootstrap` (creating `migrator`, `auth_user`, `app_user` roles and `auth`/`app` schemas) and `api-migrate` (`sqlx --migrate-only`) succeeded over Private VNet + TLS 1.3 `sslmode=verify-full` verified against `/certs/azure-pg-root-ca.pem`.
+  - Verified `GET /api/health` (`{"status":"ok","architecture":"standard","api":"configured","authDb":"configured"}`), security headers, internal `api` (`external: false`) returning `404` from the public internet, interactive **Microsoft Entra ID (Workforce)** login with Better Auth PostgreSQL DB sessions (`auth` schema), and tenant-scoped `FORCE ROW LEVEL SECURITY` Todo CRUD through the internal Rust Connect RPC API.
+  - Verified clean Resource Group deletion and temporary Entra ID App Registration removal with zero residual billable resources.
+- **Findings Fixed During Live Verification:**
+  - **Step 1 placeholder port/probes (`infra/azure/standard/main.bicep`):** Added `useApiAppImage` / `useWebAppImage` guards so the initial `containerapps-helloworld` placeholder runs cleanly on port `80` without `/api/health` probes (preventing stale `Activating` Step 1 revisions).
+  - **Migration-first rollout ordering (`infra/azure/standard/README.md`):** Aligned manual Step 4 instructions with `.github/workflows/deploy-azure-standard.yml` (wire Key Vault secret refs and Job images -> run `run-jobs.sh` -> roll out `api` and `web`) so `api` never starts before `db-bootstrap` creates `app_user`.
+  - **Entra ID `optionalClaims.idToken` & Apple Silicon ACR Tasks builds:** Documented `xms_edov` / `verified_primary_email` optional claims and `az acr build --platform linux/amd64` in `infra/azure/standard/README.md`.
 
 [^aca-waf-guide]: Architecture Best Practices for Azure Container Apps (Azure Well-Architected Framework)
 [^aca-custom-vnet]: Virtual Network Configuration in Azure Container Apps (Subnets & Managed Resources)

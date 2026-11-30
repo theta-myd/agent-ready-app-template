@@ -81,6 +81,21 @@ MS_CLIENT_SECRET=$(az ad app credential reset \
   --display-name "aca-light-dev" \
   --query password -o tsv)
 
+# Enable verified-email optional claims on ID tokens so allowlist verification
+# (`apps/web/src/lib/server/auth.ts`) receives `xms_edov` / `verified_primary_email`
+cat <<'EOF' > /tmp/entra-optional-claims.json
+{
+  "idToken": [
+    { "name": "email", "essential": false },
+    { "name": "xms_edov", "essential": false },
+    { "name": "verified_primary_email", "essential": false },
+    { "name": "verified_secondary_email", "essential": false }
+  ]
+}
+EOF
+az ad app update --id "$APP_ID" --optional-claims @/tmp/entra-optional-claims.json
+rm -f /tmp/entra-optional-claims.json
+
 TENANT_ID=$(az account show --query tenantId -o tsv)
 ```
 
@@ -113,20 +128,23 @@ az keyvault secret set --vault-name "$KV_NAME" --name microsoft-client-secret --
 
 ### 4. Build & Push `apps/web` (`linux/amd64`) and Enable Key Vault Secret References
 
-Azure Container Apps requires `linux/amd64` container images:
+Azure Container Apps requires `linux/amd64` container images. On Apple Silicon / ARM64 hosts (where local QEMU emulation can lack AVX2 required by `oven/bun:1`), prefer **ACR Tasks** (`az acr build`) to build natively on Azure `linux/amd64` infrastructure:
 
 ```bash
-az acr login --name "$ACR_NAME"
-
 IMAGE_TAG="$(git rev-parse --short HEAD)"
 IMAGE_REF="${ACR_SERVER}/web:${IMAGE_TAG}"
 
-docker buildx build \
+# Recommended (especially on Apple Silicon / ARM64): build natively on Azure linux/amd64 via ACR Tasks
+az acr build \
+  --registry "$ACR_NAME" \
   --platform linux/amd64 \
+  --image "web:${IMAGE_TAG}" \
   --file apps/web/Dockerfile \
-  --tag "$IMAGE_REF" \
-  --push \
   apps/web
+
+# Alternative on native x86_64 Docker hosts:
+# az acr login --name "$ACR_NAME"
+# docker buildx build --platform linux/amd64 --file apps/web/Dockerfile --tag "$IMAGE_REF" --push apps/web
 
 # Preview & deploy apps/web with Key Vault secret references enabled
 az deployment group what-if \
