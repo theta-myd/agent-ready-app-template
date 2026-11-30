@@ -68,6 +68,7 @@ describe('dev default (wafMode=none, no custom domain)', () => {
 
   it('creates Data, Auth, Web, and Budget stacks without Edge or GithubOidc', () => {
     expect(Object.keys(stacks).sort()).toEqual([
+      // One name per line: `bun run init --name` rewrites these, and a short name must not change the layout.
       'AgentReadyLightDevAuth',
       'AgentReadyLightDevBudget',
       'AgentReadyLightDevData',

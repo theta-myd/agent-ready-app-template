@@ -297,6 +297,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 			if (installRes.exitCode !== 0) {
 				throw new Error(`GCP Standard install failed:\n${installRes.stdout}\n${installRes.stderr}`);
 			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`GCP Standard lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
+			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
 				throw new Error(`GCP Standard check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
@@ -398,6 +402,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 			const installRes = runCmd(['bun', 'install'], appDir);
 			if (installRes.exitCode !== 0) {
 				throw new Error(`GCP Light install failed:\n${installRes.stdout}\n${installRes.stderr}`);
+			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`GCP Light lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
 			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
@@ -527,6 +535,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 					`AWS Light web install failed:\n${installRes.stdout}\n${installRes.stderr}`
 				);
 			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`AWS Light web lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
+			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
 				throw new Error(`AWS Light web check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
@@ -553,6 +565,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 					`AWS Light CDK install failed:\n${cdkInstall.stdout}\n${cdkInstall.stderr}`
 				);
 			}
+			const cdkLint = runCmd(['bun', 'run', 'lint'], infraDir);
+			if (cdkLint.exitCode !== 0) {
+				throw new Error(`AWS Light CDK lint failed:\n${cdkLint.stdout}\n${cdkLint.stderr}`);
+			}
 			const cdkCheck = runCmd(['bun', 'run', 'check'], infraDir);
 			if (cdkCheck.exitCode !== 0) {
 				throw new Error(`AWS Light CDK check failed:\n${cdkCheck.stdout}\n${cdkCheck.stderr}`);
@@ -565,6 +581,36 @@ describe('scripts/init end-to-end repository transformations', () => {
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
 	}, 180_000);
+
+	it('keeps the renamed AWS Light CDK tests Biome-formatted for a short --name', () => {
+		const tempRoot = createTempRepoCopy();
+		try {
+			runInit({
+				variant: 'light',
+				cloud: 'aws',
+				name: 'abc',
+				keepApi: false,
+				dryRun: false,
+				yes: true,
+				rootDir: tempRoot
+			});
+
+			// A shorter stack prefix must not make Biome reflow the renamed assertions in test/light.test.ts.
+			const infraDir = join(tempRoot, 'infra');
+			const cdkInstall = runCmd(['bun', 'install', '--frozen-lockfile'], infraDir);
+			if (cdkInstall.exitCode !== 0) {
+				throw new Error(
+					`AWS Light CDK install failed:\n${cdkInstall.stdout}\n${cdkInstall.stderr}`
+				);
+			}
+			const cdkLint = runCmd(['bun', 'run', 'lint'], infraDir);
+			if (cdkLint.exitCode !== 0) {
+				throw new Error(`AWS Light CDK lint failed:\n${cdkLint.stdout}\n${cdkLint.stderr}`);
+			}
+		} finally {
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
+	}, 120_000);
 
 	it('scaffolds a clean AWS Standard project that passes web check/unit/build and promoted CDK check/test', () => {
 		const tempRoot = createTempRepoCopy();
@@ -661,6 +707,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 					`AWS Standard web install failed:\n${installRes.stdout}\n${installRes.stderr}`
 				);
 			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`AWS Standard web lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
+			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
 				throw new Error(`AWS Standard web check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
@@ -679,6 +729,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 				throw new Error(
 					`AWS Standard CDK install failed:\n${cdkInstall.stdout}\n${cdkInstall.stderr}`
 				);
+			}
+			const cdkLint = runCmd(['bun', 'run', 'lint'], infraDir);
+			if (cdkLint.exitCode !== 0) {
+				throw new Error(`AWS Standard CDK lint failed:\n${cdkLint.stdout}\n${cdkLint.stderr}`);
 			}
 			const cdkCheck = runCmd(['bun', 'run', 'check'], infraDir);
 			if (cdkCheck.exitCode !== 0) {
@@ -819,6 +873,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 					`Azure Light web install failed:\n${installRes.stdout}\n${installRes.stderr}`
 				);
 			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`Azure Light web lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
+			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
 				throw new Error(`Azure Light web check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
@@ -952,6 +1010,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 				throw new Error(
 					`Azure Standard web install failed:\n${installRes.stdout}\n${installRes.stderr}`
 				);
+			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`Azure Standard web lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
 			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
