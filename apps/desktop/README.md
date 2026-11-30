@@ -5,7 +5,8 @@ Tauri v2 desktop wrapper for [`apps/web`](../web/README.md) in the **Light** arc
 ## Overview
 
 - **Local Development:** Loads `http://localhost:5173` (overridable via `APP_URL`).
-- **Production / Cloud Run:** Set `APP_URL=https://<service>-<hash>.a.run.app` (at compile time or runtime) to wrap the deployed Cloud Run v2 service. If unset in a release build, the bundled [`public/index.html`](./public/index.html) setup page is displayed.
+- **Production / Cloud Run:** Set `APP_URL=https://<service>-<hash>.a.run.app` (at compile time or runtime) to wrap the deployed Cloud Run v2 service. If unset in a release build, the bundled [`public/index.html`](./public/index.html) setup page is displayed. Release builds only accept `https://` URLs (plain `http://` is limited to loopback hosts). A refused runtime value falls back to the compile-time value; if neither is accepted, a release build shows the setup page with a notice naming the kind of refusal (the reason is also printed to standard error), and a debug build falls back to `http://localhost:5173`.
+- **WebView Trust Boundary:** The main window only loads the `APP_URL` origin; other links open in the OS browser, and the loaded pages get no Tauri IPC access. See [WebView Trust Boundary](#webview-trust-boundary).
 - **OS Browser OAuth + Deep Link:** Embedded WebViews face OAuth restrictions (such as Google `disallowed_useragent`) and cannot share OS-level Passkey / SSO sessions. The Rust shell intercepts navigations to Google (`accounts.google.com` / `oauth2.googleapis.com`), Amazon Cognito (`*.auth.<region>.amazoncognito.com` or optional `COGNITO_DOMAIN`), and Microsoft Entra ID (`login.microsoftonline.com`, `login.live.com`, `login.microsoft.com`, or optional `MICROSOFT_AUTHORITY`) via `on_navigation`, opens them in the OS default browser (`tauri-plugin-opener`), enforces single-instance focus (`tauri-plugin-single-instance`), and handles `agentreadyapp://` Deep Link callbacks (`tauri-plugin-deep-link`).
 
 ## Prerequisites
@@ -48,7 +49,25 @@ The shell registers the custom URI scheme `agentreadyapp://` in [`src-tauri/taur
 - **`agentreadyapp://auth/callback?...` / `agentreadyapp://auth/callback/<provider>?...`:** Rewrites onto `<app-origin>/api/auth/callback/<provider>?...` (`google` default, `cognito`, or `microsoft`) and navigates the main WebView window, focusing and unminimizing the desktop app.
 - **`agentreadyapp://open/<path>?<query>`:** Navigates the main WebView window to `<app-origin>/<path>?<query>` (sanitized to stay strictly within `<app-origin>`).
 - **WebView OAuth Interception:** Any attempt to navigate directly to Google OAuth (`accounts.google.com`, `oauth2.googleapis.com`), Amazon Cognito (`*.auth.<region>.amazoncognito.com` or `COGNITO_DOMAIN`), or Microsoft Entra ID (`login.microsoftonline.com`, `login.live.com`, `login.microsoft.com`, or `MICROSOFT_AUTHORITY`) inside the WebView is cancelled and handed off to the OS default browser via `tauri-plugin-opener`.
+- **Custom Identity Provider Hosts:** If the web app uses a Cognito custom domain or a non-default Entra ID authority, pass the same `COGNITO_DOMAIN` / `MICROSOFT_AUTHORITY` values to the desktop build (at compile time or runtime). Without them the shell does not recognise that host as a sign-in page: it still opens in the OS browser, but as an ordinary external link that shares the rate limit of external links (see [WebView Trust Boundary](#webview-trust-boundary)).
 - **Linux / Windows Dev Registration:** In debug builds on Windows and on Linux, `register_all()` registers the `agentreadyapp://` scheme automatically for local testing. On Windows/macOS release installers (`bun run build`), the OS installer handles scheme registration.
+
+## WebView Trust Boundary
+
+The shell keeps the surface around the loaded web content small:
+
+- **In-window navigation:** Only the `APP_URL` origin (same scheme, host, and port) loads inside the window. `APP_URL` must therefore be the origin the app is finally served from, not a URL that redirects to another host. The bundled setup page loads only in a window that started on it (initial load and reload, with the notice chosen at startup or none); a window that started on the app never navigates to it. The check runs in Tauri's navigation handler for every URL Tauri can parse; a URL the WebView reports that Tauri cannot parse is let through by the runtime without reaching the handler.
+- **Other links:** Identity provider sign-in pages open in the OS browser as described above. Any other `http(s)` URL is cancelled in the WebView and opened in the OS browser instead. Both kinds of hand-off are rate limited to one per second, counted separately for sign-in pages and for other links; extra requests are dropped. The sign-in limit applies to any URL whose host matches a supported identity provider, so the OS browser opens at most twice per second in total. URLs with other schemes (`mailto:`, `tel:`, `javascript:`, `data:`, `file:`, ...) are not opened at all, except empty documents (`about:blank`, `about:srcdoc`) and `blob:` URLs created by an in-window origin.
+- **New windows:** `target="_blank"` links and `window.open()` never create a second window. App-origin URLs load in the main window. Sign-in pages, origins listed in `EXTRA_IN_WINDOW_ORIGINS` and other `http(s)` URLs open in the OS browser, within the rate limits above. For empty documents, `blob:` URLs, the bundled setup page and every other scheme, nothing happens.
+- **Embedded frames:** On Linux and macOS the WebView reports frame navigations to the same handler, so a cross-origin `<iframe>` whose origin is not listed in `EXTRA_IN_WINDOW_ORIGINS` is not loaded, and its URL opens in the OS browser instead (within the rate limit above). On Windows frame navigations are not reported, so frames are not restricted there. A project that embeds third-party content (payment forms, CAPTCHA, video, maps, ...) has to list those origins.
+- **IPC:** The shell registers no custom commands, and [`capabilities/default.json`](./src-tauri/capabilities/default.json) has no `remote` entry, so pages loaded from `APP_URL` cannot call Tauri commands or plugins. The only permission left is the devtools shortcut, for local pages (the bundled page, and the `devUrl` page under `bun run dev`).
+- **Bundled page CSP:** `app.security.csp` in [`tauri.conf.json`](./src-tauri/tauri.conf.json) restricts the setup page to its own stylesheet. Extend it if you add scripts or images to `public/`.
+
+Extending the boundary in a derived project:
+
+- **Another origin inside the window** (for example a cross-origin `<iframe>`): add the exact origin to `EXTRA_IN_WINDOW_ORIGINS` in [`src-tauri/src/config.rs`](./src-tauri/src/config.rs). The handler cannot tell a frame from the top-level page, so a listed origin can also be navigated to at the top level of the window: list only origins you trust. Listed origins get no IPC access, and a new window for one of them opens in the OS browser.
+- **`mailto:` / `tel:` links:** these are not opened. To open them, widen `NavigationPolicy::decide` in [`src-tauri/src/navigation.rs`](./src-tauri/src/navigation.rs) and, before the URL is handed to the OS, percent-encode its path and query; for `mailto:`, keep only the `to`, `cc`, `bcc`, `subject` and `body` query fields.
+- **IPC from the web app:** declare the command with `tauri_build::AppManifest::commands` in `build.rs`, then add a capability whose `remote.urls` lists only your exact origin (for example `https://app.example.com/*`) and only the permissions you need, and update the `capability_files_grant_no_remote_access` test in `src-tauri/src/lib.rs` to match. Do not use wildcard hosts such as `https://*.run.app/*`; they also match services you do not own.
 
 ## Verification & Build
 
@@ -66,6 +85,16 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+The unit tests cover the URL decisions and the configuration files only. After changing the navigation policy, capabilities, or CSP, also check the following by hand in a running window (`bun run dev` unless noted):
+
+1. The app loads, and sign-in still opens the identity provider in the OS browser and returns through the deep link.
+2. A link to another site, and a `target="_blank"` link, open in the OS browser while the window stays on the app.
+3. Clicking several external links quickly opens at most one browser tab per second, and a sign-in started right after an external link still opens.
+4. A `mailto:` link does nothing and the window stays on the app.
+5. On Linux or macOS, a cross-origin `<iframe>` loads only after its origin is added to `EXTRA_IN_WINDOW_ORIGINS`.
+6. A release build made without a compile-time `APP_URL`, started without `APP_URL`, shows the styled setup page, and reloading keeps it; started with `APP_URL=http://<non-loopback-host>`, `APP_URL=ftp://example.com` or `APP_URL=not-a-url` it shows the same page with the matching "not accepted" notice instead of the "No target application URL" line. (A release built with an accepted compile-time `APP_URL` falls back to that URL instead.)
+7. With `APP_URL=https://<deployed-app> bun run dev`, a Tauri IPC call made from the page in the devtools console (for example the `plugin:opener|open_url` command) is rejected.
 
 To build a release installer pointing to Cloud Run:
 

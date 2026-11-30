@@ -1,26 +1,52 @@
 pub mod config;
 pub mod deep_link;
+pub mod navigation;
 
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use std::sync::Arc;
+use std::time::Instant;
+
+use config::WindowTarget;
+use navigation::{HandoffThrottles, NavigationPolicy, NewWindowPlan, Refusal};
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
-#[tauri::command]
-fn get_app_target() -> Option<String> {
-    config::resolve_app_url().map(|url| url.to_string())
+/// Maps the resolved window target to the URL the main WebView starts with.
+fn webview_url_for(target: WindowTarget) -> WebviewUrl {
+    match target {
+        WindowTarget::App(url) => WebviewUrl::External(url),
+        WindowTarget::SetupPage(path) => WebviewUrl::App(path.into()),
+    }
 }
 
-#[tauri::command]
-fn start_os_browser_oauth(app: AppHandle, auth_url: String) -> Result<(), String> {
-    let parsed = Url::parse(auth_url.trim()).map_err(|err| format!("Invalid auth URL: {err}"))?;
-    if !config::is_allowed_external_oauth_url(&parsed) {
-        return Err("Refused to open non-OAuth URL in external browser.".to_string());
+/// The answer given to the WebView for a new-window request. The shell keeps a single window:
+/// whatever the plan does with the URL, no second WebView is created. A window the WebView
+/// opened by itself would not go through the navigation policy.
+pub fn new_window_response<R: Runtime>(_plan: &NewWindowPlan) -> NewWindowResponse<R> {
+    NewWindowResponse::Deny
+}
+
+/// Opens `url` with the OS default browser.
+fn open_in_os_browser(app: &AppHandle, url: &Url) {
+    let _ = app.opener().open_url(url.as_str(), None::<&str>);
+}
+
+fn log_refusal(refusal: Option<Refusal>, url: &Url) {
+    if !cfg!(debug_assertions) {
+        return;
     }
 
-    app.opener()
-        .open_url(parsed.as_str(), None::<&str>)
-        .map_err(|err| format!("Failed to open OS browser: {err}"))
+    match refusal {
+        Some(Refusal::RateLimited) => eprintln!(
+            "[desktop] Dropped a hand-off to the OS (at most one per second for each of sign-in pages and other links)."
+        ),
+        Some(Refusal::NotAllowed) => {
+            eprintln!("[desktop] Did not open a '{}:' URL.", url.scheme())
+        }
+        None => {}
+    }
 }
 
 fn focus_main_window(app: &AppHandle) {
@@ -56,37 +82,85 @@ pub fn run() {
 
     builder
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![
-            get_app_target,
-            start_os_browser_oauth
-        ])
+        // External links are routed by the handlers below, in Rust, so the plugin's click
+        // script (which needs IPC access from the page) stays off.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .setup(|app| {
-            let app_url = config::resolve_app_url();
-            let webview_url = match app_url.as_ref() {
-                Some(url) => WebviewUrl::External(url.clone()),
-                None => WebviewUrl::App("index.html".into()),
-            };
+            let app_target = config::resolve_app_target();
+            if let Some(reason) = app_target.rejected.as_ref() {
+                eprintln!("[desktop] Ignored the configured APP_URL: {reason}");
+            }
+            let window_target = app_target.window_target();
+            let app_url = app_target.url;
+
+            let mut app_urls: Vec<Url> = app_url.iter().cloned().collect();
+            // Without the `custom-protocol` feature (`tauri dev`), Tauri serves
+            // `WebviewUrl::App` from `devUrl` instead of the bundled assets.
+            if app_url.is_none() && tauri::is_dev() {
+                app_urls.extend(app.config().build.dev_url.clone());
+            }
+
+            let mut extra_in_window_urls: Vec<Url> = Vec::new();
+            for raw_origin in config::EXTRA_IN_WINDOW_ORIGINS {
+                match config::parse_allowed_app_url(raw_origin) {
+                    Ok(origin) => extra_in_window_urls.push(origin),
+                    Err(reason) => {
+                        eprintln!("[desktop] Ignored an EXTRA_IN_WINDOW_ORIGINS entry: {reason}")
+                    }
+                }
+            }
+
+            let policy = Arc::new(
+                NavigationPolicy::new(
+                    &app_urls,
+                    &extra_in_window_urls,
+                    config::resolve_cognito_domain(),
+                    config::resolve_microsoft_authority_host(),
+                )
+                .starting_on(&window_target),
+            );
+            let throttles = Arc::new(HandoffThrottles::default());
+            let webview_url = webview_url_for(window_target);
 
             let nav_handle = app.handle().clone();
-            let cognito_domain = config::resolve_cognito_domain();
-            let microsoft_authority = config::resolve_microsoft_authority_host();
+            let nav_policy = Arc::clone(&policy);
+            let nav_throttles = Arc::clone(&throttles);
+            let popup_handle = app.handle().clone();
             let main_window = WebviewWindowBuilder::new(app, "main", webview_url)
                 .title("Agent Ready App")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(900.0, 600.0)
                 .resizable(true)
                 .center()
+                // Both handlers only carry out the plan the policy returns.
                 .on_navigation(move |url| {
-                    if config::is_external_oauth_url_with_domains(
-                        url,
-                        cognito_domain.as_deref(),
-                        microsoft_authority.as_deref(),
-                    ) {
-                        let _ = nav_handle.opener().open_url(url.as_str(), None::<&str>);
-                        return false;
+                    let plan = nav_policy.plan_navigation(&nav_throttles, url, Instant::now());
+                    if plan.open_in_os {
+                        open_in_os_browser(&nav_handle, url);
                     }
-                    true
+                    log_refusal(plan.refusal, url);
+                    plan.load_in_webview
+                })
+                // `target="_blank"` links and `window.open` follow the same policy.
+                .on_new_window(move |url, _features| {
+                    let plan = policy.plan_new_window(&throttles, &url, Instant::now());
+                    if plan.open_in_os {
+                        open_in_os_browser(&popup_handle, &url);
+                    }
+                    log_refusal(plan.refusal, &url);
+                    if plan.navigate_main_window {
+                        if let Some(window) = popup_handle.get_webview_window("main") {
+                            // Navigate after this WebView callback has returned.
+                            std::thread::spawn(move || {
+                                let _ = window.navigate(url);
+                            });
+                        }
+                    }
+                    new_window_response(&plan)
                 })
                 .build()?;
 
@@ -113,4 +187,102 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use serde_json::Value;
+
+    use super::*;
+
+    fn read_json(path: &Path) -> Value {
+        let raw = std::fs::read_to_string(path)
+            .unwrap_or_else(|err| panic!("failed to read {}: {err}", path.display()));
+        serde_json::from_str(&raw)
+            .unwrap_or_else(|err| panic!("failed to parse {}: {err}", path.display()))
+    }
+
+    #[test]
+    fn window_target_maps_to_the_matching_webview_url() {
+        let app = Url::parse("https://app.example.com/").unwrap();
+        assert!(matches!(
+            webview_url_for(WindowTarget::App(app.clone())),
+            WebviewUrl::External(url) if url == app
+        ));
+
+        let setup_page = "index.html#app-url-insecure";
+        assert!(matches!(
+            webview_url_for(WindowTarget::SetupPage(setup_page.to_string())),
+            WebviewUrl::App(path) if path == Path::new(setup_page)
+        ));
+    }
+
+    // Tests for `new_window_response::<tauri::Wry>` live in `src/main.rs` so Windows test runs
+    // inherit the Common Controls v6 application manifest embedded by `tauri-build` on bin targets.
+
+    // Guards the IPC boundary. A project that adds a remote capability on purpose (see the
+    // README) has to update this test together with the capability file.
+    #[test]
+    fn capability_files_grant_no_remote_access() {
+        let capabilities_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+        let mut identifiers = Vec::new();
+
+        for entry in std::fs::read_dir(&capabilities_dir).expect("capabilities directory") {
+            let path = entry.expect("capability entry").path();
+            let capability = read_json(&path);
+            assert!(
+                capability.get("remote").is_none(),
+                "{} must not grant IPC access to remote pages",
+                path.display()
+            );
+            assert_eq!(
+                capability.get("permissions"),
+                Some(&serde_json::json!([
+                    "core:webview:allow-internal-toggle-devtools"
+                ])),
+                "{}",
+                path.display()
+            );
+            identifiers.push(capability["identifier"].clone());
+        }
+
+        assert_eq!(identifiers, vec![serde_json::json!("default")]);
+
+        // Capabilities may also be defined inline in `tauri.conf.json`, where the checks above
+        // would not see them. Only references to the files by identifier are accepted.
+        let config = read_json(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json"));
+        if let Some(listed) = config["app"]["security"].get("capabilities") {
+            let listed = listed
+                .as_array()
+                .expect("app.security.capabilities must be a list");
+            for capability in listed {
+                assert!(
+                    capability.is_string(),
+                    "app.security.capabilities must only reference capability files by identifier, found {capability}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bundled_page_has_a_restrictive_csp() {
+        let config = read_json(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json"));
+        let security = &config["app"]["security"];
+
+        let csp = security["csp"]
+            .as_str()
+            .expect("app.security.csp must be a policy string, not null");
+        let directives: Vec<&str> = csp.split(';').map(str::trim).collect();
+        assert!(directives.contains(&"default-src 'none'"), "{csp}");
+        assert!(!csp.contains("'unsafe-inline'"), "{csp}");
+        assert!(!csp.contains("'unsafe-eval'"), "{csp}");
+        assert!(!csp.contains('*'), "{csp}");
+
+        // Tauri must stay free to adjust the policy for the assets it serves.
+        assert!(security
+            .get("dangerousDisableAssetCspModification")
+            .is_none());
+    }
 }

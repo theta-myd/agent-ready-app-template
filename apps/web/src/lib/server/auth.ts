@@ -1,4 +1,5 @@
 import { type BetterAuthOptions, betterAuth } from 'better-auth';
+import { getAccountCookie, parseCookies } from 'better-auth/cookies';
 import { getMigrations } from 'better-auth/db/migration';
 import { createAuthSessionStore } from './backend.js';
 import {
@@ -156,6 +157,77 @@ export function buildSocialProviders(
 	}
 
 	return Object.keys(providers).length > 0 ? providers : undefined;
+}
+
+/**
+ * Post-logout return path for Cognito Managed Login.
+ * Must stay identical to `COGNITO_LOGOUT_PATH` in the AWS CDK Cognito client
+ * construct (`infra/aws/{light,standard}/lib/constructs/cognito-client.ts`).
+ */
+export const COGNITO_LOGOUT_RETURN_PATH = '/login';
+
+export function buildCognitoLogoutUrl(config: ServerConfig): string | null {
+	if (!config.cognitoConfigured || !config.cognitoDomain || !config.cognitoClientId) {
+		return null;
+	}
+	// `env.ts` (`normalizeHostDomain`) strips any scheme and trailing slashes from `COGNITO_DOMAIN`.
+	const domain = config.cognitoDomain.trim();
+	if (!domain) {
+		return null;
+	}
+	const logoutUri = new URL(COGNITO_LOGOUT_RETURN_PATH, config.appUrl).toString();
+	const url = new URL(`https://${domain}/logout`);
+	url.searchParams.set('client_id', config.cognitoClientId);
+	url.searchParams.set('logout_uri', logoutUri);
+	return url.toString();
+}
+
+export async function hasSignedInProvider(
+	auth: Pick<AuthInstance, 'api'> & Partial<Pick<AuthInstance, '$context'>>,
+	headers: Headers,
+	providerId: string,
+	userId?: string
+): Promise<boolean> {
+	if (auth.$context) {
+		try {
+			const ctx = await auth.$context;
+			if (ctx.options.account?.storeAccountCookie) {
+				const parsed = parseCookies(headers.get('cookie') ?? '');
+				const accountCookie = await getAccountCookie({
+					context: ctx,
+					headers,
+					getCookie: (name: string) => parsed.get(name) ?? null
+				} as unknown as Parameters<typeof getAccountCookie>[0]);
+				if (
+					accountCookie?.providerId === providerId &&
+					(!userId || !accountCookie.userId || accountCookie.userId === userId)
+				) {
+					return true;
+				}
+			}
+		} catch (err) {
+			console.warn(
+				`[auth] Failed to read stateless account cookie while checking provider "${providerId}"; falling back to database lookup:`,
+				err instanceof Error ? err.message : String(err)
+			);
+		}
+	}
+
+	try {
+		const accounts = await auth.api.listUserAccounts({ headers });
+		if (Array.isArray(accounts) && accounts.some((account) => account.providerId === providerId)) {
+			return true;
+		}
+	} catch (err) {
+		if (userId) {
+			console.warn(
+				`[auth] Failed to list user accounts while checking provider "${providerId}"; falling back to local /login redirect:`,
+				err instanceof Error ? err.message : String(err)
+			);
+		}
+	}
+
+	return false;
 }
 
 export function buildAuthIpAddressHeaders(config: ServerConfig): string[] {

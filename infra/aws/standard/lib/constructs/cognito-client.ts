@@ -15,7 +15,10 @@ import { acknowledge } from '../nag.ts';
 /** Better Auth Cognito OAuth callback path (`<origin>/api/auth/callback/cognito`). */
 export const COGNITO_CALLBACK_PATH = '/api/auth/callback/cognito';
 
-/** Post-logout redirect path matching apps/web `/login`. */
+/**
+ * Post-logout redirect path matching apps/web `/login`.
+ * Must stay identical to `COGNITO_LOGOUT_RETURN_PATH` in `apps/web/src/lib/server/auth.ts`.
+ */
 export const COGNITO_LOGOUT_PATH = '/login';
 
 export interface CognitoAppClientProps {

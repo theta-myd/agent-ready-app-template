@@ -15,7 +15,10 @@ import { acknowledge } from '../nag.ts';
 /** Better Auth OAuth callback path for Cognito. */
 export const COGNITO_CALLBACK_PATH = '/api/auth/callback/cognito';
 
-/** Cognito Managed Login logout return path. */
+/**
+ * Cognito Managed Login logout return path.
+ * Must stay identical to `COGNITO_LOGOUT_RETURN_PATH` in `apps/web/src/lib/server/auth.ts`.
+ */
 export const COGNITO_LOGOUT_PATH = '/login';
 
 /** Return path after Cognito Managed Login Passkey enrollment (`/passkeys/add`). */

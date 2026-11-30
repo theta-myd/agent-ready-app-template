@@ -1,20 +1,13 @@
 <script lang="ts">
 import ShieldAlertIcon from '@lucide/svelte/icons/shield-alert';
-import { authClient } from '#lib/auth-client.js';
 import LanguageToggle from '#lib/components/language-toggle.svelte';
 import ThemeToggle from '#lib/components/theme-toggle.svelte';
 import { Button } from '#lib/components/ui/button/index.js';
 import * as Card from '#lib/components/ui/card/index.js';
 import { m } from '#lib/paraglide/messages.js';
-import { goto } from '$app/navigation';
 import type { PageProps } from './$types';
 
 let { data }: PageProps = $props();
-
-async function handleSignOut() {
-	await authClient.signOut();
-	await goto('/login');
-}
 </script>
 
 <svelte:head>
@@ -47,7 +40,9 @@ async function handleSignOut() {
 			</Card.Description>
 		</Card.Header>
 		<Card.Footer class="justify-center">
-			<Button variant="outline" onclick={handleSignOut}>{m.unauthorized_sign_out()}</Button>
+			<form method="POST" action="/logout">
+				<Button type="submit" variant="outline">{m.unauthorized_sign_out()}</Button>
+			</form>
 		</Card.Footer>
 	</Card.Root>
 </div>

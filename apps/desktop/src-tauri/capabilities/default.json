@@ -1,10 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for Agent Ready App desktop wrapper",
+  "description": "Local-only capability for the Agent Ready App desktop wrapper (devtools shortcut in debug builds). Remote pages get no IPC access.",
   "windows": ["main"],
-  "remote": {
-    "urls": ["http://localhost:5173/*", "https://*.run.app/*"]
-  },
-  "permissions": ["core:default", "opener:default", "deep-link:default"]
+  "permissions": ["core:webview:allow-internal-toggle-devtools"]
 }

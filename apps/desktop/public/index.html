@@ -4,94 +4,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Agent Ready App — Desktop Setup</title>
-    <style>
-      :root {
-        color-scheme: light dark;
-        --bg: #ffffff;
-        --fg: #0f172a;
-        --muted: #475569;
-        --card: #f8fafc;
-        --border: #e2e8f0;
-        --code-bg: #f1f5f9;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #09090b;
-          --fg: #fafafa;
-          --muted: #a1a1aa;
-          --card: #18181b;
-          --border: #27272a;
-          --code-bg: #27272a;
-        }
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      body {
-        margin: 0;
-        min-height: 100vh;
-        display: grid;
-        place-items: center;
-        padding: 1.5rem;
-        background: var(--bg);
-        color: var(--fg);
-        font-family:
-          system-ui,
-          -apple-system,
-          BlinkMacSystemFont,
-          "Segoe UI",
-          sans-serif;
-        line-height: 1.6;
-      }
-
-      main {
-        width: 100%;
-        max-width: 34rem;
-        padding: 1.75rem;
-        border: 1px solid var(--border);
-        border-radius: 0.75rem;
-        background: var(--card);
-      }
-
-      h1 {
-        margin: 0 0 0.5rem;
-        font-size: 1.25rem;
-      }
-
-      p {
-        margin: 0.5rem 0;
-        color: var(--muted);
-        font-size: 0.9375rem;
-      }
-
-      code,
-      pre {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 0.85rem;
-        background: var(--code-bg);
-        border-radius: 0.375rem;
-      }
-
-      code {
-        padding: 0.125rem 0.375rem;
-      }
-
-      pre {
-        margin: 0.75rem 0 0;
-        padding: 0.75rem 1rem;
-        overflow-x: auto;
-      }
-    </style>
+    <link rel="stylesheet" href="setup.css" />
   </head>
   <body>
     <main>
       <h1>Agent Ready App Desktop</h1>
+      <p id="app-url-insecure" class="notice">
+        The configured <code>APP_URL</code> was not accepted: release builds only load
+        <code>https://</code> URLs. Plain <code>http://</code> is limited to loopback hosts such
+        as <code>localhost</code>.
+      </p>
+      <p id="app-url-scheme" class="notice">
+        The configured <code>APP_URL</code> was not accepted: it must start with
+        <code>https://</code> (or <code>http://</code> for a loopback host).
+      </p>
+      <p id="app-url-invalid" class="notice">
+        The configured <code>APP_URL</code> was not accepted: it is not a valid URL with a host.
+      </p>
+      <p class="unset">No target application URL was configured for this release build.</p>
       <p>
-        No target application URL was configured for this release build. Set
-        <code>APP_URL</code> to your deployed Cloud Run URL (or run in dev mode against
+        Set <code>APP_URL</code> to your deployed Cloud Run URL (or run in dev mode against
         <code>http://localhost:5173</code>).
       </p>
       <pre>APP_URL=https://&lt;service&gt;-&lt;hash&gt;.a.run.app</pre>

@@ -20,13 +20,16 @@ vi.mock('#lib/server/backend.js', () => ({
 	createAuthSessionStore: createAuthSessionStoreMock
 }));
 
+import { setAccountCookie } from 'better-auth/cookies';
 import { isEmailAllowed } from '#lib/server/allowlist.js';
 import {
 	ACCOUNT_OPTIONS,
 	buildAuthIpAddressHeaders,
+	buildCognitoLogoutUrl,
 	buildSharedAuthOptions,
 	buildSocialProviders,
-	getAuth
+	getAuth,
+	hasSignedInProvider
 } from '#lib/server/auth.js';
 
 function makeConfig(overrides: Partial<ResolvedServerConfig> = {}): ResolvedServerConfig {
@@ -497,6 +500,119 @@ describe('auth multi-provider configuration', () => {
 		expect(customMicrosoftUrl.pathname).toBe(
 			`/${VALID_MICROSOFT.microsoftTenantId}/oauth2/v2.0/authorize`
 		);
+	});
+
+	it('builds Cognito Managed Login logout URLs strictly from server config', () => {
+		expect(buildCognitoLogoutUrl(makeConfig())).toBeNull();
+		expect(
+			buildCognitoLogoutUrl(
+				makeConfig({
+					...VALID_COGNITO,
+					cognitoConfigured: false
+				})
+			)
+		).toBeNull();
+
+		const url = buildCognitoLogoutUrl(
+			makeConfig({
+				...VALID_COGNITO,
+				appUrl: 'https://app.example.com'
+			})
+		);
+		expect(url).toBe(
+			'https://my-app.auth.ap-northeast-1.amazoncognito.com/logout?client_id=cognito-client-id-123&logout_uri=https%3A%2F%2Fapp.example.com%2Flogin'
+		);
+	});
+
+	it('detects signed-in provider from Better Auth stateless account_data JWE cookie', async () => {
+		getServerConfigMock.mockReturnValue(makeConfig(VALID_COGNITO));
+		const auth = await getAuth();
+		const ctx = await auth.$context;
+		expect(ctx.options.account?.storeAccountCookie).toBe(true);
+
+		const mintCookieHeader = async (account: {
+			id: string;
+			accountId: string;
+			providerId: string;
+			userId: string;
+			createdAt: Date;
+			updatedAt: Date;
+		}): Promise<string> => {
+			const emitted: string[] = [];
+			await setAccountCookie(
+				{
+					context: ctx,
+					headers: new Headers(),
+					getCookie: () => null,
+					setCookie: (name: string, value: string) => {
+						emitted.push(`${name}=${value}`);
+					}
+				} as unknown as Parameters<typeof setAccountCookie>[0],
+				account
+			);
+			return emitted.join('; ');
+		};
+
+		const now = new Date();
+		const cognitoCookie = await mintCookieHeader({
+			id: 'acc-1',
+			accountId: 'sub-1',
+			providerId: 'cognito',
+			userId: 'user-1',
+			createdAt: now,
+			updatedAt: now
+		});
+		const googleCookie = await mintCookieHeader({
+			id: 'acc-2',
+			accountId: 'g-1',
+			providerId: 'google',
+			userId: 'user-2',
+			createdAt: now,
+			updatedAt: now
+		});
+
+		expect(
+			await hasSignedInProvider(auth, new Headers({ cookie: cognitoCookie }), 'cognito', 'user-1')
+		).toBe(true);
+		expect(
+			await hasSignedInProvider(
+				auth,
+				new Headers({ cookie: cognitoCookie }),
+				'cognito',
+				'different-user'
+			)
+		).toBe(false);
+		expect(
+			await hasSignedInProvider(auth, new Headers({ cookie: googleCookie }), 'cognito', 'user-2')
+		).toBe(false);
+		expect(await hasSignedInProvider(auth, new Headers(), 'cognito')).toBe(false);
+
+		const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			const failingAuth = {
+				$context: Promise.reject(new Error('context boom')),
+				api: {
+					listUserAccounts: vi.fn(async () => {
+						throw new Error('db boom');
+					})
+				}
+			} as unknown as Parameters<typeof hasSignedInProvider>[0];
+
+			expect(
+				await hasSignedInProvider(
+					failingAuth,
+					new Headers({ cookie: 'better-auth.account_data=super-secret-cookie' }),
+					'cognito',
+					'user-1'
+				)
+			).toBe(false);
+			expect(warnSpy).toHaveBeenCalledTimes(2);
+			for (const call of warnSpy.mock.calls) {
+				expect(call.join(' ')).not.toContain('super-secret-cookie');
+			}
+		} finally {
+			warnSpy.mockRestore();
+		}
 	});
 });
 
