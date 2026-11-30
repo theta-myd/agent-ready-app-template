@@ -54,7 +54,7 @@ bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard
 - **アプリごとの `.gitignore`:** `apps/web/`・`apps/api/`・`apps/desktop/`・`infra/` はそれぞれ専用の `.gitignore`（依存パッケージ・ビルド成果物・生成コード・`.env*`）を持つため、既存のルート `.gitignore` は変更されません。
 - **安全な衝突ハンドリング:** `compose.yaml` などの既存ファイルがある場合はデフォルトで上書きせずスキップし一覧表示します（上書きしたい場合のみ `--force` を指定）。
 - **上流フィードバック用スキルを必須配置:** `arat-feedback` Agent Skill（`.agents/skills/arat-feedback/SKILL.md`）を配置し、`AGENTS.md` にマネージドエリアを追記・更新します（既存の `AGENTS.md` 内容は保持）。テンプレート由来の不具合・表記ミス発見時に、ユーザー承認のもと機密除外して上流 Issue を報告できます。
-- **ルート周辺ファイルはオプトイン:** `.github/workflows/*`・`.gitleaks.toml`（`--with-ci`）やフル版の `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/`（`--with-docs`）は明示指定したときだけコピーされます。
+- **ルート周辺ファイルはオプトイン:** `.github/workflows/*`・`.github/dependabot.yml`・`.gitleaks.toml`（`--with-ci`）やフル版の `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/`（`--with-docs`）は明示指定したときだけコピーされます。
 - **タグ / ブランチ固定:** `github:theta-mynd/agent-ready-app-template#vX.Y.Z`（または `#<branch>`）のようにバージョン指定も可能です。
 
 ### 方法 B：このテンプレートから新規リポジトリを作成する（`bun run init`）
