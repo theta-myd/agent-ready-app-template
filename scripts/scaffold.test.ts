@@ -293,6 +293,103 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 		}
 	});
 
+	it('scaffolds web only (Azure light) with promoted Bicep infra/, Cosmos DB adapter, and Azure CI/deploy workflows', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			const result = runScaffold({
+				target: 'web',
+				variant: 'light',
+				cloud: 'azure',
+				name: 'demo-az-web',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+
+			expect(result.created).toBeGreaterThan(0);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light/azure/cosmos.ts'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light/gcp'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light/aws'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/web/lambda'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/standard'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/api'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/main.bicep'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/main.dev.bicepparam'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/azure'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/aws'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/gcp'))).toBe(false);
+			expect(readFileSync(join(destDir, 'infra/main.dev.bicepparam'), 'utf8')).toContain(
+				"param projectName = 'demo-az-web'"
+			);
+			expect(existsSync(join(destDir, '.github/workflows/azure-bicep-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/deploy-azure-light.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/deploy-azure-standard.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
+			expect(
+				readFileSync(join(destDir, '.github/workflows/azure-bicep-ci.yml'), 'utf8')
+			).toContain('main_bicep="infra/main.bicep"');
+			expect(readFileSync(join(destDir, 'compose.yaml'), 'utf8')).toContain(
+				'azure-cosmos-emulator:vnext-latest'
+			);
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('scaffolds both (Azure standard) with promoted Bicep infra/, Rust API, Azure PG CA bundles, desktop, and Azure Standard CI/deploy workflows', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			const result = runScaffold({
+				target: 'both',
+				variant: 'standard',
+				cloud: 'azure',
+				name: 'demo-az-saas',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+
+			expect(result.created).toBeGreaterThan(0);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/standard'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/web/lambda'))).toBe(false);
+			expect(existsSync(join(destDir, 'apps/api/Cargo.toml'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/certs/azure-pg-root-ca.pem'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/api/certs/azure-pg-root-ca.pem'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web/certs/rds-global-bundle.pem'))).toBe(false);
+			expect(existsSync(join(destDir, 'docker/postgres/initdb.d/01-init.sql'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/desktop/src-tauri/Cargo.toml'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/main.bicep'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/scripts/run-jobs.sh'))).toBe(true);
+			expect(existsSync(join(destDir, 'infra/azure'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/aws'))).toBe(false);
+			expect(existsSync(join(destDir, 'infra/gcp'))).toBe(false);
+			expect(readFileSync(join(destDir, 'infra/main.dev.bicepparam'), 'utf8')).toContain(
+				"param appName = 'demo-az-saas'"
+			);
+			expect(existsSync(join(destDir, '.github/workflows/azure-bicep-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/deploy-azure-standard.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/deploy-azure-light.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/rust-api-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
 	it('scaffolds desktop only, renames Rust files, and appends managed block to existing AGENTS.md', () => {
 		const destDir = createEmptyTargetDir();
 		try {
