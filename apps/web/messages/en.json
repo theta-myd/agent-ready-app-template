@@ -43,6 +43,7 @@
 	"login_provider_failed": "{provider} sign-in failed.",
 	"login_invalid_credentials": "Invalid email or password.",
 	"login_sign_in_failed": "Sign-in failed.",
+	"login_account_not_linked": "This sign-in method could not be used for this email address. If you signed in with a different method before, use that method. If the problem continues, contact your administrator.",
 	"login_no_provider_title": "No sign-in provider configured",
 	"login_no_provider_prefix": "Configure Microsoft Entra ID (",
 	"login_no_provider_cognito": "), Amazon Cognito (",

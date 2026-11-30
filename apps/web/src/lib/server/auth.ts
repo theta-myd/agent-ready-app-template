@@ -16,6 +16,23 @@ let cachedSessionStoreClose: (() => Promise<void>) | null = null;
 
 const DEFAULT_IP_ADDRESS_HEADERS = ['x-forwarded-for', 'x-client-ip'];
 
+/**
+ * Account options of every Better Auth instance of this app (production and E2E).
+ *
+ * A sign-in never links a provider account to an existing user with the same email: a provider
+ * account that is not linked to that user yet is refused (`account_not_linked`). Accounts that are
+ * already linked keep working. See "Account Linking & ID-Token Sign-In" in apps/web/README.md
+ * before changing this.
+ */
+export const ACCOUNT_OPTIONS = {
+	accountLinking: {
+		disableImplicitLinking: true
+	}
+} satisfies NonNullable<BetterAuthOptions['account']>;
+
+/** Both configurations must carry `ACCOUNT_OPTIONS`; the compiler rejects options without it. */
+type AppAuthOptions = BetterAuthOptions & { account: typeof ACCOUNT_OPTIONS };
+
 function isTruthyEmailVerified(value: unknown): boolean {
 	if (value === true) return true;
 	if (typeof value === 'string') {
@@ -83,6 +100,7 @@ export function buildSocialProviders(
 		providers.google = {
 			clientId: config.googleClientId,
 			clientSecret: config.googleClientSecret,
+			disableIdTokenSignIn: true,
 			mapProfileToUser: (profile) => ({
 				emailVerified: isTruthyEmailVerified(profile.email_verified)
 			})
@@ -104,6 +122,7 @@ export function buildSocialProviders(
 			region: config.cognitoRegion,
 			userPoolId: config.cognitoUserPoolId,
 			requireClientSecret: true,
+			disableIdTokenSignIn: true,
 			mapProfileToUser: (profile) => ({
 				emailVerified: isTruthyEmailVerified(profile.email_verified),
 				name: profile.name || profile.given_name || profile.username || profile.email
@@ -123,6 +142,7 @@ export function buildSocialProviders(
 			tenantId: config.microsoftTenantId,
 			authority: config.microsoftAuthority || DEFAULT_MICROSOFT_AUTHORITY,
 			prompt: 'select_account',
+			disableIdTokenSignIn: true,
 			mapProfileToUser: (profile) => {
 				const email =
 					profile.email?.trim() || profile.verified_primary_email?.[0]?.trim() || undefined;
@@ -144,6 +164,33 @@ export function buildAuthIpAddressHeaders(config: ServerConfig): string[] {
 		: DEFAULT_IP_ADDRESS_HEADERS;
 }
 
+/**
+ * The options the production and the E2E configuration share. Both instances are built from this
+ * one object, so a default set here (the providers, account linking) cannot apply to only one of them.
+ */
+export function buildSharedAuthOptions(config: ServerConfig) {
+	const isDevOrE2e = config.enableE2ePasswordAuth || process.env.NODE_ENV !== 'production';
+	return {
+		baseURL: config.betterAuthUrl,
+		secret: config.betterAuthSecret,
+		trustedOrigins: Array.from(
+			new Set([
+				config.appUrl,
+				config.betterAuthUrl,
+				...(isDevOrE2e ? ['http://localhost:5173'] : [])
+			])
+		),
+		socialProviders: buildSocialProviders(config),
+		account: ACCOUNT_OPTIONS,
+		advanced: {
+			useSecureCookies: config.betterAuthUrl.startsWith('https://'),
+			ipAddress: {
+				ipAddressHeaders: buildAuthIpAddressHeaders(config)
+			}
+		}
+	} satisfies AppAuthOptions;
+}
+
 async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 	assertProductionAuthSecret(config);
 
@@ -153,33 +200,17 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 		await closePrev().catch(() => {});
 	}
 
-	const socialProviders = buildSocialProviders(config);
-	const ipAddressHeaders = buildAuthIpAddressHeaders(config);
-
-	const isDevOrE2e = config.enableE2ePasswordAuth || process.env.NODE_ENV !== 'production';
-	const trustedOrigins = Array.from(
-		new Set([config.appUrl, config.betterAuthUrl, ...(isDevOrE2e ? ['http://localhost:5173'] : [])])
-	);
-	const useSecureCookies = config.betterAuthUrl.startsWith('https://');
+	const sharedOptions = buildSharedAuthOptions(config);
 
 	if (config.enableE2ePasswordAuth) {
 		const { Database } = await import('bun:sqlite');
 		const sqlite = new Database(':memory:');
 
 		const options = {
-			baseURL: config.betterAuthUrl,
-			secret: config.betterAuthSecret,
-			trustedOrigins,
+			...sharedOptions,
 			database: sqlite,
 			emailAndPassword: {
 				enabled: true
-			},
-			socialProviders,
-			advanced: {
-				useSecureCookies,
-				ipAddress: {
-					ipAddressHeaders
-				}
 			},
 			session: {
 				expiresIn: 60 * 60 * 24 * 7,
@@ -189,7 +220,7 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 					strategy: 'jwe' as const
 				}
 			}
-		} satisfies BetterAuthOptions;
+		} satisfies AppAuthOptions;
 
 		const { runMigrations } = await getMigrations(options);
 		await runMigrations();
@@ -217,17 +248,8 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 	cachedSessionStoreClose = sessionStore.close ?? null;
 
 	const options: BetterAuthOptions = {
-		baseURL: config.betterAuthUrl,
-		secret: config.betterAuthSecret,
-		trustedOrigins,
+		...sharedOptions,
 		...(sessionStore.database ? { database: sessionStore.database } : {}),
-		socialProviders,
-		advanced: {
-			useSecureCookies,
-			ipAddress: {
-				ipAddressHeaders
-			}
-		},
 		session: {
 			expiresIn: 60 * 60 * 24 * 7,
 			cookieCache: sessionStore.cookieCacheEnabled
@@ -240,7 +262,7 @@ async function createAuth(config: ServerConfig): Promise<AuthInstance> {
 						enabled: false
 					}
 		}
-	};
+	} satisfies AppAuthOptions;
 
 	return betterAuth(options);
 }

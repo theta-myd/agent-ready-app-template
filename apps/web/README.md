@@ -84,6 +84,45 @@ The default ports collide when two checkouts (for example two Git worktrees) run
 
 For quick local UI preview without setting up Google OAuth credentials, set `ENABLE_E2E_PASSWORD_AUTH=true`, `E2E_TEST_EMAIL`, and `E2E_TEST_PASSWORD` in `.env` (keep `ENABLE_E2E_PASSWORD_AUTH=false` in production).
 
+## Account Linking & ID-Token Sign-In
+
+`src/lib/server/auth.ts` tightens two Better Auth defaults. The E2E configuration (`ENABLE_E2E_PASSWORD_AUTH=true`) uses the same options, so the tests run against what production runs.
+
+- **No implicit account linking** (`account.accountLinking.disableImplicitLinking: true`, exported as `ACCOUNT_OPTIONS`). By default Better Auth adds a new provider to an existing user when both report the same verified email, which makes an account only as strong as the weakest enabled provider (for example a provider without MFA next to a Cognito user pool that requires it). With the template default, a sign-in with a provider account that is not yet linked to the existing user of that email is refused: the callback redirects to `/login?error=account_not_linked` and the login page shows a short message.
+- **No ID-token sign-in** (`disableIdTokenSignIn: true` on `google`, `cognito` and `microsoft`). `/api/auth/sign-in/social` and `/api/auth/link-social` answer `404 ID_TOKEN_NOT_SUPPORTED` to a provider ID token sent in the request body. The login page uses the redirect (authorization code) flow, which is unaffected.
+
+**Failed callbacks.** The login form passes `errorCallbackURL: '/login'`, so a failed OAuth callback returns to the login page instead of Better Auth's own error page (which still answers a callback whose sign-in state is missing or invalid). The page shows the message above for `account_not_linked` and the generic "Sign-in failed." for any other code, and never renders the raw value. The code itself stays in the URL (`/login?error=<code>`, plus `error_description` when Better Auth sends one), which is the place to look when a sign-in has to be diagnosed.
+
+**Existing deployments.** Provider accounts that are already linked in the database keep working. What is refused is a provider account that is not linked to the existing user of its email yet. That happens in two cases:
+
+- _A second provider._ With more than one provider enabled, a user who has signed in with one provider so far can no longer start using another one with the same email. They land on `/login` with the message and continue with the provider they used before.
+- _The same provider with a new account ID._ Better Auth identifies a provider account by provider and account ID (`sub` for Google and Cognito, `oid` for Microsoft Entra ID), not by email. A single enabled provider is therefore affected too when it reports a new ID for an email that already has a user, for example after the person was deleted and re-created at the provider, or after the Cognito user pool or the Entra tenant was replaced. Before this default, such a sign-in was linked as an additional account.
+
+To let such a person back in on Standard, first confirm it is the same person, then repair the `auth` schema by hand:
+
+1. Get the new ID from the provider (the refused sign-in does not log it): for Cognito the user's `sub` attribute in the user pool, for Microsoft Entra ID the user's Object ID, for Google the `sub` claim of an ID token issued to that user.
+2. Look at the stored rows of that provider (`google`, `cognito` or `microsoft`) for the person's email (stored in lower case) and for the new ID:
+
+   ```sql
+   SELECT a."id", a."userId", a."accountId", u."email"
+   FROM auth."account" a JOIN auth."user" u ON u."id" = a."userId"
+   WHERE a."providerId" = '<provider>' AND (u."email" = '<email>' OR a."accountId" = '<new ID>');
+   ```
+
+3. If a row already has the new ID, change nothing and investigate, in particular when it belongs to another user. The table has no unique constraint on provider and account ID, and Better Auth fails every sign-in with an ID that matches two rows (`internal_server_error`).
+4. Otherwise point exactly one of the person's rows at the new ID, selected by its `"id"`: `UPDATE auth."account" SET "accountId" = '<new ID>' WHERE "id" = '<row id>';`. If the person has further rows of that provider whose IDs the provider no longer issues, delete them the same way: `DELETE FROM auth."account" WHERE "id" = '<row id>';`.
+
+Deleting the person's rows without updating one does not help, because the `auth."user"` row of that email remains. Deleting the `auth."user"` row (its accounts and sessions cascade) lets the next sign-in create a new user, but with a new user ID that existing application data is not tied to.
+
+Light keeps no auth database (Better Auth holds users in process memory), so there both cases apply only within the lifetime of a server instance. Clients that sent provider ID tokens (for example a native sign-in SDK) must switch to the redirect flow or opt back in.
+
+**Opting back in** is a project decision, made in `auth.ts`:
+
+- Restore Better Auth's default linking with `disableImplicitLinking: false` in `ACCOUNT_OPTIONS`. Linking on sign-in then requires a verified email both from the provider and on the existing user.
+- Or keep implicit linking off and let signed-in users link a provider explicitly with Better Auth's `authClient.linkSocial({ provider, callbackURL })`. The template ships no UI for it. Explicit linking requires the provider to report the same email as the signed-in user, and to report it as verified.
+- `accountLinking.trustedProviders` (for example `['cognito']`) does not restrict linking, it loosens it: a listed provider may link without reporting the email as verified. While `disableImplicitLinking` is `true` it changes nothing for sign-in, but it still drops that verified-email check for explicit linking.
+- Re-enable ID-token sign-in for one provider by removing `disableIdTokenSignIn` from it in `buildSocialProviders`.
+
 ## Typecheck, Unit Tests & Production Build
 
 ```bash

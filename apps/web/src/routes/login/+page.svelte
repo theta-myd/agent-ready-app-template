@@ -26,6 +26,7 @@ let { data }: PageProps = $props();
 			googleOAuthConfigured={data.googleOAuthConfigured}
 			cognitoConfigured={data.cognitoConfigured}
 			microsoftConfigured={data.microsoftConfigured}
+			callbackError={data.callbackError}
 		/>
 	</div>
 </div>
