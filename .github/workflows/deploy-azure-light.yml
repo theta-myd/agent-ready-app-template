@@ -33,6 +33,20 @@ jobs:
       ENABLE_KV_SECRET_REFS: ${{ inputs.enable_kv_secret_refs }}
       AZURE_RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP || vars.AZURE_RESOURCE_GROUP }}
     steps:
+      - name: Enforce Default Branch for Production Deployments
+        if: inputs.environment == 'prod'
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ -z "$DEFAULT_BRANCH" ]; then
+            echo "::error::Could not determine the repository default branch."
+            exit 1
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/${DEFAULT_BRANCH}" ]; then
+            echo "::error::Production deployments are only allowed from the default branch (refs/heads/${DEFAULT_BRANCH}), got ${GITHUB_REF}."
+            exit 1
+          fi
+
       - name: Validate Azure OIDC Configuration
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}

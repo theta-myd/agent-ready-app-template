@@ -169,6 +169,11 @@ The workflow [`.github/workflows/deploy-azure-standard.yml`](../../../.github/wo
    - Optional overrides: `AZURE_STANDARD_LOCATION`, `AZURE_STANDARD_PUBLIC_APP_URL`, `AZURE_STANDARD_ALLOWED_EMAILS`, `AZURE_STANDARD_ALLOWED_DOMAINS`, `AZURE_STANDARD_MICROSOFT_CLIENT_ID`, `AZURE_STANDARD_MICROSOFT_TENANT_ID`, `AZURE_STANDARD_GOOGLE_CLIENT_ID`, `AZURE_STANDARD_BUDGET_EMAIL`
 3. Trigger **Deploy Standard to Container Apps (Azure)** via `workflow_dispatch`. The workflow builds & pushes `linux/amd64` images, runs `what-if` + Bicep deployment for migration Jobs, executes `db-bootstrap` -> `api-migrate`, rolls out `web` & `api`, and smoke-checks `/api/health`.
 
+### Production Branch Guard & Environment Protection Rules
+
+- **Workflow default-branch guard (`prod`):** When `environment` is `prod`, `.github/workflows/deploy-azure-standard.yml` enforces `GITHUB_REF == refs/heads/<default_branch>` as its first step before running `azure/login` (`dev` deployments remain allowed from any branch).
+- **Recommended GitHub Environment rules (`prod`):** Under **Settings → Environments → `prod`**, restrict **Deployment branches and tags** to the repository's default branch (e.g., `main`) and optionally configure **Required reviewers**. The workflow guard and GitHub Environment protection rules back each other up for defense in depth.
+
 ---
 
 ## Option B Downstream Hardening (Passwordless Entra Managed Identity DB Auth)

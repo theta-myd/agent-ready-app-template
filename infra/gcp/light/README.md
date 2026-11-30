@@ -84,4 +84,6 @@ Add the following **Repository Variables** under **Settings → Secrets and vari
 ### 3. Triggers & Guardrails
 
 - **Triggers:** Manual via `workflow_dispatch`, and automatically on pushes to `main` touching `apps/web/**` or `.github/workflows/deploy-gcp.yml` **only when** the three required `GCP_*` repository variables are configured (unconfigured template forks skip automatic deploys cleanly).
+- **Default-branch guard (`prod`):** The workflow enforces `GITHUB_REF == refs/heads/<default_branch>` as its first step before authenticating to Google Cloud, blocking manual `workflow_dispatch` runs from non-default branches or tags.
+- **Recommended GitHub Environment protection rules (`prod`):** For defense in depth alongside the workflow guard, create a `prod` GitHub Environment (and attach `environment: prod` to the deploy job), restrict **Deployment branches and tags** to the repository's default branch (e.g., `main`), and optionally configure **Required reviewers**.
 - **Light cost & auth guardrails:** Deploys with `--min-instances=0 --cpu-throttling` (scale-to-zero) and enforces `ENABLE_E2E_PASSWORD_AUTH=false`, while preserving Terraform-managed `AUTH_ACCESS_MODE` (`allowlist` by default), `ALLOWED_EMAILS`, `ALLOWED_DOMAINS`, `GOOGLE_CLOUD_PROJECT`, Secret Manager mounts, and `allUsers` invoker IAM.

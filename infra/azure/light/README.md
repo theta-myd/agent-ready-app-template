@@ -212,6 +212,11 @@ Under **Settings -> Environments -> `dev` (or `prod`)**, configure:
 | `AZURE_APP_URL` | No | Overrides `appUrl` (defaults to existing Container App HTTPS URL) |
 | `AZURE_AUTH_JSON` | No | Optional JSON object overriding `auth` parameter (non-secret values only) |
 
+### 3. Production Branch Guard & Environment Protection Rules
+
+- **Workflow default-branch guard (`prod`):** When `environment` is `prod`, `.github/workflows/deploy-azure-light.yml` checks `GITHUB_REF == refs/heads/<default_branch>` as its first step before running `azure/login` (`dev` deployments remain allowed from any branch).
+- **Recommended GitHub Environment rules (`prod`):** Under **Settings -> Environments -> `prod`**, restrict **Deployment branches and tags** to the repository's default branch (e.g., `main`) and optionally configure **Required reviewers**. The workflow guard and GitHub Environment protection rules back each other up for defense in depth.
+
 ## Local Validation
 
 Validate Bicep compilation, linting, and `.bicepparam` files locally with zero errors and zero warnings:

@@ -98,6 +98,11 @@ terraform output deployer_service_account_email
 
 The provisioned deployer SA holds `roles/artifactregistry.writer`, `roles/run.developer`, and `roles/iam.serviceAccountUser` on all three runtime service accounts (`app-runtime`, `api-runtime`, `migrator`) with **zero static JSON keys**.
 
+### Production Branch Guard & GitHub Environment Protection
+
+- **Workflow default-branch guard (`prod`):** [`.github/workflows/deploy-gcp-standard.yml`](../../../.github/workflows/deploy-gcp-standard.yml) enforces `GITHUB_REF == refs/heads/<default_branch>` as its first step before authenticating to Google Cloud, preventing manual `workflow_dispatch` deployments from non-default branches or tags.
+- **Recommended GitHub Environment rules (`prod`):** For defense in depth alongside the workflow guard, create a `prod` GitHub Environment (and attach `environment: prod` to the deploy job), restrict **Deployment branches and tags** to the repository's default branch (e.g., `main`), and optionally configure **Required reviewers**.
+
 ## Remote State (Recommended for CI/CD)
 
 Create a versioned GCS bucket out-of-band, uncomment the `backend "gcs"` block in `versions.tf`, and run:

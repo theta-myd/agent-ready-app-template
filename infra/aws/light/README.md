@@ -64,4 +64,9 @@ aws s3 cp ../../../apps/web/.lambda/app.zip "s3://${CODE_BUCKET}/${CODE_KEY}"
 ./scripts/deploy-light.sh rollout
 ```
 
-For automated keyless deployments from GitHub Actions, configure `AWS_ROLE_TO_ASSUME` (output from `<Prefix>GithubOidc`) and trigger [`.github/workflows/deploy-aws-light.yml`](../../../.github/workflows/deploy-aws-light.yml).
+## Keyless CI/CD Deployment (GitHub Actions + OIDC)
+
+For automated keyless deployments from GitHub Actions, configure `AWS_ROLE_TO_ASSUME` (output from `<Prefix>GithubOidc`) in the GitHub `dev` and `prod` Environments and trigger [`.github/workflows/deploy-aws-light.yml`](../../../.github/workflows/deploy-aws-light.yml).
+
+- **Default-branch guard (`prod`):** When `environment` is `prod`, the workflow verifies `GITHUB_REF == refs/heads/<default_branch>` as its first step before obtaining AWS credentials (`dev` deployments remain allowed from any branch).
+- **Recommended GitHub Environment protection rules (`prod`):** Under **Settings → Environments → `prod`**, restrict **Deployment branches and tags** to the repository's default branch (e.g., `main`) and optionally configure **Required reviewers**. Pairing GitHub Environment protection with the workflow guard provides defense in depth.
