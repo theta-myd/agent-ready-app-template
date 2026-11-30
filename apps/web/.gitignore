@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# SvelteKit / Vite build output
+.svelte-kit/
+build/
+dist/
+.output/
+
+# AWS Light Lambda bundle (`bun run bundle:lambda`)
+.lambda/
+
+# Generated code (recreated by `scripts/` and the Paraglide Vite plugin)
+src/lib/generated/
+src/lib/paraglide/
+project.inlang/cache/
+
+# Playwright output
+test-results/
+playwright-report/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.pem
+*credentials*.json
+*-sa-key.json
+*service-account*.json
+# Public cloud DB CA bundles shipped with the template (not secrets)
+!certs/rds-global-bundle.pem
+!certs/azure-pg-root-ca.pem
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log

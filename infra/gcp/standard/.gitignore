@@ -1,0 +1,25 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# GCP service account keys & secrets
+*credentials*.json
+*-sa-key.json
+*service-account*.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log

@@ -1,6 +1,17 @@
+# CDK & dependencies
 node_modules/
 cdk.out/
 cdk.context.json
 *.js
 *.d.ts
 !biome.json
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log
