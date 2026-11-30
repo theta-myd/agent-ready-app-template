@@ -1,5 +1,6 @@
 pub mod config;
 pub mod deep_link;
+pub mod identity;
 pub mod navigation;
 
 use std::sync::Arc;
@@ -24,14 +25,14 @@ fn webview_url_for(target: WindowTarget) -> WebviewUrl {
 /// Validates that the application's bundle identifier and deep-link schemes do not ship with
 /// template placeholders or mismatched values in release builds.
 pub fn validate_app_release_identity(app_config: &tauri::Config) -> Result<(), String> {
-    let config_schemes = config::extract_deep_link_schemes(app_config.plugins.0.get("deep-link"));
+    let config_schemes = identity::extract_deep_link_schemes(app_config.plugins.0.get("deep-link"));
     let config_scheme_refs: Vec<&str> = config_schemes.iter().map(String::as_str).collect();
-    config::validate_release_identity(
+    identity::validate_release_identity(
         &app_config.identifier,
         &config_scheme_refs,
-        config::DEEP_LINK_SCHEME,
+        identity::DEEP_LINK_SCHEME,
     )
-    .map_err(|errors| config::format_release_identity_errors(&errors))
+    .map_err(|errors| identity::format_release_identity_errors(&errors))
 }
 
 /// The answer given to the WebView for a new-window request. The shell keeps a single window:
@@ -313,20 +314,33 @@ mod tests {
         let mut config: tauri::Config =
             serde_json::from_str(&raw).expect("tauri.conf.json should deserialize into Config");
 
-        let is_template_default = config::is_placeholder_bundle_identifier(&config.identifier)
-            || config::DEEP_LINK_SCHEME.eq_ignore_ascii_case(config::TEMPLATE_DEEP_LINK_SCHEME);
+        let is_template_default = identity::is_placeholder_bundle_identifier(&config.identifier)
+            || identity::DEEP_LINK_SCHEME.eq_ignore_ascii_case(identity::TEMPLATE_DEEP_LINK_SCHEME);
 
         if is_template_default {
             let err = validate_app_release_identity(&config)
                 .expect_err("placeholder template config must be rejected for release startup");
             assert!(err.contains("apps/desktop/src-tauri/tauri.conf.json"));
-            assert!(err.contains("apps/desktop/src-tauri/src/config.rs"));
+            assert!(err.contains("apps/desktop/src-tauri/src/identity.rs"));
         } else {
             validate_app_release_identity(&config)
                 .expect("customized app config should pass release identity validation");
         }
 
+        // Verify placeholder identifier rejection independently of the scheme, and ensure
+        // `validate_app_release_identity` itself reports the mutated identifier.
         config.identifier = "com.example.mutated".to_string();
-        assert!(validate_app_release_identity(&config).is_err());
+        assert_eq!(
+            identity::validate_release_identity(&config.identifier, &["customapp"], "customapp"),
+            Err(vec![identity::ReleaseIdentityError::PlaceholderIdentifier(
+                "com.example.mutated".to_string()
+            )])
+        );
+        let err = validate_app_release_identity(&config)
+            .expect_err("mutated placeholder identifier must be rejected");
+        assert!(
+            err.contains("com.example.mutated"),
+            "error must specifically flag the mutated placeholder identifier: {err}"
+        );
     }
 }
