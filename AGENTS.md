@@ -97,6 +97,6 @@ This file defines shared rules for all AI coding agents and contributors working
   - Keep `.github/release.yml` configured so GitHub Release Notes categorize PRs cleanly.
 - **Release Procedure:**
   1. Open a dedicated release-preparation Issue & Draft PR to synchronize manifest versions and update `CHANGELOG.md`.
-  2. Verify all required CI checks (`Web App CI`, `Rust API CI`, `Terraform Validate`, `AWS CDK CI`, `Azure Bicep CI`, `Scripts CI`, `Secret Scan`) and `bun run test:init` pass on `main` after merging.
+  2. Verify all required CI checks (`Web App CI`, `Rust API CI`, `Proto Stubs CI`, `Terraform Validate`, `AWS CDK CI`, `Azure Bicep CI`, `Scripts CI`, `Secret Scan`) and `bun run test:init` pass on `main` after merging.
   3. Create and push an **annotated tag** on the merged `main` commit (`git tag -a vX.Y.Z -m "Release vX.Y.Z" && git push origin vX.Y.Z`).
   4. Publish the GitHub Release (`gh release create vX.Y.Z`) summarizing the `CHANGELOG.md` entry.

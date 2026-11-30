@@ -2090,6 +2090,10 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				)
 		);
 		addDelete('docker', 'Remove Standard PostgreSQL RLS init scripts');
+		addDelete(
+			'.github/workflows/proto-stubs-ci.yml',
+			'Remove TypeScript Connect stub sync CI workflow'
+		);
 
 		if (!options.keepApi) {
 			addDelete('apps/api', 'Remove Standard Rust Connect RPC API');

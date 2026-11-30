@@ -556,6 +556,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				expect(awsLightInfraIgnore).toContain(pattern);
 			}
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/rust-api-ci.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 			expect(readFileSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'), 'utf8')).toContain(
@@ -615,6 +617,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(awsStdDependabot).toContain('directory: "/apps/desktop/src-tauri"');
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/rust-api-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
@@ -666,6 +669,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(azWebDependabot).not.toContain('directory: "/apps/desktop"');
 			expect(azWebDependabot).not.toContain('directory: "/apps/api"');
 			expect(existsSync(join(destDir, '.github/workflows/deploy-azure-standard.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/rust-api-ci.yml'))).toBe(false);
+			expect(existsSync(join(destDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(
@@ -726,6 +731,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(azStdDependabot).not.toContain('directory: "/infra"');
 			expect(existsSync(join(destDir, '.github/workflows/deploy-azure-light.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/rust-api-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
@@ -843,6 +849,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, 'compose'))).toBe(false);
 			expect(existsSync(join(destDir, 'apps/desktop/src-tauri/Cargo.toml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/rust-api-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
@@ -1035,6 +1043,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(gcpWebDependabot).not.toContain('directory: "/apps/desktop"');
 			expect(gcpWebDependabot).not.toContain('directory: "/apps/desktop/src-tauri"');
 			expect(gcpWebDependabot).not.toContain('directory: "/apps/api"');
+			expect(existsSync(join(gcpWebDir, '.github/workflows/rust-api-ci.yml'))).toBe(false);
+			expect(existsSync(join(gcpWebDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 
 			runScaffold({
 				target: 'web',
@@ -1057,6 +1067,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(gcpKeepApiDependabot).toContain('directory: "/apps/web"');
 			expect(gcpKeepApiDependabot).toContain('directory: "/apps/api"');
 			expect(gcpKeepApiDependabot).not.toContain('directory: "/apps/desktop"');
+			expect(existsSync(join(gcpWebKeepApiDir, '.github/workflows/rust-api-ci.yml'))).toBe(true);
+			expect(existsSync(join(gcpWebKeepApiDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 
 			runScaffold({
 				target: 'desktop',
@@ -1078,6 +1090,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(desktopDependabot).not.toContain('directory: "/infra"');
 			expect(desktopDependabot).not.toContain('directory: "/apps/web"');
 			expect(desktopDependabot).not.toContain('directory: "/apps/api"');
+			expect(existsSync(join(desktopDir, '.github/workflows/rust-api-ci.yml'))).toBe(false);
+			expect(existsSync(join(desktopDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 		} finally {
 			rmSync(gcpWebDir, { recursive: true, force: true });
 			rmSync(gcpWebKeepApiDir, { recursive: true, force: true });

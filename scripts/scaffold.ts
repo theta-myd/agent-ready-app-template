@@ -319,6 +319,9 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 		}
 		if (options.target === 'web' || options.target === 'both') {
 			entries.add('.github/workflows/web-app-ci.yml');
+			if (options.variant === 'standard') {
+				entries.add('.github/workflows/proto-stubs-ci.yml');
+			}
 			if (options.cloud === 'aws') {
 				entries.add('.github/workflows/aws-cdk-ci.yml');
 				if (options.variant === 'standard') {
