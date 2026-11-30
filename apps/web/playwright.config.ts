@@ -10,7 +10,10 @@ export default defineConfig({
 	forbidOnly: Boolean(process.env.CI),
 	retries: process.env.CI ? 1 : 0,
 	workers: 1,
-	reporter: process.env.CI ? [['github'], ['list']] : 'list',
+	// The JSON report goes to test-reports/ because outputDir is wiped on every run.
+	reporter: process.env.CI
+		? [['github'], ['list'], ['json', { outputFile: 'test-reports/e2e.json' }]]
+		: [['list'], ['json', { outputFile: 'test-reports/e2e.json' }]],
 	use: {
 		baseURL: BASE_URL,
 		trace: 'on-first-retry'
@@ -33,11 +36,13 @@ export default defineConfig({
 			ORIGIN: BASE_URL,
 			PUBLIC_APP_URL: BASE_URL,
 			BETTER_AUTH_URL: BASE_URL,
-			BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET || 'e2e-test-only-better-auth-secret-0000',
+			// Fixed test-only values. Nothing is passed through from the shell or `.env`, because the JSON
+			// report records `webServer.env` and must never contain a real secret or password.
+			BETTER_AUTH_SECRET: 'e2e-test-only-better-auth-secret-0000',
 			AUTH_ACCESS_MODE: 'allowlist',
 			ENABLE_E2E_PASSWORD_AUTH: 'true',
-			E2E_TEST_EMAIL: process.env.E2E_TEST_EMAIL || 'e2e@example.com',
-			E2E_TEST_PASSWORD: process.env.E2E_TEST_PASSWORD || 'e2e-local-password-1234'
+			E2E_TEST_EMAIL: 'e2e@example.com',
+			E2E_TEST_PASSWORD: 'e2e-local-password-1234'
 		}
 	}
 });

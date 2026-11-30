@@ -75,3 +75,5 @@ bun run --bun check
 bun run --bun test:unit
 bun run --bun build
 ```
+
+Test runs also write machine-readable reports under `test-reports/` (git-ignored), so coding agents and CI can read results without parsing console output: `test:unit` writes the Vitest JSON report to `test-reports/unit.json`, and `test:e2e` writes the Playwright JSON report to `test-reports/e2e.json`.

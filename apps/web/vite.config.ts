@@ -3,7 +3,7 @@ import bunAdapter from '@sveltejs/adapter-bun';
 import nodeAdapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { paraglideOptions } from './paraglide.config.js';
 
 const adapterName = process.env.SVELTEKIT_ADAPTER?.trim().toLowerCase() || 'bun';
@@ -42,6 +42,10 @@ export default defineConfig({
 	},
 	test: {
 		include: ['tests/**/*.test.ts'],
-		environment: 'node'
+		environment: 'node',
+		// Keep the default console reporter and also write a machine-readable report for agents and CI.
+		reporters: [...configDefaults.reporters, 'json'],
+		outputFile: { json: 'test-reports/unit.json' },
+		includeTaskLocation: true
 	}
 });

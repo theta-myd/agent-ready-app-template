@@ -1,0 +1,7 @@
+# cargo-nextest profile for a machine-readable report (optional; `cargo test` keeps working without it).
+# `cargo nextest run --profile ci` writes JUnit XML to target/nextest/ci/junit.xml.
+[profile.ci]
+fail-fast = false
+
+[profile.ci.junit]
+path = "junit.xml"
