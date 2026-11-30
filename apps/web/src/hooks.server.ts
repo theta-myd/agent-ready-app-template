@@ -3,7 +3,7 @@ import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isEmailAllowed } from '#lib/server/allowlist.js';
-import { getAuth } from '#lib/server/auth.js';
+import { AUTH_BASE_PATH, getAuth, isAllowedAuthHttpPath } from '#lib/server/auth.js';
 import { getBackendAuthMode } from '#lib/server/backend.js';
 import { assertMockScreensAllowed, getServerConfig } from '#lib/server/env.js';
 import { applySecurityHeaders } from '#lib/server/security-headers.js';
@@ -23,7 +23,6 @@ function isPublicPath(pathname: string): boolean {
 
 const handleAuth: Handle = async ({ event, resolve }) => {
 	const config = getServerConfig();
-	const auth = await getAuth();
 	const { pathname } = event.url;
 	const formActionOrigins =
 		config.cognitoConfigured && config.cognitoDomain ? [`https://${config.cognitoDomain}`] : [];
@@ -33,10 +32,23 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 		formActionOrigins
 	};
 
-	if (pathname.startsWith('/api/auth')) {
+	if (pathname === AUTH_BASE_PATH || pathname.startsWith(`${AUTH_BASE_PATH}/`)) {
+		if (!isAllowedAuthHttpPath(pathname, config)) {
+			return applySecurityHeaders(
+				new Response(JSON.stringify({ error: 'Not Found' }), {
+					status: 404,
+					headers: { 'content-type': 'application/json' }
+				}),
+				event.url,
+				securityOptions
+			);
+		}
+		const auth = await getAuth();
 		const response = await svelteKitHandler({ event, resolve, auth, building });
 		return applySecurityHeaders(response, event.url, securityOptions);
 	}
+
+	const auth = await getAuth();
 
 	const sessionResult = await auth.api.getSession({
 		headers: event.request.headers

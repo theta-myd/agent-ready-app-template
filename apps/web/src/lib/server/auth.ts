@@ -17,22 +17,113 @@ let cachedSessionStoreClose: (() => Promise<void>) | null = null;
 
 const DEFAULT_IP_ADDRESS_HEADERS = ['x-forwarded-for', 'x-client-ip'];
 
+export const AUTH_BASE_PATH = '/api/auth';
+
+const CALLBACK_PATH_PREFIX = '/callback/';
+
+/**
+ * Static Better Auth subpaths (relative to `AUTH_BASE_PATH`) exposed over HTTP in every mode.
+ *
+ * - `/sign-in/social`: starts the OAuth authorization code redirect flow from `/login`.
+ * - `/error`: Better Auth fallback error page when an OAuth callback has no valid sign-in state.
+ * - `/get-session`: non-secret session summary for `better-auth/svelte` client helpers.
+ *
+ * Sign-out is intentionally omitted: browsers submit `POST /logout`, which calls server-side
+ * `auth.api.signOut` so Cognito Managed Login logout is never bypassed.
+ */
+const ALWAYS_ALLOWED_AUTH_PATHS = new Set<string>(['/sign-in/social', '/error', '/get-session']);
+
+/**
+ * Better Auth subpaths exposed over HTTP only when `ENABLE_E2E_PASSWORD_AUTH=true`.
+ * Local/E2E account seeding uses server-side `auth.api.signUpEmail`, so `/sign-up/email` stays closed.
+ */
+const E2E_ONLY_ALLOWED_AUTH_PATHS = new Set<string>(['/sign-in/email']);
+
+/**
+ * Static Better Auth subpaths disabled in Better Auth's router as defense-in-depth alongside the
+ * HTTP allowlist gate in `hooks.server.ts`. Better Auth only checks `disabledPaths` on HTTP
+ * requests, so server-side `auth.api.getSession`, `auth.api.signOut`, `auth.api.listUserAccounts`,
+ * and `auth.api.signUpEmail` remain callable.
+ */
+const ALWAYS_DISABLED_AUTH_PATHS = [
+	'/account-info',
+	'/change-email',
+	'/change-password',
+	'/delete-user',
+	'/delete-user/callback',
+	'/get-access-token',
+	'/link-social',
+	'/list-accounts',
+	'/list-sessions',
+	'/ok',
+	'/refresh-token',
+	'/request-password-reset',
+	'/reset-password',
+	'/revoke-other-sessions',
+	'/revoke-session',
+	'/revoke-sessions',
+	'/send-verification-email',
+	'/sign-out',
+	'/sign-up/email',
+	'/unlink-account',
+	'/update-session',
+	'/update-user',
+	'/verify-email',
+	'/verify-password'
+] as const;
+
 /**
  * Account options of every Better Auth instance of this app (production and E2E).
  *
- * A sign-in never links a provider account to an existing user with the same email: a provider
- * account that is not linked to that user yet is refused (`account_not_linked`). Accounts that are
- * already linked keep working. See "Account Linking & ID-Token Sign-In" in apps/web/README.md
- * before changing this.
+ * - `encryptOAuthTokens: true` encrypts stored OAuth access/refresh tokens at rest using the
+ *   Better Auth secret.
+ * - `disableImplicitLinking: true` prevents signing in with an unlinked provider account from
+ *   attaching to an existing user with the same email (`account_not_linked`). Already-linked
+ *   accounts keep working. See "Account Linking & ID-Token Sign-In" in apps/web/README.md.
  */
 export const ACCOUNT_OPTIONS = {
+	encryptOAuthTokens: true,
 	accountLinking: {
 		disableImplicitLinking: true
 	}
 } satisfies NonNullable<BetterAuthOptions['account']>;
 
-/** Both configurations must carry `ACCOUNT_OPTIONS`; the compiler rejects options without it. */
-type AppAuthOptions = BetterAuthOptions & { account: typeof ACCOUNT_OPTIONS };
+/**
+ * Database hooks shared by every Better Auth instance (production and E2E).
+ *
+ * Better Auth does not encrypt `idToken` under `encryptOAuthTokens`, and none of this template's
+ * sign-in or logout flows need the raw provider ID token after the OAuth callback verifies it.
+ * Strip `idToken` to `null` before inserting or updating an `account` row while keeping all other
+ * fields intact. If a project later adds an OIDC logout flow requiring `id_token_hint`, explicitly
+ * exclude only that `providerId` here.
+ */
+export const AUTH_DATABASE_HOOKS = {
+	account: {
+		create: {
+			before: async (account) => ({
+				data: {
+					...account,
+					idToken: null
+				}
+			})
+		},
+		update: {
+			before: async (account) => ({
+				data: {
+					...account,
+					idToken: null
+				}
+			})
+		}
+	}
+} satisfies NonNullable<BetterAuthOptions['databaseHooks']>;
+
+/** Both configurations must carry the shared security defaults; the compiler rejects options without them. */
+type AppAuthOptions = BetterAuthOptions & {
+	account: typeof ACCOUNT_OPTIONS;
+	databaseHooks: typeof AUTH_DATABASE_HOOKS;
+	disabledPaths: string[];
+};
 
 function isTruthyEmailVerified(value: unknown): boolean {
 	if (value === true) return true;
@@ -236,9 +327,47 @@ export function buildAuthIpAddressHeaders(config: ServerConfig): string[] {
 		: DEFAULT_IP_ADDRESS_HEADERS;
 }
 
+export function buildDisabledAuthPaths(config: ServerConfig): string[] {
+	return config.enableE2ePasswordAuth
+		? [...ALWAYS_DISABLED_AUTH_PATHS]
+		: [...ALWAYS_DISABLED_AUTH_PATHS, '/sign-in/email'];
+}
+
+/**
+ * Explicit HTTP allowlist for `/api/auth/*` enforced in `src/hooks.server.ts` before Better Auth
+ * handles a request. Rejects every other path — including parameterized Better Auth routes such as
+ * `/api/auth/reset-password/:token` and any new endpoints introduced by future Better Auth upgrades.
+ */
+export function isAllowedAuthHttpPath(pathname: string, config: ServerConfig): boolean {
+	if (!pathname.startsWith(`${AUTH_BASE_PATH}/`)) {
+		return false;
+	}
+
+	const subpath = pathname.slice(AUTH_BASE_PATH.length);
+	if (ALWAYS_ALLOWED_AUTH_PATHS.has(subpath)) {
+		return true;
+	}
+
+	if (config.enableE2ePasswordAuth && E2E_ONLY_ALLOWED_AUTH_PATHS.has(subpath)) {
+		return true;
+	}
+
+	if (subpath.startsWith(CALLBACK_PATH_PREFIX)) {
+		const provider = subpath.slice(CALLBACK_PATH_PREFIX.length);
+		if (!provider || provider.includes('/') || provider.includes('%')) {
+			return false;
+		}
+		const configuredProviders = buildSocialProviders(config);
+		return configuredProviders !== undefined && Object.hasOwn(configuredProviders, provider);
+	}
+
+	return false;
+}
+
 /**
  * The options the production and the E2E configuration share. Both instances are built from this
- * one object, so a default set here (the providers, account linking) cannot apply to only one of them.
+ * one object, so a default set here (providers, account linking, token protection, disabled paths)
+ * cannot apply to only one of them.
  */
 export function buildSharedAuthOptions(config: ServerConfig) {
 	const isDevOrE2e = config.enableE2ePasswordAuth || process.env.NODE_ENV !== 'production';
@@ -254,6 +383,8 @@ export function buildSharedAuthOptions(config: ServerConfig) {
 		),
 		socialProviders: buildSocialProviders(config),
 		account: ACCOUNT_OPTIONS,
+		databaseHooks: AUTH_DATABASE_HOOKS,
+		disabledPaths: buildDisabledAuthPaths(config),
 		advanced: {
 			useSecureCookies: config.betterAuthUrl.startsWith('https://'),
 			ipAddress: {

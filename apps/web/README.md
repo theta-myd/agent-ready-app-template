@@ -89,7 +89,7 @@ For quick local UI preview without setting up Google OAuth credentials, set `ENA
 `src/lib/server/auth.ts` tightens two Better Auth defaults. The E2E configuration (`ENABLE_E2E_PASSWORD_AUTH=true`) uses the same options, so the tests run against what production runs.
 
 - **No implicit account linking** (`account.accountLinking.disableImplicitLinking: true`, exported as `ACCOUNT_OPTIONS`). By default Better Auth adds a new provider to an existing user when both report the same verified email, which makes an account only as strong as the weakest enabled provider (for example a provider without MFA next to a Cognito user pool that requires it). With the template default, a sign-in with a provider account that is not yet linked to the existing user of that email is refused: the callback redirects to `/login?error=account_not_linked` and the login page shows a short message.
-- **No ID-token sign-in** (`disableIdTokenSignIn: true` on `google`, `cognito` and `microsoft`). `/api/auth/sign-in/social` and `/api/auth/link-social` answer `404 ID_TOKEN_NOT_SUPPORTED` to a provider ID token sent in the request body. The login page uses the redirect (authorization code) flow, which is unaffected.
+- **No ID-token sign-in** (`disableIdTokenSignIn: true` on `google`, `cognito` and `microsoft`). `/api/auth/sign-in/social` answers `404 ID_TOKEN_NOT_SUPPORTED` to a provider ID token sent in the request body (and `/api/auth/link-social` is blocked over HTTP by default and enforces the same refusal if re-enabled). The login page uses the redirect (authorization code) flow, which is unaffected.
 
 **Failed callbacks.** The login form passes `errorCallbackURL: '/login'`, so a failed OAuth callback returns to the login page instead of Better Auth's own error page (which still answers a callback whose sign-in state is missing or invalid). The page shows the message above for `account_not_linked` and the generic "Sign-in failed." for any other code, and never renders the raw value. The code itself stays in the URL (`/login?error=<code>`, plus `error_description` when Better Auth sends one), which is the place to look when a sign-in has to be diagnosed.
 
@@ -119,9 +119,23 @@ Light keeps no auth database (Better Auth holds users in process memory), so the
 **Opting back in** is a project decision, made in `auth.ts`:
 
 - Restore Better Auth's default linking with `disableImplicitLinking: false` in `ACCOUNT_OPTIONS`. Linking on sign-in then requires a verified email both from the provider and on the existing user.
-- Or keep implicit linking off and let signed-in users link a provider explicitly with Better Auth's `authClient.linkSocial({ provider, callbackURL })`. The template ships no UI for it. Explicit linking requires the provider to report the same email as the signed-in user, and to report it as verified.
+- Or keep implicit linking off and let signed-in users link a provider explicitly with Better Auth's `authClient.linkSocial({ provider, callbackURL })`. The template ships no UI for it, and `/api/auth/link-social` is closed over HTTP by default, so opting in requires adding `/link-social` to the allowlist and removing it from `disabledPaths` in `auth.ts`. Explicit linking requires the provider to report the same email as the signed-in user, and to report it as verified.
 - `accountLinking.trustedProviders` (for example `['cognito']`) does not restrict linking, it loosens it: a listed provider may link without reporting the email as verified. While `disableImplicitLinking` is `true` it changes nothing for sign-in, but it still drops that verified-email check for explicit linking.
 - Re-enable ID-token sign-in for one provider by removing `disableIdTokenSignIn` from it in `buildSocialProviders`.
+
+## Auth Endpoints & Stored Provider Tokens
+
+Better Auth registers a wide surface of default HTTP endpoints under `/api/auth/*` (including token retrieval, session listing/revocation, account linking, and user mutation endpoints). `src/hooks.server.ts` and `src/lib/server/auth.ts` restrict this surface to an explicit allowlist and harden stored provider tokens:
+
+- **Allowed `/api/auth/*` HTTP endpoints** (checked in `src/hooks.server.ts` via `isAllowedAuthHttpPath` before calling `svelteKitHandler`):
+  - `POST /api/auth/sign-in/social`: starts the OAuth authorization code redirect flow from `/login`.
+  - `GET`/`POST /api/auth/callback/<provider>`: OAuth callback constrained to single-segment names of currently configured providers (`google`, `cognito`, `microsoft`).
+  - `GET /api/auth/error`: Better Auth's fallback error page when a callback arrives without valid sign-in state.
+  - `GET`/`POST /api/auth/get-session`: non-secret session summary for `better-auth/svelte` client helpers.
+  - `POST /api/auth/sign-in/email`: exposed **only** when `ENABLE_E2E_PASSWORD_AUTH=true`.
+- **Blocked by default (`404` JSON `{ "error": "Not Found" }` + security headers):** every other `/api/auth*` path — including `/get-access-token`, `/refresh-token`, `/account-info`, `/list-sessions`, `/link-social`, `/unlink-account`, `/update-user`, `/revoke-*`, `/delete-user*`, `/sign-out`, `/sign-up/email`, `/list-accounts`, `/ok`, parameterized routes like `/reset-password/:token`, and any new routes added by future Better Auth upgrades. Static non-allowlisted endpoints are also listed in Better Auth's `disabledPaths` as defense-in-depth, which does not affect server-side `auth.api.getSession`, `auth.api.signOut` (used by `POST /logout`), `auth.api.listUserAccounts`, or `auth.api.signUpEmail` (used for E2E seeding).
+- **Encrypted OAuth tokens (`account.encryptOAuthTokens: true`):** encrypts stored provider `accessToken` and `refreshToken` values at rest using `BETTER_AUTH_SECRET`.
+- **Stripped provider `idToken` (`databaseHooks.account.{create,update}.before`):** Better Auth does not encrypt `idToken` under `encryptOAuthTokens`, and none of the template's flows require the raw ID token after callback verification, so `idToken` is set to `null` before persisting any `account` row. Projects that later need an OIDC `id_token_hint` for RP-Initiated Logout can exclude only that `providerId` in `AUTH_DATABASE_HOOKS` (`src/lib/server/auth.ts`).
 
 ## Typecheck, Unit Tests & Production Build
 

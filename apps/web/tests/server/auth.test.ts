@@ -24,8 +24,10 @@ import { setAccountCookie } from 'better-auth/cookies';
 import { isEmailAllowed } from '#lib/server/allowlist.js';
 import {
 	ACCOUNT_OPTIONS,
+	AUTH_DATABASE_HOOKS,
 	buildAuthIpAddressHeaders,
 	buildCognitoLogoutUrl,
+	buildDisabledAuthPaths,
 	buildSharedAuthOptions,
 	buildSocialProviders,
 	getAuth,
@@ -628,10 +630,14 @@ describe('auth account linking and ID-token sign-in defaults', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('disables implicit account linking in the Better Auth options', async () => {
-		expect(ACCOUNT_OPTIONS).toEqual({ accountLinking: { disableImplicitLinking: true } });
+	it('disables implicit account linking and encrypts OAuth tokens in the Better Auth options', async () => {
+		expect(ACCOUNT_OPTIONS).toEqual({
+			encryptOAuthTokens: true,
+			accountLinking: { disableImplicitLinking: true }
+		});
 
 		const auth = await getAuth();
+		expect(auth.options.account?.encryptOAuthTokens).toBe(true);
 		expect(auth.options.account?.accountLinking?.disableImplicitLinking).toBe(true);
 	});
 
@@ -639,15 +645,16 @@ describe('auth account linking and ID-token sign-in defaults', () => {
 		// createAuth spreads these options into both instances, so the E2E server (bun:sqlite, which
 		// this runner may not have) carries the same account and provider defaults as production.
 		for (const enableE2ePasswordAuth of [false, true]) {
-			const shared = buildSharedAuthOptions(
-				makeConfig({
-					...VALID_GOOGLE,
-					...VALID_COGNITO,
-					...VALID_MICROSOFT,
-					enableE2ePasswordAuth
-				})
-			);
+			const config = makeConfig({
+				...VALID_GOOGLE,
+				...VALID_COGNITO,
+				...VALID_MICROSOFT,
+				enableE2ePasswordAuth
+			});
+			const shared = buildSharedAuthOptions(config);
 			expect(shared.account).toBe(ACCOUNT_OPTIONS);
+			expect(shared.databaseHooks).toBe(AUTH_DATABASE_HOOKS);
+			expect(shared.disabledPaths).toEqual(buildDisabledAuthPaths(config));
 			expect(shared.socialProviders?.google).toMatchObject({ disableIdTokenSignIn: true });
 			expect(shared.socialProviders?.cognito).toMatchObject({ disableIdTokenSignIn: true });
 			expect(shared.socialProviders?.microsoft).toMatchObject({ disableIdTokenSignIn: true });
@@ -688,15 +695,17 @@ describe('auth account linking and ID-token sign-in defaults', () => {
 		const auth = await getAuth();
 		const signedIn = await signInThroughCallback(auth, 'cognito');
 		expect(hasSessionCookie(signedIn)).toBe(true);
+		const signedInCookie = cookieHeader(signedIn);
 
 		for (const provider of ['google', 'cognito', 'microsoft'] as const) {
-			const response = await auth.handler(
+			// Over HTTP, `/api/auth/link-social` is disabled completely (404).
+			const httpResponse = await auth.handler(
 				new Request(`${APP_ORIGIN}/api/auth/link-social`, {
 					method: 'POST',
 					headers: {
 						'content-type': 'application/json',
 						origin: APP_ORIGIN,
-						cookie: cookieHeader(signedIn)
+						cookie: signedInCookie
 					},
 					body: JSON.stringify({
 						provider,
@@ -705,8 +714,23 @@ describe('auth account linking and ID-token sign-in defaults', () => {
 					})
 				})
 			);
-			expect(response.status).toBe(404);
-			expect(await response.json()).toMatchObject({ code: 'ID_TOKEN_NOT_SUPPORTED' });
+			expect(httpResponse.status).toBe(404);
+
+			// Defense-in-depth: even if a project re-enables `/link-social`, `disableIdTokenSignIn`
+			// still refuses client-submitted ID tokens.
+			await expect(
+				auth.api.linkSocialAccount({
+					headers: new Headers({ cookie: signedInCookie }),
+					body: {
+						provider,
+						callbackURL: '/',
+						idToken: { token: fakeIdToken({ sub: 'any', email, email_verified: true }) }
+					}
+				})
+			).rejects.toMatchObject({
+				status: 'NOT_FOUND',
+				body: { code: 'ID_TOKEN_NOT_SUPPORTED' }
+			});
 		}
 
 		const { internalAdapter } = await auth.$context;
