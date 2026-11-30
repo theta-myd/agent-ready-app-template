@@ -26,6 +26,9 @@ pub fn resolve_deep_link_navigation(deep_link: &Url, app_origin: &Url) -> Result
         ("auth", "/callback/cognito") | ("auth", "/callback/cognito/") => app_origin
             .join("/api/auth/callback/cognito")
             .map_err(|err| format!("Failed to construct auth callback URL: {err}"))?,
+        ("auth", "/callback/microsoft") | ("auth", "/callback/microsoft/") => app_origin
+            .join("/api/auth/callback/microsoft")
+            .map_err(|err| format!("Failed to construct auth callback URL: {err}"))?,
         ("open", raw_path) => {
             let relative = sanitize_relative_path(raw_path)?;
             app_origin
@@ -107,6 +110,23 @@ mod tests {
         assert_eq!(
             resolved_cognito.as_str(),
             "https://agent-ready-app-xyz.a.run.app/api/auth/callback/cognito?code=c1&state=s2"
+        );
+
+        let microsoft =
+            Url::parse("agentreadyapp://auth/callback/microsoft?code=m1&state=s3#frag").unwrap();
+        let resolved_microsoft = resolve_deep_link_navigation(&microsoft, &app_origin()).unwrap();
+        assert_eq!(
+            resolved_microsoft.as_str(),
+            "https://agent-ready-app-xyz.a.run.app/api/auth/callback/microsoft?code=m1&state=s3"
+        );
+
+        let microsoft_trailing =
+            Url::parse("agentreadyapp://auth/callback/microsoft/?code=m2&state=s4").unwrap();
+        let resolved_microsoft_trailing =
+            resolve_deep_link_navigation(&microsoft_trailing, &app_origin()).unwrap();
+        assert_eq!(
+            resolved_microsoft_trailing.as_str(),
+            "https://agent-ready-app-xyz.a.run.app/api/auth/callback/microsoft?code=m2&state=s4"
         );
 
         let unknown_provider = Url::parse("agentreadyapp://auth/callback/other?code=x").unwrap();

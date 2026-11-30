@@ -3,9 +3,15 @@ use url::Url;
 pub const DEFAULT_DEV_URL: &str = "http://localhost:5173";
 pub const APP_URL_ENV: &str = "APP_URL";
 pub const COGNITO_DOMAIN_ENV: &str = "COGNITO_DOMAIN";
+pub const MICROSOFT_AUTHORITY_ENV: &str = "MICROSOFT_AUTHORITY";
 pub const DEEP_LINK_SCHEME: &str = "agentreadyapp";
 
 const GOOGLE_OAUTH_HOSTS: &[&str] = &["accounts.google.com", "oauth2.googleapis.com"];
+const MICROSOFT_OAUTH_HOSTS: &[&str] = &[
+    "login.microsoftonline.com",
+    "login.live.com",
+    "login.microsoft.com",
+];
 
 /// Parses and validates the target web application URL (`http` or `https` with a host).
 pub fn parse_allowed_app_url(raw: &str) -> Result<Url, String> {
@@ -106,6 +112,62 @@ pub fn resolve_cognito_domain() -> Option<String> {
     None
 }
 
+/// Parses and normalizes an optional Microsoft Entra ID authority (`https://` origin or bare host).
+pub fn parse_microsoft_authority_host(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let candidate = if trimmed.contains("://") {
+        trimmed.to_string()
+    } else {
+        format!("https://{trimmed}")
+    };
+
+    let url = Url::parse(&candidate).ok()?;
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+
+    let host = url.host_str()?.to_ascii_lowercase();
+    if host.ends_with('.')
+        || host.contains("change_me")
+        || host.starts_with("your-microsoft")
+        || host.starts_with("your-entra")
+        || host.starts_with("your-tenant")
+        || !host.contains('.')
+    {
+        return None;
+    }
+
+    Some(host)
+}
+
+/// Resolves an optional custom Microsoft Entra ID authority host from runtime or compile-time env.
+pub fn resolve_microsoft_authority_host() -> Option<String> {
+    if let Ok(runtime_authority) = std::env::var(MICROSOFT_AUTHORITY_ENV) {
+        if let Some(parsed) = parse_microsoft_authority_host(&runtime_authority) {
+            return Some(parsed);
+        }
+    }
+
+    if let Some(compile_time_authority) = option_env!("MICROSOFT_AUTHORITY") {
+        if let Some(parsed) = parse_microsoft_authority_host(compile_time_authority) {
+            return Some(parsed);
+        }
+    }
+
+    None
+}
+
 fn is_valid_dns_label(label: &str) -> bool {
     !label.is_empty()
         && !label.starts_with('-')
@@ -171,23 +233,65 @@ pub fn is_cognito_oauth_url(url: &Url) -> bool {
     is_cognito_oauth_url_with_domain(url, resolve_cognito_domain().as_deref())
 }
 
-/// Returns true when the URL targets an external OAuth provider (Google or Cognito) that should
-/// open in the OS browser instead of the embedded WebView.
-pub fn is_external_oauth_url_with_domain(url: &Url, custom_cognito_domain: Option<&str>) -> bool {
-    is_google_oauth_url(url) || is_cognito_oauth_url_with_domain(url, custom_cognito_domain)
+/// Returns true when the URL targets Microsoft Entra ID (standard Workforce hosts or custom authority).
+pub fn is_microsoft_oauth_url_with_authority(url: &Url, custom_authority: Option<&str>) -> bool {
+    if url.scheme() != "https" || url.port().is_some() {
+        return false;
+    }
+
+    let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+
+    if MICROSOFT_OAUTH_HOSTS.contains(&host.as_str()) {
+        return true;
+    }
+
+    if let Some(allowed_custom) = custom_authority.and_then(parse_microsoft_authority_host) {
+        return host == allowed_custom;
+    }
+
+    false
 }
 
-/// Returns true when the URL targets an external OAuth provider (Google or Cognito).
+/// Returns true when the URL targets Microsoft Entra ID using env-configured `MICROSOFT_AUTHORITY`.
+pub fn is_microsoft_oauth_url(url: &Url) -> bool {
+    is_microsoft_oauth_url_with_authority(url, resolve_microsoft_authority_host().as_deref())
+}
+
+/// Returns true when the URL targets an external OAuth provider (Google, Cognito, or Microsoft)
+/// that should open in the OS browser instead of the embedded WebView.
+pub fn is_external_oauth_url_with_domains(
+    url: &Url,
+    custom_cognito_domain: Option<&str>,
+    custom_microsoft_authority: Option<&str>,
+) -> bool {
+    is_google_oauth_url(url)
+        || is_cognito_oauth_url_with_domain(url, custom_cognito_domain)
+        || is_microsoft_oauth_url_with_authority(url, custom_microsoft_authority)
+}
+
+/// Returns true when the URL targets an external OAuth provider (Google, Cognito, or default Microsoft).
+pub fn is_external_oauth_url_with_domain(url: &Url, custom_cognito_domain: Option<&str>) -> bool {
+    is_external_oauth_url_with_domains(url, custom_cognito_domain, None)
+}
+
+/// Returns true when the URL targets an external OAuth provider (Google, Cognito, or Microsoft).
 pub fn is_external_oauth_url(url: &Url) -> bool {
-    is_external_oauth_url_with_domain(url, resolve_cognito_domain().as_deref())
+    is_external_oauth_url_with_domains(
+        url,
+        resolve_cognito_domain().as_deref(),
+        resolve_microsoft_authority_host().as_deref(),
+    )
 }
 
 /// Returns true for URLs allowed to launch in the OS browser for OAuth sign-in.
-pub fn is_allowed_external_oauth_url_with_domain(
+pub fn is_allowed_external_oauth_url_with_domains(
     url: &Url,
     custom_cognito_domain: Option<&str>,
+    custom_microsoft_authority: Option<&str>,
 ) -> bool {
-    if is_external_oauth_url_with_domain(url, custom_cognito_domain) {
+    if is_external_oauth_url_with_domains(url, custom_cognito_domain, custom_microsoft_authority) {
         return true;
     }
 
@@ -197,8 +301,20 @@ pub fn is_allowed_external_oauth_url_with_domain(
 }
 
 /// Returns true for URLs allowed to launch in the OS browser for OAuth sign-in.
+pub fn is_allowed_external_oauth_url_with_domain(
+    url: &Url,
+    custom_cognito_domain: Option<&str>,
+) -> bool {
+    is_allowed_external_oauth_url_with_domains(url, custom_cognito_domain, None)
+}
+
+/// Returns true for URLs allowed to launch in the OS browser for OAuth sign-in.
 pub fn is_allowed_external_oauth_url(url: &Url) -> bool {
-    is_allowed_external_oauth_url_with_domain(url, resolve_cognito_domain().as_deref())
+    is_allowed_external_oauth_url_with_domains(
+        url,
+        resolve_cognito_domain().as_deref(),
+        resolve_microsoft_authority_host().as_deref(),
+    )
 }
 
 #[cfg(test)]
@@ -318,6 +434,64 @@ mod tests {
     }
 
     #[test]
+    fn identifies_microsoft_oauth_urls_and_custom_authority_strictly() {
+        let workforce = Url::parse(
+            "https://login.microsoftonline.com/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/oauth2/v2.0/authorize",
+        )
+        .unwrap();
+        let live = Url::parse("https://login.live.com/oauth20_authorize.srf").unwrap();
+        let ms = Url::parse("https://login.microsoft.com/common/oauth2/v2.0/authorize").unwrap();
+        let insecure =
+            Url::parse("http://login.microsoftonline.com/common/oauth2/v2.0/authorize").unwrap();
+        let custom_port =
+            Url::parse("https://login.microsoftonline.com:8443/common/oauth2/v2.0/authorize")
+                .unwrap();
+        let spoofed = Url::parse(
+            "https://login.microsoftonline.com.evil.example/common/oauth2/v2.0/authorize",
+        )
+        .unwrap();
+        let custom_ciam =
+            Url::parse("https://contoso.ciamlogin.com/tenant/oauth2/v2.0/authorize").unwrap();
+        let other_ciam =
+            Url::parse("https://evil.contoso.ciamlogin.com/tenant/oauth2/v2.0/authorize").unwrap();
+
+        assert!(is_microsoft_oauth_url_with_authority(&workforce, None));
+        assert!(is_microsoft_oauth_url_with_authority(&live, None));
+        assert!(is_microsoft_oauth_url_with_authority(&ms, None));
+        assert!(!is_microsoft_oauth_url_with_authority(&insecure, None));
+        assert!(!is_microsoft_oauth_url_with_authority(&custom_port, None));
+        assert!(!is_microsoft_oauth_url_with_authority(&spoofed, None));
+        assert!(!is_microsoft_oauth_url_with_authority(&custom_ciam, None));
+
+        assert!(is_microsoft_oauth_url_with_authority(
+            &custom_ciam,
+            Some("https://CONTOSO.CIAMLOGIN.COM/")
+        ));
+        assert!(!is_microsoft_oauth_url_with_authority(
+            &other_ciam,
+            Some("https://contoso.ciamlogin.com")
+        ));
+
+        assert_eq!(parse_microsoft_authority_host(""), None);
+        assert_eq!(
+            parse_microsoft_authority_host("http://contoso.ciamlogin.com"),
+            None
+        );
+        assert_eq!(
+            parse_microsoft_authority_host("https://contoso.ciamlogin.com/tenant"),
+            None
+        );
+        assert_eq!(
+            parse_microsoft_authority_host("https://your-tenant.ciamlogin.com"),
+            None
+        );
+        assert_eq!(
+            parse_microsoft_authority_host("https://contoso.ciamlogin.com/"),
+            Some("contoso.ciamlogin.com".to_string())
+        );
+    }
+
+    #[test]
     fn validates_external_oauth_launch_urls() {
         let better_auth = Url::parse("https://agent-ready-app.a.run.app/api/auth/sign-in/social")
             .expect("Better Auth URL should parse");
@@ -325,16 +499,31 @@ mod tests {
             Url::parse("https://my-app.auth.ap-northeast-1.amazoncognito.com/oauth2/authorize")
                 .unwrap();
         let custom_cognito = Url::parse("https://auth.example.com/oauth2/authorize").unwrap();
+        let microsoft =
+            Url::parse("https://login.microsoftonline.com/tenant/oauth2/v2.0/authorize").unwrap();
+        let custom_microsoft =
+            Url::parse("https://contoso.ciamlogin.com/tenant/oauth2/v2.0/authorize").unwrap();
         let arbitrary = Url::parse("https://example.com/evil").unwrap();
 
         assert!(is_allowed_external_oauth_url(&better_auth));
         assert!(is_allowed_external_oauth_url(&cognito));
+        assert!(is_allowed_external_oauth_url(&microsoft));
         assert!(is_allowed_external_oauth_url_with_domain(
             &custom_cognito,
             Some("auth.example.com")
         ));
         assert!(!is_allowed_external_oauth_url_with_domain(
             &custom_cognito,
+            None
+        ));
+        assert!(is_allowed_external_oauth_url_with_domains(
+            &custom_microsoft,
+            None,
+            Some("https://contoso.ciamlogin.com")
+        ));
+        assert!(!is_allowed_external_oauth_url_with_domains(
+            &custom_microsoft,
+            None,
             None
         ));
         assert!(!is_allowed_external_oauth_url(&arbitrary));
