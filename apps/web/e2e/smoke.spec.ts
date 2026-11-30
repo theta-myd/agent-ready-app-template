@@ -27,7 +27,7 @@ function expectedArchitecture(): Architecture {
 	}
 	const raw =
 		process.env.ARCHITECTURE_VARIANT?.trim() || envFileValue('ARCHITECTURE_VARIANT') || '';
-	return raw.toLowerCase() === 'standard' ? 'standard' : 'light';
+	return raw.trim().toLowerCase() === 'standard' ? 'standard' : 'light';
 }
 
 const ARCHITECTURE = expectedArchitecture();
@@ -49,7 +49,7 @@ test.describe(`${ARCHITECTURE_TITLE} architecture smoke tests`, () => {
 		// Each architecture reports its own fields (`BackendHealthResponse` in src/lib/server/types.ts).
 		if (ARCHITECTURE === 'light') {
 			expect(Object.keys(body).sort()).toEqual(['architecture', 'firestore', 'status']);
-			expect(typeof body.firestore).toBe('string');
+			expect(['emulator', 'cloud', 'unconfigured']).toContain(body.firestore);
 		} else {
 			expect(Object.keys(body).sort()).toEqual(['api', 'architecture', 'authDb', 'status']);
 			expect(['configured', 'unconfigured']).toContain(body.api);
