@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-11-30
+
+Hardens the Tauri desktop WebView trust boundary ([GHSA-3pcr-x8h5-xm33](https://github.com/theta-mynd/agent-ready-app-template/security/advisories/GHSA-3pcr-x8h5-xm33), `f0d411d`), ends Amazon Cognito Managed Login sessions on sign-out ([#144](https://github.com/theta-mynd/agent-ready-app-template/pull/144)), and lists all supported clouds in the `arat-feedback` skill template ([#142](https://github.com/theta-mynd/agent-ready-app-template/pull/142)).
+
+### Security
+
+- **Tauri Desktop WebView Trust Boundary (`apps/desktop/`):**
+  - Hardened the Tauri shell to resolve [GHSA-3pcr-x8h5-xm33](https://github.com/theta-mynd/agent-ready-app-template/security/advisories/GHSA-3pcr-x8h5-xm33) (`f0d411d`, reported and fixed by `@t-devinec`): removed wildcard remote IPC capabilities (`http://localhost:5173/*`, `https://*.run.app/*`) and unused custom commands (`get_app_target`, `start_os_browser_oauth`), restricted in-window navigation strictly to the `APP_URL` origin (plus opt-in `EXTRA_IN_WINDOW_ORIGINS`) and the startup-only bundled setup page, routed external `http(s)` and `target="_blank"`/`window.open()` requests through rate-limited OS browser hand-offs with `NewWindowResponse::Deny`, replaced `"csp": null` with a restrictive CSP (`public/setup.css`), refused non-loopback plain `http://` `APP_URL` values in release builds, and documented the trust boundary and opt-back-in steps in `apps/desktop/README.md`.
+
+### Fixed
+
+- **Amazon Cognito Sign-Out (`apps/web/`, [#129](https://github.com/theta-mynd/agent-ready-app-template/issues/129), [#144](https://github.com/theta-mynd/agent-ready-app-template/pull/144)):**
+  - Added `POST /logout` to end the Cognito Managed Login session (redirecting to `https://<COGNITO_DOMAIN>/logout` with server-configured `logout_uri`) across both Light stateless cookies and Standard/E2E database sessions, allowed `/logout` for unauthorized users, updated CSP `form-action`, and switched sign-out buttons to native form POSTs.
+- **Scaffold Feedback Skill (`scripts/`, [#139](https://github.com/theta-mynd/agent-ready-app-template/issues/139), [#142](https://github.com/theta-mynd/agent-ready-app-template/pull/142)):**
+  - Updated `scripts/upstream-feedback.ts` so the generated `arat-feedback` skill lists all supported clouds (`gcp` / `aws` / `azure`) and IaC stacks (Terraform / AWS CDK / Azure Bicep).
+
 ## [0.6.1] - 2026-11-30
 
 Hardens Better Auth authentication defaults in `apps/web` to resolve [GHSA-pw2f-fppc-vwj4](https://github.com/theta-mynd/agent-ready-app-template/security/advisories/GHSA-pw2f-fppc-vwj4) (`8065787`).
@@ -172,7 +188,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.0...v0.5.1

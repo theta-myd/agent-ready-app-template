@@ -161,9 +161,8 @@ export function buildSocialProviders(
 
 /**
  * Post-logout return path for Cognito Managed Login.
- * Must stay identical to `COGNITO_LOGOUT_PATH` in
- * `infra/aws/light/lib/constructs/cognito-client.ts` and
- * `infra/aws/standard/lib/constructs/cognito-client.ts`.
+ * Must stay identical to `COGNITO_LOGOUT_PATH` in the AWS CDK Cognito client
+ * construct (`infra/aws/{light,standard}/lib/constructs/cognito-client.ts`).
  */
 export const COGNITO_LOGOUT_RETURN_PATH = '/login';
 
