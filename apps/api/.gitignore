@@ -9,6 +9,9 @@ target/
 *.p12
 *.pfx
 *.pem
+*credentials*.json
+*-sa-key.json
+*service-account*.json
 # Public AWS RDS CA bundle shipped with the template (not a secret)
 !certs/rds-global-bundle.pem
 

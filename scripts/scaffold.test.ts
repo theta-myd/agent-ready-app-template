@@ -158,11 +158,23 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				'src/lib/paraglide/',
 				'.env',
 				'!.env.example',
+				'*credentials*.json',
+				'*-sa-key.json',
+				'*service-account*.json',
 				'!certs/rds-global-bundle.pem'
 			]) {
 				expect(webIgnore.split('\n')).toContain(pattern);
 			}
-			expect(readFileSync(join(destDir, 'infra/.gitignore'), 'utf8')).toContain('*.tfstate');
+			const gcpInfraIgnore = readFileSync(join(destDir, 'infra/.gitignore'), 'utf8').split('\n');
+			for (const pattern of [
+				'*.tfstate',
+				'*credentials*.json',
+				'*-sa-key.json',
+				'*service-account*.json',
+				'.DS_Store'
+			]) {
+				expect(gcpInfraIgnore).toContain(pattern);
+			}
 			expect(existsSync(join(destDir, '.gitignore'))).toBe(false);
 
 			// desktop, CI, extra docs NOT placed
@@ -215,7 +227,10 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-light.yml'))).toBe(true);
 			expect(existsSync(join(destDir, 'apps/web/.gitignore'))).toBe(true);
-			expect(readFileSync(join(destDir, 'infra/.gitignore'), 'utf8')).toContain('cdk.out/');
+			const awsLightInfraIgnore = readFileSync(join(destDir, 'infra/.gitignore'), 'utf8').split('\n');
+			for (const pattern of ['cdk.out/', '.env', '!.env.example', '.DS_Store']) {
+				expect(awsLightInfraIgnore).toContain(pattern);
+			}
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp.yml'))).toBe(false);
@@ -260,6 +275,11 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(readFileSync(join(destDir, 'infra/lib/config.ts'), 'utf8')).toContain(
 				"prefix: 'demo-aws-saas-dev'"
 			);
+			expect(existsSync(join(destDir, 'apps/web/.gitignore'))).toBe(true);
+			const awsStdInfraIgnore = readFileSync(join(destDir, 'infra/.gitignore'), 'utf8').split('\n');
+			for (const pattern of ['cdk.out/', '.env', '!.env.example', '.DS_Store']) {
+				expect(awsStdInfraIgnore).toContain(pattern);
+			}
 			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-standard.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
@@ -386,16 +406,17 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, 'docs/adr/index.md'))).toBe(true);
 			expect(existsSync(join(destDir, 'GEMINI.md'))).toBe(true);
 			expect(readFileSync(join(destDir, 'CLAUDE.md'), 'utf8').startsWith('@AGENTS.md\n')).toBe(true);
-			expect(readFileSync(join(destDir, 'apps/api/.gitignore'), 'utf8').split('\n')).toContain(
-				'target/'
-			);
-			expect(readFileSync(join(destDir, 'apps/api/.gitignore'), 'utf8').split('\n')).toContain(
-				'!certs/rds-global-bundle.pem'
-			);
+			const apiIgnore = readFileSync(join(destDir, 'apps/api/.gitignore'), 'utf8').split('\n');
+			expect(apiIgnore).toContain('target/');
+			expect(apiIgnore).toContain('*-sa-key.json');
+			expect(apiIgnore).toContain('!certs/rds-global-bundle.pem');
 			expect(
 				readFileSync(join(destDir, 'apps/desktop/.gitignore'), 'utf8').split('\n')
 			).toContain('src-tauri/target/');
-			expect(readFileSync(join(destDir, 'infra/.gitignore'), 'utf8')).toContain('*.tfstate');
+			const gcpStdInfraIgnore = readFileSync(join(destDir, 'infra/.gitignore'), 'utf8').split('\n');
+			expect(gcpStdInfraIgnore).toContain('*.tfstate');
+			expect(gcpStdInfraIgnore).toContain('*-sa-key.json');
+			expect(gcpStdInfraIgnore).toContain('.DS_Store');
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}
