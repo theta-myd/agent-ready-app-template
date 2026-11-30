@@ -367,52 +367,258 @@ function isDirectorySelected(relDir: string, selectedEntries: ReadonlySet<string
 interface ParsedDependabotBlock {
 	text: string;
 	ecosystem: string | null;
-	directory: string | null;
+	/** Normalized `directory` / `directories` values; empty when they could not be read. */
+	directories: string[];
 }
 
 interface ParsedDependabotConfig {
+	/** Everything up to and including the `updates:` line. */
 	header: string;
+	/** Indentation of the `-` that starts each update entry (null when the list is empty). */
+	itemIndent: string | null;
 	blocks: ParsedDependabotBlock[];
+	/** Raw text before the end of the `updates` list, trailing whitespace removed. */
+	head: string;
+	/** Top-level content that follows the `updates` list (for example `registries:`). */
+	trailer: string;
 }
 
-function parseDependabotConfig(content: string): ParsedDependabotConfig | null {
-	const updatesMarker = /^updates:\s*$/m;
-	const match = updatesMarker.exec(content);
-	if (!match) {
+export interface DependabotMergePlan {
+	/** Merged file content, or null when the existing file cannot be merged safely. */
+	content: string | null;
+	/** `<ecosystem> <directory>` labels of the template entries that are not in the existing file. */
+	missing: string[];
+}
+
+function leadingSpaces(line: string): number | null {
+	const match = /^[ \t]*/.exec(line);
+	const indent = match ? match[0] : '';
+	return indent.includes('\t') ? null : indent.length;
+}
+
+function isBlankOrComment(line: string): boolean {
+	return /^\s*(#.*)?$/.test(line);
+}
+
+function parseYamlScalar(raw: string): string | null {
+	const value = raw.trim();
+	const quoted = /^(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$/.exec(value);
+	if (quoted) {
+		return quoted[1] ?? quoted[2] ?? '';
+	}
+	const plain = value.replace(/\s+#.*$/, '').trim();
+	if (!plain || /^[&*!|>{[%@`"'#]/.test(plain)) {
+		return null;
+	}
+	return plain;
+}
+
+function normalizeDependabotDirectory(directory: string): string {
+	const withLeadingSlash = directory.startsWith('/') ? directory : `/${directory}`;
+	const withoutTrailingSlash = withLeadingSlash.replace(/\/+$/, '');
+	return withoutTrailingSlash || '/';
+}
+
+function parseDependabotBlock(lines: string[], itemIndent: number): ParsedDependabotBlock {
+	const text = lines.join('\n');
+	const unknown: ParsedDependabotBlock = { text, ecosystem: null, directories: [] };
+
+	const firstIndex = lines.findIndex((line) => !isBlankOrComment(line));
+	if (firstIndex === -1) return unknown;
+	const first = lines[firstIndex];
+	const marker = /^-([ ]*)/.exec(first.slice(itemIndent));
+	if (!marker) return unknown;
+
+	// Rewrite `- key: value` as `  key: value` so every key of the entry sits at one column.
+	const entryLines = lines.slice(firstIndex);
+	entryLines[0] = `${' '.repeat(itemIndent + marker[0].length)}${first.slice(itemIndent + marker[0].length)}`;
+
+	let keyColumn: number | null = null;
+	let ecosystem: string | null = null;
+	let directories: string[] | null = null;
+
+	for (let i = 0; i < entryLines.length; i += 1) {
+		const line = entryLines[i];
+		if (isBlankOrComment(line)) continue;
+		const indent = leadingSpaces(line);
+		if (indent === null) return unknown;
+		keyColumn ??= indent;
+		if (indent !== keyColumn) continue;
+
+		const keyMatch = /^([A-Za-z0-9_-]+):(?:[ \t]+(.*))?$/.exec(line.slice(indent));
+		if (!keyMatch) continue;
+		const key = keyMatch[1];
+		const rawValue = (keyMatch[2] ?? '').trim();
+
+		if (key === 'package-ecosystem') {
+			ecosystem = parseYamlScalar(rawValue);
+		} else if (key === 'directory') {
+			const value = parseYamlScalar(rawValue);
+			directories = value === null ? [] : [value];
+		} else if (key === 'directories') {
+			const values: Array<string | null> = [];
+			const flow = /^\[(.*)\]\s*(?:#.*)?$/.exec(rawValue);
+			if (flow) {
+				for (const part of flow[1].split(',')) {
+					if (part.trim()) values.push(parseYamlScalar(part));
+				}
+			} else if (!rawValue || rawValue.startsWith('#')) {
+				for (let j = i + 1; j < entryLines.length; j += 1) {
+					const next = entryLines[j];
+					if (isBlankOrComment(next)) continue;
+					const nextIndent = leadingSpaces(next);
+					if (nextIndent === null || nextIndent < keyColumn) break;
+					const item = /^-[ ]+(.*)$/.exec(next.slice(nextIndent));
+					if (!item) {
+						if (nextIndent > keyColumn) values.push(null);
+						break;
+					}
+					values.push(parseYamlScalar(item[1]));
+				}
+			} else {
+				values.push(null);
+			}
+			directories = values.every((value): value is string => value !== null) ? values : [];
+		}
+	}
+
+	if (!ecosystem || !directories || directories.length === 0) {
+		return unknown;
+	}
+	return { text, ecosystem, directories: directories.map(normalizeDependabotDirectory) };
+}
+
+function parseDependabotConfig(rawContent: string): ParsedDependabotConfig | null {
+	const lines = rawContent.replace(/\r\n/g, '\n').split('\n');
+	const updatesIndex = lines.findIndex((line) => /^updates:[ \t]*(#.*)?$/.test(line));
+	if (updatesIndex === -1) {
 		return null;
 	}
 
-	const headerEnd = match.index + match[0].length;
-	const header = content.slice(0, headerEnd);
-	const body = content.slice(headerEnd).replace(/^\r?\n/, '');
-	if (!body.trim()) {
-		return { header, blocks: [] };
+	// The list ends where the next top-level key starts; comments right above that key stay with it.
+	let endIndex = lines.length;
+	for (let i = updatesIndex + 1; i < lines.length; i += 1) {
+		if (/^[^\s#-]/.test(lines[i])) {
+			endIndex = i;
+			break;
+		}
+	}
+	while (endIndex - 1 > updatesIndex && /^(\s*|#.*)$/.test(lines[endIndex - 1])) {
+		endIndex -= 1;
 	}
 
-	const rawBlocks = body.split(/\r?\n(?=[ \t]*-\s+package-ecosystem:)/);
-	const blocks: ParsedDependabotBlock[] = [];
+	const header = lines.slice(0, updatesIndex + 1).join('\n');
+	const head = lines.slice(0, endIndex).join('\n').replace(/\s+$/, '');
+	const trailer = lines.slice(endIndex).join('\n').replace(/\s+$/, '');
 
-	for (const rawBlock of rawBlocks) {
-		const text = rawBlock.trimEnd();
-		if (!text.trim()) continue;
-		const ecoMatch = text.match(/^\s*-\s+package-ecosystem:\s*["']?([^"'\r\n]+?)["']?\s*$/m);
-		const dirMatch = text.match(/^\s*directory:\s*["']?([^"'\r\n]+?)["']?\s*$/m);
-		blocks.push({
-			text,
-			ecosystem: ecoMatch ? ecoMatch[1].trim() : null,
-			directory: dirMatch ? dirMatch[1].trim() : null
-		});
+	const body = lines.slice(updatesIndex + 1, endIndex);
+	let itemIndent: number | null = null;
+	const groups: string[][] = [];
+	let pending: string[] = [];
+
+	for (const line of body) {
+		if (isBlankOrComment(line)) {
+			pending.push(line);
+			continue;
+		}
+		const indent = leadingSpaces(line);
+		if (indent === null) return null;
+		if (itemIndent === null) {
+			if (!/^-(?: |$)/.test(line.slice(indent))) return null;
+			itemIndent = indent;
+		}
+		if (indent === itemIndent && /^-(?: |$)/.test(line.slice(indent))) {
+			// Comments directly above an entry belong to that entry.
+			groups.push([...pending, line]);
+			pending = [];
+			continue;
+		}
+		if (indent <= itemIndent) return null;
+		groups[groups.length - 1].push(...pending, line);
+		pending = [];
 	}
 
-	return { header, blocks };
+	const blocks = groups.map((group) => {
+		while (group.length > 0 && !group[0].trim()) group.shift();
+		while (group.length > 0 && !group[group.length - 1].trim()) group.pop();
+		return parseDependabotBlock(group, itemIndent ?? 0);
+	});
+
+	return {
+		header,
+		itemIndent: itemIndent === null ? null : ' '.repeat(itemIndent),
+		blocks,
+		head,
+		trailer
+	};
 }
 
-function dependabotEntryKey(block: ParsedDependabotBlock): string | null {
-	if (!block.ecosystem || !block.directory) {
-		return null;
+function dependabotDirectoryCovers(pattern: string, directory: string): boolean {
+	if (!pattern.includes('*')) {
+		return pattern === directory;
 	}
-	const normalizedDir = block.directory.startsWith('/') ? block.directory : `/${block.directory}`;
-	return `${block.ecosystem.toLowerCase()}::${normalizedDir}`;
+	const source = pattern
+		.split(/(\*\*|\*)/)
+		.map((part) =>
+			part === '**' ? '.*' : part === '*' ? '[^/]*' : part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+		)
+		.join('');
+	return new RegExp(`^${source}$`).test(directory);
+}
+
+function reindentDependabotBlock(text: string, fromIndent: string, toIndent: string): string {
+	if (fromIndent === toIndent) return text;
+	return text
+		.split('\n')
+		.map((line) => {
+			if (!line.trim()) return '';
+			return line.startsWith(fromIndent)
+				? `${toIndent}${line.slice(fromIndent.length)}`
+				: `${toIndent}${line.trimStart()}`;
+		})
+		.join('\n');
+}
+
+type YamlParser = (input: string) => unknown;
+
+function getYamlParser(): YamlParser | null {
+	const yaml = (globalThis as { Bun?: { YAML?: { parse?: YamlParser } } }).Bun?.YAML;
+	return yaml && typeof yaml.parse === 'function'
+		? (input) => (yaml.parse as YamlParser)(input)
+		: null;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Last line of defence for a merge: the result must still be valid YAML, keep everything the
+ * existing file had, and gain exactly the appended entries. Runtimes without a YAML parser
+ * rely on the structural checks in `parseDependabotConfig` alone.
+ */
+function isLosslessDependabotMerge(existing: string, merged: string, added: number): boolean {
+	const parse = getYamlParser();
+	if (!parse) return true;
+	try {
+		const before = parse(existing);
+		const after = parse(merged);
+		if (!isPlainRecord(before) || !isPlainRecord(after)) return false;
+		const beforeUpdates = before.updates ?? [];
+		const afterUpdates = after.updates;
+		if (!Array.isArray(beforeUpdates) || !Array.isArray(afterUpdates)) return false;
+		if (afterUpdates.length !== beforeUpdates.length + added) return false;
+		if (
+			JSON.stringify(afterUpdates.slice(0, beforeUpdates.length)) !== JSON.stringify(beforeUpdates)
+		) {
+			return false;
+		}
+		const withoutUpdates = (doc: Record<string, unknown>) =>
+			JSON.stringify(Object.entries(doc).filter(([key]) => key !== 'updates'));
+		return withoutUpdates(after) === withoutUpdates(before);
+	} catch {
+		return false;
+	}
 }
 
 export function filterDependabotConfigForStaging(
@@ -428,51 +634,87 @@ export function filterDependabotConfigForStaging(
 	const keptBlocks: string[] = [];
 
 	for (const block of parsed.blocks) {
-		if (!block.directory || block.directory === '/') {
+		if (block.directories.length === 0 || block.directories.includes('/')) {
 			keptBlocks.push(block.text);
 			continue;
 		}
-		const relDir = block.directory.replace(/^\/+/, '');
-		if (isDirectorySelected(relDir, selectedEntries) && existsSync(join(stagingDir, relDir))) {
+		const keep = block.directories.some((directory) => {
+			const relDir = directory.replace(/^\/+/, '');
+			return isDirectorySelected(relDir, selectedEntries) && existsSync(join(stagingDir, relDir));
+		});
+		if (keep) {
 			keptBlocks.push(block.text);
 		}
 	}
 
-	return `${parsed.header}\n${keptBlocks.join('\n\n')}\n`;
+	const trailer = parsed.trailer ? `\n${parsed.trailer}\n` : '';
+	return `${parsed.header}\n${keptBlocks.join('\n\n')}\n${trailer}`;
 }
 
-export function mergeDependabotConfigs(existing: string, incoming: string): string | null {
-	const parsedExisting = parseDependabotConfig(existing);
+/**
+ * Plans how to add the template's update entries to an existing `.github/dependabot.yml`.
+ * Entries are compared by ecosystem and directory, existing entries are left as written,
+ * and new entries are inserted at the end of the `updates` list using the file's own
+ * indentation. `content` is null when the file's shape is not understood well enough to
+ * edit it without risk; `missing` then lists what to add by hand.
+ */
+export function planDependabotMerge(existing: string, incoming: string): DependabotMergePlan {
 	const parsedIncoming = parseDependabotConfig(incoming);
-	if (!parsedExisting || !parsedIncoming) {
-		return null;
+	if (!parsedIncoming || parsedIncoming.blocks.some((block) => !block.ecosystem)) {
+		return { content: null, missing: [] };
+	}
+	const describe = (block: ParsedDependabotBlock) =>
+		`${block.ecosystem} ${block.directories.join(', ')}`;
+
+	const parsedExisting = parseDependabotConfig(existing);
+	if (!parsedExisting || parsedExisting.blocks.some((block) => !block.ecosystem)) {
+		return { content: null, missing: parsedIncoming.blocks.map(describe) };
 	}
 
-	const existingKeys = new Set<string>();
-	for (const block of parsedExisting.blocks) {
-		const key = dependabotEntryKey(block);
-		if (key) {
-			existingKeys.add(key);
-		}
-	}
+	const covered = parsedExisting.blocks.map((block) => ({
+		ecosystem: (block.ecosystem as string).toLowerCase(),
+		directories: block.directories
+	}));
+	const isCovered = (ecosystem: string, directory: string) =>
+		covered.some(
+			(entry) =>
+				entry.ecosystem === ecosystem &&
+				entry.directories.some((pattern) => dependabotDirectoryCovers(pattern, directory))
+		);
 
-	const missingBlocks: string[] = [];
+	const missingBlocks: ParsedDependabotBlock[] = [];
 	for (const block of parsedIncoming.blocks) {
-		const key = dependabotEntryKey(block);
-		if (!key || !existingKeys.has(key)) {
-			missingBlocks.push(block.text);
-			if (key) {
-				existingKeys.add(key);
-			}
-		}
+		const ecosystem = (block.ecosystem as string).toLowerCase();
+		if (block.directories.every((directory) => isCovered(ecosystem, directory))) continue;
+		missingBlocks.push(block);
+		covered.push({ ecosystem, directories: block.directories });
 	}
 
 	if (missingBlocks.length === 0) {
-		return existing;
+		return { content: existing, missing: [] };
+	}
+	const missing = missingBlocks.map(describe);
+
+	const fromIndent = parsedIncoming.itemIndent ?? '';
+	const toIndent = parsedExisting.itemIndent ?? fromIndent;
+	const appended = missingBlocks
+		.map((block) => reindentDependabotBlock(block.text, fromIndent, toIndent))
+		.join('\n\n');
+	const separator = parsedExisting.blocks.length === 0 ? '\n' : '\n\n';
+	const trailer = parsedExisting.trailer ? `\n${parsedExisting.trailer}\n` : '';
+	let merged = `${parsedExisting.head}${separator}${appended}\n${trailer}`;
+	if (existing.includes('\r\n')) {
+		merged = merged.replace(/\n/g, '\r\n');
 	}
 
-	const trimmedExisting = existing.replace(/\s+$/, '');
-	return `${trimmedExisting}\n\n${missingBlocks.join('\n\n')}\n`;
+	if (!isLosslessDependabotMerge(existing, merged, missingBlocks.length)) {
+		return { content: null, missing };
+	}
+	return { content: merged, missing };
+}
+
+export function mergeDependabotConfigs(existing: string, incoming: string): string | null {
+	return planDependabotMerge(existing, incoming).content;
 }
 
 function createPreparedStagingTree(options: ScaffoldOptions): string {
@@ -616,24 +858,26 @@ function planDependabotAction(
 	}
 
 	const existing = readFileSync(destPath, 'utf8');
-	const merged = mergeDependabotConfigs(existing, stagedContent);
-	if (merged === null) {
+	const plan = planDependabotMerge(existing, stagedContent);
+	if (plan.content === null) {
+		const entries = plan.missing.length > 0 ? `: ${plan.missing.join('; ')}` : '';
 		return {
 			kind: 'skip',
 			relPath,
 			srcPath: stagedPath,
+			detail: `could not merge automatically; add these update entries by hand if they are missing${entries}`,
 			destPath
 		};
 	}
-	if (merged === existing) {
+	if (plan.content === existing) {
 		return null;
 	}
 
 	return {
 		kind: 'update',
 		relPath,
-		content: merged,
-		detail: 'merge missing Dependabot update entries',
+		content: plan.content,
+		detail: `merge missing Dependabot update entries: ${plan.missing.join('; ')}`,
 		destPath
 	};
 }
@@ -930,7 +1174,9 @@ function groupPreviewLines(actions: PlannedCopyAction[]): string[] {
 		} else if (action.kind === 'overwrite') {
 			lines.push(`  [OVERWRITE] ${action.relPath}`);
 		} else if (action.kind === 'skip') {
-			lines.push(`  [SKIP]      ${action.relPath} (already exists; pass --force to overwrite)`);
+			lines.push(
+				`  [SKIP]      ${action.relPath} (already exists; ${action.detail ?? 'pass --force to overwrite'})`
+			);
 		}
 	}
 

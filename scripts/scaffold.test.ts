@@ -14,6 +14,7 @@ import {
 	filterDependabotConfigForStaging,
 	mergeDependabotConfigs,
 	parseScaffoldArgs,
+	planDependabotMerge,
 	runScaffold,
 	validateTarget
 } from './scaffold.ts';
@@ -174,6 +175,201 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		} finally {
 			rmSync(stagingDir, { recursive: true, force: true });
 		}
+	});
+
+	describe('merging into a hand-written .github/dependabot.yml', () => {
+		const incoming = [
+			'version: 2',
+			'updates:',
+			'  - package-ecosystem: "github-actions"',
+			'    directory: "/"',
+			'    schedule:',
+			'      interval: "weekly"',
+			'',
+			'  - package-ecosystem: "npm"',
+			'    directory: "/apps/desktop"',
+			'    schedule:',
+			'      interval: "weekly"',
+			''
+		].join('\n');
+
+		type DependabotDoc = {
+			updates: Array<Record<string, unknown>>;
+			[key: string]: unknown;
+		};
+		const parseYaml = (text: string) => Bun.YAML.parse(text) as DependabotDoc;
+		const entries = (doc: DependabotDoc) =>
+			doc.updates.map((update) => [
+				update['package-ecosystem'],
+				update.directory ?? update.directories
+			]);
+
+		it('re-indents appended entries to match a list written without indentation', () => {
+			const existing = [
+				'version: 2',
+				'updates:',
+				'- package-ecosystem: github-actions',
+				'  directory: /',
+				'  schedule:',
+				'    interval: weekly',
+				''
+			].join('\n');
+
+			const plan = planDependabotMerge(existing, incoming);
+			expect(plan.missing).toEqual(['npm /apps/desktop']);
+			expect(plan.content?.startsWith(existing)).toBe(true);
+			expect(plan.content).toContain(
+				'\n- package-ecosystem: "npm"\n  directory: "/apps/desktop"\n'
+			);
+			expect(entries(parseYaml(plan.content as string))).toEqual([
+				['github-actions', '/'],
+				['npm', '/apps/desktop']
+			]);
+			expect(mergeDependabotConfigs(plan.content as string, incoming)).toBe(plan.content);
+		});
+
+		it('inserts entries before top-level keys that follow the updates list', () => {
+			const existing = [
+				'version: 2',
+				'updates:',
+				'    - package-ecosystem: "github-actions"',
+				'      directory: "/"',
+				'      schedule:',
+				'        interval: "weekly"',
+				'',
+				'# private registry used by the npm entries',
+				'registries:',
+				'  npm-private:',
+				'    type: npm-registry',
+				'    url: https://npm.example.com',
+				''
+			].join('\n');
+
+			const merged = mergeDependabotConfigs(existing, incoming) as string;
+			const doc = parseYaml(merged);
+			expect(Object.keys(doc)).toEqual(['version', 'updates', 'registries']);
+			expect(entries(doc)).toEqual([
+				['github-actions', '/'],
+				['npm', '/apps/desktop']
+			]);
+			expect(doc.registries).toEqual(parseYaml(existing).registries);
+			expect(merged).toContain(
+				'\n    - package-ecosystem: "npm"\n      directory: "/apps/desktop"\n'
+			);
+			expect(merged.indexOf('/apps/desktop')).toBeLessThan(merged.indexOf('# private registry'));
+			expect(mergeDependabotConfigs(merged, incoming)).toBe(merged);
+		});
+
+		it('treats directories lists, globs, trailing slashes, and ecosystem case as existing entries', () => {
+			const shapes = [
+				['  - package-ecosystem: "npm"', '    directories:', '      - "/apps/desktop"'],
+				[
+					'  - package-ecosystem: npm',
+					'    directories:',
+					'    - /apps/web',
+					'    - /apps/desktop/'
+				],
+				['  - package-ecosystem: "npm"', '    directories: ["/apps/web", \'/apps/desktop\']'],
+				['  - package-ecosystem: "npm"', '    directories:', '      - "/apps/*"'],
+				['  - package-ecosystem: "NPM"', '    directory: "apps/desktop/" # desktop shell'],
+				['  -', '    directory: "/apps/desktop"', '    package-ecosystem: "npm"']
+			];
+
+			for (const shape of shapes) {
+				const existing = [
+					'version: 2',
+					'updates:',
+					'  - package-ecosystem: "github-actions"',
+					'    directory: "/"',
+					'    schedule:',
+					'      interval: "weekly"',
+					...shape,
+					'    schedule:',
+					'      interval: "daily"',
+					''
+				].join('\n');
+				expect(planDependabotMerge(existing, incoming)).toEqual({ content: existing, missing: [] });
+			}
+		});
+
+		it('still adds an entry when only another ecosystem covers the directory', () => {
+			const existing = [
+				'version: 2',
+				'updates:',
+				'  - package-ecosystem: "github-actions"',
+				'    directory: "/"',
+				'    schedule:',
+				'      interval: "weekly"',
+				'  - package-ecosystem: "cargo"',
+				'    directory: "/apps/desktop"',
+				'    schedule:',
+				'      interval: "weekly"',
+				''
+			].join('\n');
+
+			const merged = mergeDependabotConfigs(existing, incoming) as string;
+			expect(entries(parseYaml(merged))).toEqual([
+				['github-actions', '/'],
+				['cargo', '/apps/desktop'],
+				['npm', '/apps/desktop']
+			]);
+		});
+
+		it('keeps CRLF line endings', () => {
+			const existing = [
+				'version: 2',
+				'updates:',
+				'  - package-ecosystem: "github-actions"',
+				'    directory: "/"',
+				'    schedule:',
+				'      interval: "weekly"',
+				''
+			].join('\r\n');
+
+			const merged = mergeDependabotConfigs(existing, incoming) as string;
+			expect(merged.startsWith(existing)).toBe(true);
+			expect(merged.replace(/\r\n/g, '')).not.toContain('\n');
+			expect(entries(parseYaml(merged))).toHaveLength(2);
+		});
+
+		it('declines to edit shapes it cannot read and reports the template entries instead', () => {
+			const unreadable = [
+				'version: 2\nupdates: []\n',
+				'version: 2\nupdates:\n  - { package-ecosystem: npm, directory: /apps/web }\n',
+				[
+					'version: 2',
+					'defaults: &defaults',
+					'  directory: /',
+					'updates:',
+					'  - package-ecosystem: github-actions',
+					'    <<: *defaults',
+					''
+				].join('\n'),
+				'version: 2\nupdates:\n\t- package-ecosystem: npm\n\t  directory: /\n'
+			];
+
+			for (const existing of unreadable) {
+				expect(planDependabotMerge(existing, incoming)).toEqual({
+					content: null,
+					missing: ['github-actions /', 'npm /apps/desktop']
+				});
+			}
+		});
+
+		it('declines to edit a file that is not valid YAML', () => {
+			const existing = [
+				'version: [2',
+				'updates:',
+				'  - package-ecosystem: "github-actions"',
+				'    directory: "/"',
+				''
+			].join('\n');
+
+			expect(planDependabotMerge(existing, incoming)).toEqual({
+				content: null,
+				missing: ['npm /apps/desktop']
+			});
+		});
 	});
 });
 
@@ -888,6 +1084,39 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(
 				thirdRes.actions.some((action) => action.relPath === '.github/dependabot.yml')
 			).toBe(false);
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('leaves an unreadable .github/dependabot.yml untouched and lists the entries to add by hand', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			const custom =
+				'version: 2\nupdates:\n  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }\n';
+			mkdirSync(join(destDir, '.github'), { recursive: true });
+			writeFileSync(join(destDir, '.github/dependabot.yml'), custom, 'utf8');
+
+			const res = runScaffold({
+				target: 'desktop',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+
+			const action = res.actions.find((entry) => entry.relPath === '.github/dependabot.yml');
+			expect(action?.kind).toBe('skip');
+			expect(action?.detail).toContain('could not merge automatically');
+			expect(action?.detail).toContain('npm /apps/desktop');
+			expect(action?.detail).toContain('cargo /apps/desktop/src-tauri');
+			expect(readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8')).toBe(custom);
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}
