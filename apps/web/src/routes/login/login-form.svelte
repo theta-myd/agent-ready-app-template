@@ -20,13 +20,19 @@ import { Input } from '#lib/components/ui/input/index.js';
 import { m } from '#lib/paraglide/messages.js';
 import { cn } from '#lib/utils.js';
 import { goto } from '$app/navigation';
-import { getLoginProviderState, type SocialLoginProvider } from './providers.js';
+import {
+	getLoginCallbackErrorMessage,
+	getLoginProviderState,
+	type LoginCallbackError,
+	type SocialLoginProvider
+} from './providers.js';
 
 interface Props extends HTMLAttributes<HTMLDivElement> {
 	enableE2ePasswordAuth?: boolean;
 	googleOAuthConfigured?: boolean;
 	cognitoConfigured?: boolean;
 	microsoftConfigured?: boolean;
+	callbackError?: LoginCallbackError | null;
 }
 
 let {
@@ -35,6 +41,7 @@ let {
 	googleOAuthConfigured = false,
 	cognitoConfigured = false,
 	microsoftConfigured = false,
+	callbackError = null,
 	...restProps
 }: Props = $props();
 
@@ -44,6 +51,11 @@ let email = $state('');
 let password = $state('');
 let errorMessage = $state<string | null>(null);
 let pendingMode = $state<SocialLoginProvider | 'password' | null>(null);
+// The error a failed OAuth callback brought back in the URL; hidden once the user tries again.
+let callbackErrorDismissed = $state(false);
+let shownError = $derived(
+	errorMessage ?? (callbackErrorDismissed ? null : getLoginCallbackErrorMessage(callbackError))
+);
 
 let providerState = $derived(
 	getLoginProviderState({
@@ -56,13 +68,16 @@ let providerState = $derived(
 
 async function handleSocialLogin(provider: SocialLoginProvider) {
 	errorMessage = null;
+	callbackErrorDismissed = true;
 	pendingMode = provider;
 	const label =
 		provider === 'cognito' ? 'Cognito' : provider === 'microsoft' ? 'Microsoft' : 'Google';
 	try {
 		const res = await authClient.signIn.social({
 			provider,
-			callbackURL: '/'
+			callbackURL: '/',
+			// A refused callback (for example `account_not_linked`) comes back here as `?error=<code>`.
+			errorCallbackURL: '/login'
 		});
 		if (res.error) {
 			errorMessage = res.error.message || m.login_provider_failed({ provider: label });
@@ -78,6 +93,7 @@ async function handleSocialLogin(provider: SocialLoginProvider) {
 async function handlePasswordLogin(event: SubmitEvent) {
 	event.preventDefault();
 	errorMessage = null;
+	callbackErrorDismissed = true;
 	pendingMode = 'password';
 	try {
 		const res = await authClient.signIn.email({
@@ -111,11 +127,11 @@ async function handlePasswordLogin(event: SubmitEvent) {
 			<Card.Description>{providerState.description}</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-4">
-			{#if errorMessage}
+			{#if shownError}
 				<Alert.Root variant="destructive">
 					<CircleAlertIcon />
 					<Alert.Title>{m.login_auth_error_title()}</Alert.Title>
-					<Alert.Description>{errorMessage}</Alert.Description>
+					<Alert.Description>{shownError}</Alert.Description>
 				</Alert.Root>
 			{/if}
 

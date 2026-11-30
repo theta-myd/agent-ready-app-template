@@ -15,6 +15,7 @@ export class LoginPage {
 	readonly emailInput: Locator;
 	readonly passwordInput: Locator;
 	readonly emailSignInButton: Locator;
+	readonly errorAlert: Locator;
 
 	constructor(page: Page) {
 		this.page = page;
@@ -33,6 +34,9 @@ export class LoginPage {
 		this.passwordInput = page.getByLabel(/^(Password|パスワード)$/);
 		this.emailSignInButton = page.getByRole('button', {
 			name: /^(Sign in with Email|メールアドレスでサインイン)$/
+		});
+		this.errorAlert = page.getByRole('alert').filter({
+			hasText: /Authentication error|認証エラー/
 		});
 	}
 

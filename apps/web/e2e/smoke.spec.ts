@@ -40,6 +40,28 @@ test.describe('Light architecture smoke tests', () => {
 		await expect(loginPage.cognitoSignInButton).toBeHidden();
 	});
 
+	test('login page explains a refused OAuth callback without echoing the error code', async ({
+		page
+	}) => {
+		const loginPage = new LoginPage(page);
+
+		await loginPage.goto();
+		await expect(loginPage.heading).toBeVisible();
+		await expect(loginPage.errorAlert).toBeHidden();
+
+		await page.goto('/login?error=account_not_linked');
+		await expect(loginPage.errorAlert).toContainText(
+			'This sign-in method could not be used for this email address.'
+		);
+
+		// Any other code gets the generic message; the raw value is not rendered.
+		await page.goto('/login?error=unexpected_code_123&error_description=some-description');
+		await expect(loginPage.errorAlert).toContainText('Sign-in failed.');
+		await expect(page.locator('body')).not.toContainText('unexpected_code_123');
+		await expect(page.locator('body')).not.toContainText('some-description');
+		await expect(loginPage.emailSignInButton).toBeVisible();
+	});
+
 	test('login, theme switching, navigation, and sign out work end-to-end', async ({ page }) => {
 		const loginPage = new LoginPage(page);
 		const appShell = new AppShellPage(page);
