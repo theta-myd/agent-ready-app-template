@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const envMock = vi.hoisted(() => ({
 	ARCHITECTURE_VARIANT: undefined as string | undefined,
@@ -48,8 +48,17 @@ function resetEnv(overrides: Partial<typeof envMock> = {}): void {
 }
 
 describe('getServerConfig', () => {
+	// `readEnv` falls back to `process.env` when the mocked value is empty, and a local `apps/web/.env`
+	// reaches it. Blank the same keys for every test, so a `.env` copied from `.env.example` cannot
+	// change the results.
 	beforeEach(() => {
 		resetEnv();
+		for (const key of Object.keys(envMock)) {
+			vi.stubEnv(key, '');
+		}
+	});
+	afterEach(() => {
+		vi.unstubAllEnvs();
 	});
 
 	it('returns safe defaults when env vars are unset', () => {
@@ -71,6 +80,11 @@ describe('getServerConfig', () => {
 		expect(config.apiConfigured).toBe(false);
 		expect(config.apiAudience).toBe('');
 		expect(config.internalApiJwtSecretConfigured).toBe(false);
+	});
+
+	it('falls back to process.env when $app/env/private has no value', () => {
+		vi.stubEnv('ORIGIN', ' https://fallback.example.com/ ');
+		expect(getServerConfig().appUrl).toBe('https://fallback.example.com');
 	});
 
 	it('treats .env.example Google OAuth placeholders as unconfigured', () => {
