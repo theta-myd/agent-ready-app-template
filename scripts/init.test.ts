@@ -99,6 +99,17 @@ function expectUnitTestReport(appDir: string): void {
 	expect(report.numFailedTests).toBe(0);
 }
 
+/** The generated `API_BASE_URL` must point at the port the Rust API listens on by default. */
+function expectApiBaseUrlMatchesApiPort(root: string): void {
+	const webEnv = readFileSync(join(root, 'apps/web/.env.example'), 'utf8');
+	const apiEnv = readFileSync(join(root, 'apps/api/.env.example'), 'utf8');
+	const apiConfig = readFileSync(join(root, 'apps/api/src/config.rs'), 'utf8');
+	const apiPort = apiEnv.match(/^PORT=(\d+)$/m)?.[1];
+	expect(apiPort).toBeDefined();
+	expect(apiConfig).toContain(`DEFAULT_PORT: u16 = ${apiPort};`);
+	expect(webEnv.match(/^API_BASE_URL=(.*)$/m)?.[1]).toBe(`http://localhost:${apiPort}`);
+}
+
 function runCmd(cmd: string[], cwd: string): { exitCode: number; stdout: string; stderr: string } {
 	const proc = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' });
 	return {
@@ -189,6 +200,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8')).toContain(
 				'ENABLE_MOCK_SCREENS=false'
 			);
+			expectApiBaseUrlMatchesApiPort(tempRoot);
 
 			for (const file of [
 				...collectSourceFiles(join(tempRoot, 'apps/web/src')),
@@ -484,6 +496,11 @@ describe('scripts/init end-to-end repository transformations', () => {
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
 			expect(envExample).toContain('LIGHT_DATASTORE=dsql');
 			expect(envExample).toContain('DATABASE_AUTH=local');
+			// The local DATABASE_URL must use the password of the generated compose service.
+			const composePassword = compose.match(/^\s+POSTGRES_PASSWORD: (.+)$/m)?.[1];
+			expect(composePassword).toBeDefined();
+			const databaseUrl = new URL(envExample.match(/^DATABASE_URL=(.*)$/m)?.[1] ?? '');
+			expect(decodeURIComponent(databaseUrl.password)).toBe(composePassword);
 			expect(envExample).toContain('ENABLE_MOCK_SCREENS=false');
 			expect(envExample).toContain('COGNITO_CLIENT_ID=');
 
@@ -616,6 +633,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(envExample).toContain('ARCHITECTURE_VARIANT=standard');
 			expect(envExample).toContain('COGNITO_CLIENT_ID=');
 			expect(envExample).toContain('AUTH_DATABASE_URL=');
+			expectApiBaseUrlMatchesApiPort(tempRoot);
 			expect(envExample).toContain('ENABLE_MOCK_SCREENS=false');
 
 			// Promoted AWS Standard CDK under infra/ & renamed
@@ -899,6 +917,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(envExample).toContain('ARCHITECTURE_VARIANT=standard');
 			expect(envExample).toContain('MICROSOFT_CLIENT_ID=');
 			expect(envExample).toContain('AUTH_DATABASE_URL=');
+			expectApiBaseUrlMatchesApiPort(tempRoot);
 			expect(envExample).toContain('ENABLE_MOCK_SCREENS=false');
 
 			// Promoted Azure Standard Bicep under infra/ & renamed

@@ -111,7 +111,7 @@
 	"todos_description": "SvelteKit の load() と form actions を使った CRUD サンプルです。",
 	"todos_workspace_tenant": "ワークスペーステナント:",
 	"todos_unconfigured_standard_title": "Connect RPC API が未設定です",
-	"todos_unconfigured_standard_desc": "PostgreSQL RLS 経由でテナント別の TODO を永続化するには、.env に API_BASE_URL=http://localhost:8081 と INTERNAL_API_JWT_SECRET を設定してください。",
+	"todos_unconfigured_standard_desc": "PostgreSQL RLS 経由でテナント別の TODO を永続化するには、.env に API_BASE_URL=http://localhost:8080 と INTERNAL_API_JWT_SECRET を設定してください。",
 	"todos_unconfigured_dsql_title": "Aurora DSQL が未設定です",
 	"todos_unconfigured_dsql_desc": "TODO を永続化するには、.env に DATABASE_URL（ローカルでは docker compose --profile aws-light up -d postgres-dsql）と LIGHT_DATASTORE=dsql を設定してください。",
 	"todos_unconfigured_cosmos_title": "Azure Cosmos DB が未設定です",

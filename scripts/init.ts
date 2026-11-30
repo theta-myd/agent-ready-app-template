@@ -887,7 +887,7 @@ ARCHITECTURE_VARIANT=standard
 # Standard Architecture (Better Auth PG pool + internal Rust Connect RPC API on Azure Container Apps)
 # Local PostgreSQL from compose.yaml:
 AUTH_DATABASE_URL=postgres://auth_user:CHANGE_ME_LOCAL_DEV_AUTH_PASSWORD@localhost:5432/app
-API_BASE_URL=http://localhost:8081
+API_BASE_URL=http://localhost:8080
 INTERNAL_API_JWT_SECRET=CHANGE_ME_GENERATE_32_BYTE_INTERNAL_JWT_SECRET
 `;
 	}
@@ -937,7 +937,7 @@ ARCHITECTURE_VARIANT=light
 
 # Amazon Aurora DSQL (uses local PostgreSQL 18 from compose.yaml when DATABASE_AUTH=local)
 LIGHT_DATASTORE=dsql
-DATABASE_URL=postgres://postgres:CHANGE_ME_LOCAL_DEV_POSTGRES_PASSWORD@localhost:5432/postgres
+DATABASE_URL=postgres://postgres:local-dev-postgres-password@localhost:5432/postgres
 DATABASE_AUTH=local
 AWS_REGION=ap-northeast-1
 `;
@@ -989,7 +989,7 @@ ARCHITECTURE_VARIANT=standard
 # Standard Architecture (Better Auth PG pool + internal Rust Connect RPC API via ECS Service Connect)
 # Local PostgreSQL from compose.yaml:
 AUTH_DATABASE_URL=postgres://auth_user:CHANGE_ME_LOCAL_DEV_AUTH_PASSWORD@localhost:5432/app
-API_BASE_URL=http://localhost:8081
+API_BASE_URL=http://localhost:8080
 INTERNAL_API_JWT_SECRET=CHANGE_ME_GENERATE_32_BYTE_INTERNAL_JWT_SECRET
 `;
 	}
@@ -1035,7 +1035,7 @@ ARCHITECTURE_VARIANT=standard
 # Standard Architecture (Better Auth PG pool + internal Rust Connect RPC API)
 # Local PostgreSQL from compose.yaml:
 AUTH_DATABASE_URL=postgres://auth_user:CHANGE_ME_LOCAL_DEV_AUTH_PASSWORD@localhost:5432/app
-API_BASE_URL=http://localhost:8081
+API_BASE_URL=http://localhost:8080
 API_AUDIENCE=
 INTERNAL_API_JWT_SECRET=CHANGE_ME_GENERATE_32_BYTE_INTERNAL_JWT_SECRET
 `;
