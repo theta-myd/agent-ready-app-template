@@ -105,6 +105,23 @@ jobs:
         working-directory: apps/api
         run: cargo clippy --all-targets -- -D warnings
 
+      - name: Install cargo-about
+        if: steps.check-api.outputs.exists == 'true'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.2
+
+      - name: Verify Third-Party License Notices
+        if: steps.check-api.outputs.exists == 'true'
+        working-directory: apps/api
+        run: |
+          if [ -f "about.toml" ]; then
+            tmp="$(mktemp)"
+            trap 'rm -f "$tmp"' EXIT
+            cargo about generate --locked --fail -o "$tmp" about.hbs
+            diff -u THIRD_PARTY_LICENSES.txt "$tmp"
+          fi
+
       - name: Run Database Migrations (--migrate-only)
         if: steps.check-api.outputs.exists == 'true'
         working-directory: apps/api

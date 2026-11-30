@@ -1,0 +1,30 @@
+# cargo-about configuration for apps/api (Rust Connect RPC API binary).
+# Regenerate notices with:
+#   cargo about generate --locked --fail -o THIRD_PARTY_LICENSES.txt about.hbs
+
+# Cover both amd64 and arm64 Linux container targets so generated notices are
+# byte-for-byte identical on macOS developer machines and Ubuntu CI runners.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+]
+
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Minimal set of permissive SPDX licenses accepted for compiled API crates.
+# Adding a dependency with any other license fails CI (`cargo about generate --fail`).
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "CDLA-Permissive-2.0",
+]
+
+# Skip this private application crate (`publish = false` in Cargo.toml) so the
+# notice only lists third-party crates and continues working after crate renames.
+[private]
+ignore = true

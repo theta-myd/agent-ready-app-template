@@ -3,16 +3,29 @@ pub mod deep_link;
 pub mod identity;
 pub mod navigation;
 
+#[cfg(desktop)]
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
 use config::WindowTarget;
 use navigation::{HandoffThrottles, NavigationPolicy, NewWindowPlan, Refusal};
+#[cfg(target_os = "macos")]
+use tauri::menu::MenuItemKind;
+#[cfg(desktop)]
+use tauri::menu::{Menu, MenuItem, Submenu, HELP_SUBMENU_ID};
+#[cfg(desktop)]
+use tauri::path::BaseDirectory;
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
+
+#[cfg(desktop)]
+const THIRD_PARTY_LICENSES_MENU_ID: &str = "third-party-licenses";
+#[cfg(any(desktop, test))]
+const THIRD_PARTY_LICENSES_RESOURCE: &str = "resources/licenses.html";
 
 /// Maps the resolved window target to the URL the main WebView starts with.
 fn webview_url_for(target: WindowTarget) -> WebviewUrl {
@@ -45,6 +58,77 @@ pub fn new_window_response<R: Runtime>(_plan: &NewWindowPlan) -> NewWindowRespon
 /// Opens `url` with the OS default browser.
 fn open_in_os_browser(app: &AppHandle, url: &Url) {
     let _ = app.opener().open_url(url.as_str(), None::<&str>);
+}
+
+/// Builds the application menu. Tauri only attaches a default menu on macOS, so macOS keeps
+/// that default menu with the licenses item added to its Help submenu, while Windows and Linux
+/// get a menu bar with only a Help submenu instead of the full default File/Edit/Window menus.
+#[cfg(desktop)]
+fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let licenses_item = MenuItem::with_id(
+        app,
+        THIRD_PARTY_LICENSES_MENU_ID,
+        "Third-Party Licenses",
+        true,
+        None::<&str>,
+    )?;
+
+    #[cfg(target_os = "macos")]
+    {
+        let menu = Menu::default(app)?;
+        if let Some(MenuItemKind::Submenu(help_menu)) = menu.get(HELP_SUBMENU_ID) {
+            help_menu.append(&licenses_item)?;
+        } else {
+            let help_menu =
+                Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[&licenses_item])?;
+            menu.append(&help_menu)?;
+        }
+        Ok(menu)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let help_menu =
+            Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[&licenses_item])?;
+        Menu::with_items(app, &[&help_menu])
+    }
+}
+
+#[cfg(desktop)]
+fn resolve_licenses_path(app: &AppHandle) -> Option<PathBuf> {
+    if let Ok(path) = app
+        .path()
+        .resolve(THIRD_PARTY_LICENSES_RESOURCE, BaseDirectory::Resource)
+    {
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    {
+        let dev_path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(THIRD_PARTY_LICENSES_RESOURCE);
+        if dev_path.is_file() {
+            return Some(dev_path);
+        }
+    }
+
+    None
+}
+
+/// Opens the bundled third-party license notice in the OS default browser rather than a second
+/// WebView window, preserving the single-window WebView trust boundary.
+#[cfg(desktop)]
+fn open_third_party_licenses(app: &AppHandle) {
+    if let Some(path) = resolve_licenses_path(app) {
+        let path_str = path.to_string_lossy().into_owned();
+        if let Err(err) = app.opener().open_path(path_str, None::<&str>) {
+            eprintln!("[desktop] Failed to open third-party licenses: {err}");
+        }
+    } else {
+        eprintln!("[desktop] Third-party licenses resource not found.");
+    }
 }
 
 fn log_refusal(refusal: Option<Refusal>, url: &Url) {
@@ -108,6 +192,17 @@ pub fn run() {
             if let Err(message) = validate_app_release_identity(app.config()) {
                 eprintln!("[desktop] {message}");
                 return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, message).into());
+            }
+
+            #[cfg(desktop)]
+            {
+                let menu = build_app_menu(app.handle())?;
+                app.set_menu(menu)?;
+                app.on_menu_event(|app_handle, event| {
+                    if event.id() == THIRD_PARTY_LICENSES_MENU_ID {
+                        open_third_party_licenses(app_handle);
+                    }
+                });
             }
 
             let app_target = config::resolve_app_target();
@@ -341,6 +436,51 @@ mod tests {
         assert!(
             err.contains("com.example.mutated"),
             "error must specifically flag the mutated placeholder identifier: {err}"
+        );
+    }
+
+    #[test]
+    fn bundles_third_party_licenses_resource() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let config = read_json(&manifest_dir.join("tauri.conf.json"));
+        let resources = config["bundle"]["resources"]
+            .as_array()
+            .expect("bundle.resources must be an array");
+        assert!(
+            resources
+                .iter()
+                .any(|entry| entry.as_str() == Some(THIRD_PARTY_LICENSES_RESOURCE)),
+            "bundle.resources must include {THIRD_PARTY_LICENSES_RESOURCE}"
+        );
+
+        let licenses_path = manifest_dir.join(THIRD_PARTY_LICENSES_RESOURCE);
+        let html = std::fs::read_to_string(&licenses_path)
+            .unwrap_or_else(|err| panic!("failed to read {}: {err}", licenses_path.display()));
+        assert!(
+            html.contains("Third-Party Licenses"),
+            "bundled licenses HTML should contain the notice heading"
+        );
+
+        // The notice must list real crates, not just the template heading: the locked `tauri`
+        // crate is always compiled into the binary.
+        let lockfile = std::fs::read_to_string(manifest_dir.join("Cargo.lock"))
+            .expect("Cargo.lock should be readable");
+        let tauri_version = lockfile
+            .split("[[package]]")
+            .find_map(|package| {
+                let mut lines = package.lines().map(str::trim);
+                lines.find(|line| *line == r#"name = "tauri""#)?;
+                lines
+                    .next()?
+                    .strip_prefix(r#"version = ""#)?
+                    .strip_suffix('"')
+                    .map(str::to_owned)
+            })
+            .expect("Cargo.lock should lock the tauri crate");
+        let tauri_entry = format!(">tauri {tauri_version}</a>");
+        assert!(
+            html.contains(&tauri_entry),
+            "bundled licenses HTML should list the locked tauri crate ({tauri_entry}); run `bun run licenses:generate`"
         );
     }
 }

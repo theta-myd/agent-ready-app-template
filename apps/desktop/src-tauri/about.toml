@@ -1,0 +1,50 @@
+# cargo-about configuration for apps/desktop (Tauri v2 Rust binary).
+# Regenerate notices with `bun run licenses:generate` inside apps/desktop/.
+
+# Include all supported desktop build targets so generated notices are
+# byte-for-byte identical across macOS, Linux, and Windows hosts/CI.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Minimal set of SPDX licenses accepted for redistributed Rust crates.
+# Adding a dependency with any other license fails CI (`cargo about generate --fail`).
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "BSD-3-Clause",
+    "Unicode-3.0",
+    "Zlib",
+    "CC0-1.0",
+]
+
+# Weak file-level copyleft (`MPL-2.0`) is scoped strictly to the existing
+# transitive Tauri dependencies below so any new MPL-2.0 dependency fails CI
+# until explicitly reviewed:
+# - `option-ext` (via `dirs`)
+# - `cssparser`, `cssparser-macros`, `dtoa-short`, `selectors` (via `tauri-utils` -> `dom_query`)
+[option-ext]
+accepted = ["MPL-2.0"]
+
+[cssparser]
+accepted = ["MPL-2.0"]
+
+[cssparser-macros]
+accepted = ["MPL-2.0"]
+
+[dtoa-short]
+accepted = ["MPL-2.0"]
+
+[selectors]
+accepted = ["MPL-2.0"]
+
+# Skip this private application crate (`publish = false` in Cargo.toml) so the
+# notice only lists third-party crates and continues working after crate renames.
+[private]
+ignore = true

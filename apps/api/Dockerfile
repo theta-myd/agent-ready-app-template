@@ -30,6 +30,7 @@ WORKDIR /app
 COPY --from=builder /workspace/apps/api/target/release/agent-ready-app-api /app/agent-ready-app-api
 COPY apps/api/certs/rds-global-bundle.pem /certs/rds-global-bundle.pem
 COPY apps/api/certs/azure-pg-root-ca.pem /certs/azure-pg-root-ca.pem
+COPY apps/api/THIRD_PARTY_LICENSES.txt /licenses/THIRD_PARTY_LICENSES.txt
 
 ENV PORT=8080
 ENV RUST_LOG=info
