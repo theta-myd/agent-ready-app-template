@@ -2,11 +2,12 @@ import type { ServerConfig } from '../env.js';
 import type {
 	ApiCaller,
 	BackendAdapter,
+	LightDatastoreProvider,
 	LightDatastoreStatus,
 	TodoItem,
 	TodosLoadResult
 } from '../types.js';
-import { resolveLightDatastoreProvider } from './aws/config.js';
+import { resolveLightDatastoreProvider as resolveAwsOrFirestoreProvider } from './aws/config.js';
 import {
 	createTodo as createDsqlTodo,
 	deleteTodo as deleteDsqlTodo,
@@ -16,6 +17,7 @@ import {
 	toggleTodo as toggleDsqlTodo,
 	updateTodoTitle as updateDsqlTodoTitle
 } from './aws/dsql.js';
+import { formatCosmosError, getAzureLightConfig, getCosmosStatus } from './azure/config.js';
 
 function getFirestoreStatusSync(config: ServerConfig): LightDatastoreStatus {
 	if (config.firestoreEmulatorHost) {
@@ -44,17 +46,42 @@ function getFirestoreStatusSync(config: ServerConfig): LightDatastoreStatus {
 	};
 }
 
-// Lazy-load the GCP Firestore SDK only when Firestore is active so AWS Lambda Web Functions
-// bundles never evaluate `@google-cloud/firestore` (or its gRPC/OpenTelemetry CJS tree) at startup.
+/**
+ * Selects the Light architecture datastore provider across GCP, AWS, and Azure.
+ *
+ * Precedence:
+ * 1. Explicit `LIGHT_DATASTORE` / `LIGHT_DATASTORE_PROVIDER` (`cosmos` | `dsql` | `firestore`)
+ * 2. Azure Cosmos DB configured (`AZURE_COSMOS_EMULATOR_ENDPOINT` or `AZURE_COSMOS_ENDPOINT`)
+ * 3. AWS Aurora DSQL (`DATABASE_AUTH=dsql`, or `DATABASE_URL` when Firestore is unconfigured)
+ * 4. Default: `'firestore'` (preserves GCP Light compatibility)
+ */
+export function resolveLightDatastoreProvider(
+	config: ServerConfig,
+	env: Record<string, string | undefined> = process.env
+): LightDatastoreProvider {
+	const azure = getAzureLightConfig(env);
+	if (azure.lightDatastore) {
+		return azure.lightDatastore;
+	}
+	if (azure.emulatorEndpointConfigured || azure.endpointConfigured) {
+		return 'cosmos';
+	}
+	return resolveAwsOrFirestoreProvider(config, env);
+}
+
+// Lazy-load cloud-specific SDKs only when their provider is active so AWS Lambda Web Functions
+// and other cloud runtimes never evaluate `@google-cloud/firestore` or `@azure/cosmos` at startup.
 const loadFirestoreModule = () => import('./gcp/firestore.js');
+const loadCosmosModule = () => import('./azure/cosmos.js');
 
 /**
  * Light architecture backend adapter.
  *
  * Uses Better Auth in Stateless JWE Cookie mode (0 DB reads per session check) across
- * both GCP (Cloud Firestore under `gcp/firestore.ts`) and AWS (Amazon Aurora DSQL under
- * `aws/dsql.ts`). This entire `light/` directory is removed when initializing a Standard
- * project via `bun run init --variant=standard`.
+ * GCP (Cloud Firestore under `gcp/firestore.ts`), AWS (Amazon Aurora DSQL under
+ * `aws/dsql.ts`), and Azure (Azure Cosmos DB for NoSQL under `azure/cosmos.ts`).
+ * This entire `light/` directory is removed when initializing a Standard project via
+ * `bun run init --variant=standard`.
  */
 export const lightBackend: BackendAdapter = {
 	variant: 'light',
@@ -77,9 +104,14 @@ export const lightBackend: BackendAdapter = {
 	},
 
 	getLightDatastoreStatus(config: ServerConfig) {
-		return resolveLightDatastoreProvider(config) === 'dsql'
-			? getDsqlStatus()
-			: getFirestoreStatusSync(config);
+		const provider = resolveLightDatastoreProvider(config);
+		if (provider === 'cosmos') {
+			return getCosmosStatus();
+		}
+		if (provider === 'dsql') {
+			return getDsqlStatus();
+		}
+		return getFirestoreStatusSync(config);
 	},
 
 	async resolveOptionalActiveTenant() {
@@ -92,7 +124,12 @@ export const lightBackend: BackendAdapter = {
 		config: ServerConfig
 	): Promise<TodosLoadResult> {
 		const provider = resolveLightDatastoreProvider(config);
-		const datastoreStatus = provider === 'dsql' ? getDsqlStatus() : getFirestoreStatusSync(config);
+		const datastoreStatus =
+			provider === 'cosmos'
+				? getCosmosStatus()
+				: provider === 'dsql'
+					? getDsqlStatus()
+					: getFirestoreStatusSync(config);
 
 		if (datastoreStatus.mode === 'unconfigured' || !user) {
 			return {
@@ -108,9 +145,11 @@ export const lightBackend: BackendAdapter = {
 
 		try {
 			const todos =
-				provider === 'dsql'
-					? await listDsqlTodos(user.id)
-					: await (await loadFirestoreModule()).listTodos(user.id, config);
+				provider === 'cosmos'
+					? await (await loadCosmosModule()).listTodos(user.id)
+					: provider === 'dsql'
+						? await listDsqlTodos(user.id)
+						: await (await loadFirestoreModule()).listTodos(user.id, config);
 			return {
 				architecture: 'light',
 				firestore: datastoreStatus,
@@ -139,7 +178,12 @@ export const lightBackend: BackendAdapter = {
 		_preferredTenantId: string | null | undefined,
 		config: ServerConfig
 	): Promise<TodoItem> {
-		if (resolveLightDatastoreProvider(config) === 'dsql') {
+		const provider = resolveLightDatastoreProvider(config);
+		if (provider === 'cosmos') {
+			const { createTodo } = await loadCosmosModule();
+			return createTodo(user.id, title);
+		}
+		if (provider === 'dsql') {
 			return createDsqlTodo(user.id, title);
 		}
 		const { createTodo } = await loadFirestoreModule();
@@ -153,7 +197,13 @@ export const lightBackend: BackendAdapter = {
 		_preferredTenantId: string | null | undefined,
 		config: ServerConfig
 	): Promise<void> {
-		if (resolveLightDatastoreProvider(config) === 'dsql') {
+		const provider = resolveLightDatastoreProvider(config);
+		if (provider === 'cosmos') {
+			const { toggleTodo } = await loadCosmosModule();
+			await toggleTodo(user.id, id, completed);
+			return;
+		}
+		if (provider === 'dsql') {
 			await toggleDsqlTodo(user.id, id, completed);
 			return;
 		}
@@ -168,7 +218,13 @@ export const lightBackend: BackendAdapter = {
 		_preferredTenantId: string | null | undefined,
 		config: ServerConfig
 	): Promise<void> {
-		if (resolveLightDatastoreProvider(config) === 'dsql') {
+		const provider = resolveLightDatastoreProvider(config);
+		if (provider === 'cosmos') {
+			const { updateTodoTitle } = await loadCosmosModule();
+			await updateTodoTitle(user.id, id, title);
+			return;
+		}
+		if (provider === 'dsql') {
 			await updateDsqlTodoTitle(user.id, id, title);
 			return;
 		}
@@ -182,7 +238,13 @@ export const lightBackend: BackendAdapter = {
 		_preferredTenantId: string | null | undefined,
 		config: ServerConfig
 	): Promise<void> {
-		if (resolveLightDatastoreProvider(config) === 'dsql') {
+		const provider = resolveLightDatastoreProvider(config);
+		if (provider === 'cosmos') {
+			const { deleteTodo } = await loadCosmosModule();
+			await deleteTodo(user.id, id);
+			return;
+		}
+		if (provider === 'dsql') {
 			await deleteDsqlTodo(user.id, id);
 			return;
 		}
@@ -195,7 +257,11 @@ export const lightBackend: BackendAdapter = {
 	},
 
 	formatError(err: unknown, config: ServerConfig): string {
-		if (resolveLightDatastoreProvider(config) === 'dsql') {
+		const provider = resolveLightDatastoreProvider(config);
+		if (provider === 'cosmos') {
+			return formatCosmosError(err);
+		}
+		if (provider === 'dsql') {
 			return formatDsqlError(err);
 		}
 		if (err instanceof Error && err.name === 'FirestoreUnavailableError') {
