@@ -66,6 +66,21 @@ bun install
 bun run --bun dev
 ```
 
+### Running Several Checkouts Side by Side
+
+The default ports collide when two checkouts (for example two Git worktrees) run at the same time. Every port can be changed without editing tracked files:
+
+| What                                    | Default         | How to change                                                                                                                                                     |
+| :-------------------------------------- | :-------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Firestore Emulator (host port)          | `8080`          | `FIRESTORE_EMULATOR_PORT` for `docker compose`, and `FIRESTORE_EMULATOR_HOST` in `apps/web/.env`                                                                  |
+| Cosmos DB Emulator (Gateway / Explorer) | `8081` / `1234` | `COSMOS_EMULATOR_PORT` / `COSMOS_EXPLORER_PORT` for `docker compose`, and `AZURE_COSMOS_EMULATOR_ENDPOINT` in `apps/web/.env`                                     |
+| PostgreSQL (host port)                  | `5432`          | `POSTGRES_PORT` for `docker compose` and for `cargo test` in `apps/api`, and the port in `AUTH_DATABASE_URL` (`apps/web/.env`) / `DATABASE_URL` (`apps/api/.env`) |
+| Rust API                                | `8080`          | `PORT` in `apps/api/.env`, and `API_BASE_URL` in `apps/web/.env`                                                                                                  |
+| Dev server                              | `5173`          | `bun run --bun dev -- --port <port>`, and `PUBLIC_APP_URL` / `BETTER_AUTH_URL` in `apps/web/.env`                                                                 |
+| E2E server (`bun run test:e2e`)         | `4173`          | `E2E_PORT` (shell, or `apps/web/.env`)                                                                                                                            |
+
+`docker compose` reads the host-port variables from the shell or from a root `.env` file, and names the project after the repository directory, so each checkout gets its own containers and volumes (set `COMPOSE_PROJECT_NAME` when two checkouts share a directory name). Set `E2E_PORT` whenever another checkout may be running the E2E suite: outside CI, Playwright reuses a server that is already listening on the port, which would be the other checkout's build.
+
 For quick local UI preview without setting up Google OAuth credentials, set `ENABLE_E2E_PASSWORD_AUTH=true`, `E2E_TEST_EMAIL`, and `E2E_TEST_PASSWORD` in `.env` (keep `ENABLE_E2E_PASSWORD_AUTH=false` in production).
 
 ## Typecheck, Unit Tests & Production Build

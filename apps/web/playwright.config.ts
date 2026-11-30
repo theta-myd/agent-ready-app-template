@@ -1,6 +1,44 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+const ENV_FILE_PATH = fileURLToPath(new URL('./.env', import.meta.url));
+
+/**
+ * A TCP port (1-65535) from `raw`, or undefined when it is unset or empty. Any other value throws:
+ * falling back to the default port could run this checkout's tests against another checkout's server.
+ */
+function parsePort(raw: string | undefined, source: string): number | undefined {
+	const trimmed = raw?.trim();
+	if (!trimmed) {
+		return undefined;
+	}
+	const port = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+	if (!(port >= 1 && port <= 65535)) {
+		throw new Error(`${source} must be a TCP port (1-65535), got ${JSON.stringify(trimmed)}`);
+	}
+	return port;
+}
+
+/** The value of `name` in `apps/web/.env`. Package scripts do not inherit `.env`, so the config reads it. */
+function envFileValue(name: string): string | undefined {
+	if (!existsSync(ENV_FILE_PATH)) {
+		return undefined;
+	}
+	const line = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=(.*)$`, 'm');
+	const value = readFileSync(ENV_FILE_PATH, 'utf8').match(line)?.[1];
+	return value
+		?.replace(/\s*#.*$/, '')
+		.trim()
+		.replace(/^(["'])(.*)\1$/, '$2');
+}
+
+// Set E2E_PORT (in the shell, or in apps/web/.env) when 4173 is taken, e.g. by another checkout or
+// worktree running the E2E suite. The shell value wins. A value that is not a port fails the run.
+const PORT =
+	parsePort(process.env.E2E_PORT, 'E2E_PORT') ??
+	parsePort(envFileValue('E2E_PORT'), 'E2E_PORT in apps/web/.env') ??
+	4173;
 const BASE_URL = `http://localhost:${PORT}`;
 
 export default defineConfig({

@@ -79,6 +79,12 @@ cargo test --lib
 # (requires `docker compose --profile standard up -d --wait postgres`)
 cargo test
 
+# When PostgreSQL is published on another host port (e.g. a second checkout or worktree),
+# pass the same POSTGRES_PORT to both commands so the tests reach this checkout's database:
+#   POSTGRES_PORT=55432 docker compose --profile standard up -d --wait postgres
+#   POSTGRES_PORT=55432 cargo test
+# (TEST_MIGRATOR_DATABASE_URL / TEST_APP_DATABASE_URL / TEST_AUTH_DATABASE_URL override the full URLs.)
+
 # Formatting & lint checks
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
