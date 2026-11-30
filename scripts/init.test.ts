@@ -128,7 +128,8 @@ describe('scripts/init CLI parsing & validation', () => {
 		expect(validateCloud(undefined)).toBe('gcp');
 		expect(validateCloud('gcp')).toBe('gcp');
 		expect(validateCloud('AWS')).toBe('aws');
-		expect(() => validateCloud('azure')).toThrow('#55');
+		expect(validateCloud('Azure')).toBe('azure');
+		expect(() => validateCloud('oracle')).toThrow('Unsupported --cloud');
 
 		expect(validateAppName('my-app-1')).toBe('my-app-1');
 		expect(() => validateAppName('ab')).toThrow();
@@ -212,9 +213,19 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(appPkg.dependencies['@google-cloud/firestore']).toBeUndefined();
 				expect(appPkg.dependencies.postgres).toBeUndefined();
 				expect(appPkg.dependencies['@aws-sdk/dsql-signer']).toBeUndefined();
+				expect(appPkg.dependencies['@azure/cosmos']).toBeUndefined();
+				expect(appPkg.dependencies['@azure/identity']).toBeUndefined();
 				expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
 				expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
 				expect(appPkg.dependencies.pg).toBeDefined();
+				expect(existsSync(join(tempRoot, 'apps/web/certs'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/api/certs'))).toBe(false);
+				expect(readFileSync(join(tempRoot, 'apps/web/Dockerfile'), 'utf8')).not.toContain(
+					'azure-pg-root-ca.pem'
+				);
+				expect(readFileSync(join(tempRoot, 'apps/web/Dockerfile'), 'utf8')).not.toContain(
+					'rds-global-bundle.pem'
+				);
 
 				// Compose switched to PostgreSQL 18 default
 				const compose = readFileSync(join(tempRoot, 'compose.yaml'), 'utf8');
@@ -237,6 +248,11 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/azure-bicep-ci.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-light.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-standard.yml'))).toBe(
+					false
+				);
 				expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).toContain(
 					'package-ecosystem: "terraform"'
 				);
@@ -319,12 +335,14 @@ describe('scripts/init end-to-end repository transformations', () => {
 					true
 				);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/azure'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/lambda'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/scripts/bundle-lambda.ts'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/firestore.test.ts'))).toBe(
 					true
 				);
 				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/dsql.test.ts'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/cosmos.test.ts'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/gen'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/tests/server/standard'))).toBe(false);
@@ -417,12 +435,14 @@ describe('scripts/init end-to-end repository transformations', () => {
 				// AWS Light files kept; GCP Light & Standard pruned
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/aws/dsql.ts'))).toBe(true);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/gcp'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/azure'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/lambda/index.ts'))).toBe(true);
 				expect(existsSync(join(tempRoot, 'apps/web/scripts/bundle-lambda.ts'))).toBe(true);
 				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/dsql.test.ts'))).toBe(true);
 				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/firestore.test.ts'))).toBe(
 					false
 				);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/cosmos.test.ts'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/src/lib/gen'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/api'))).toBe(false);
@@ -574,6 +594,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 				expect(existsSync(join(tempRoot, 'apps/api/Cargo.toml'))).toBe(true);
 				expect(existsSync(join(tempRoot, 'apps/web/certs/rds-global-bundle.pem'))).toBe(true);
 				expect(existsSync(join(tempRoot, 'apps/api/certs/rds-global-bundle.pem'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/certs/azure-pg-root-ca.pem'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/api/certs/azure-pg-root-ca.pem'))).toBe(false);
 
 				const appPkg = JSON.parse(
 					readFileSync(join(tempRoot, 'apps/web/package.json'), 'utf8')
@@ -681,6 +703,299 @@ describe('scripts/init end-to-end repository transformations', () => {
 			}
 		},
 		180_000
+	);
+
+	it(
+		'scaffolds a clean Azure Light project that installs without Firestore/AWS/pg/ConnectRPC and passes check, unit tests, and clean build',
+		() => {
+			const tempRoot = createTempRepoCopy();
+			try {
+				runInit({
+					variant: 'light',
+					cloud: 'azure',
+					name: 'demo-azure-lt',
+					keepApi: false,
+					dryRun: false,
+					yes: true,
+					rootDir: tempRoot
+				});
+
+				// Azure Light files kept; GCP/AWS Light, Lambda, & Standard pruned
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/azure/cosmos.ts'))).toBe(
+					true
+				);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/gcp'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/lambda'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/scripts/bundle-lambda.ts'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/certs'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/cosmos.test.ts'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/firestore.test.ts'))).toBe(
+					false
+				);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/dsql.test.ts'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/gen'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/api'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'proto'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'docker'))).toBe(false);
+
+				for (const file of [
+					...collectSourceFiles(join(tempRoot, 'apps/web/src')),
+					...collectSourceFiles(join(tempRoot, 'apps/web/tests'))
+				]) {
+					const src = readFileSync(file, 'utf8');
+					expect(src).not.toContain('@google-cloud/firestore');
+					expect(src).not.toContain('@aws-sdk/');
+					expect(src).not.toContain('@connectrpc/');
+					expect(src).not.toContain('@bufbuild/');
+					expect(src).not.toContain("from 'pg'");
+					expect(src).not.toContain("import('pg')");
+					expect(src).not.toContain('/standard/');
+					expect(src).not.toContain('/light/gcp/');
+					expect(src).not.toContain('/light/aws/');
+				}
+
+				const appPkg = JSON.parse(
+					readFileSync(join(tempRoot, 'apps/web/package.json'), 'utf8')
+				) as {
+					name: string;
+					scripts: Record<string, string>;
+					dependencies: Record<string, string>;
+					devDependencies: Record<string, string>;
+				};
+				expect(appPkg.name).toBe('demo-azure-lt');
+				expect(appPkg.dependencies['@azure/cosmos']).toBeDefined();
+				expect(appPkg.dependencies['@azure/identity']).toBeDefined();
+				expect(appPkg.dependencies['@google-cloud/firestore']).toBeUndefined();
+				expect(appPkg.dependencies.pg).toBeUndefined();
+				expect(appPkg.dependencies.postgres).toBeUndefined();
+				expect(appPkg.dependencies['@aws-sdk/dsql-signer']).toBeUndefined();
+				expect(appPkg.dependencies['@connectrpc/connect']).toBeUndefined();
+				expect(appPkg.devDependencies['@types/pg']).toBeUndefined();
+				expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
+				expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
+
+				// Compose switched to Azure Cosmos DB Linux vNext Emulator
+				const compose = readFileSync(join(tempRoot, 'compose.yaml'), 'utf8');
+				expect(compose).toContain('azure-cosmos-emulator:vnext-latest');
+				expect(compose).not.toContain('firestore-emulator');
+				expect(compose).not.toContain('postgres');
+				expect(compose).not.toContain('profiles:');
+
+				const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
+				expect(envExample).toContain('LIGHT_DATASTORE=cosmos');
+				expect(envExample).toContain('AZURE_COSMOS_EMULATOR_ENDPOINT=http://localhost:8081');
+				expect(envExample).toContain('MICROSOFT_CLIENT_ID=');
+
+				// Promoted Azure Light Bicep under infra/ & renamed
+				expect(existsSync(join(tempRoot, 'infra/main.bicep'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/main.dev.bicepparam'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/main.prod.bicepparam'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/azure'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/gcp'))).toBe(false);
+				expect(readFileSync(join(tempRoot, 'infra/main.bicep'), 'utf8')).toContain(
+					"param projectName string = 'demo-azure-lt'"
+				);
+				expect(readFileSync(join(tempRoot, 'infra/main.dev.bicepparam'), 'utf8')).toContain(
+					"param projectName = 'demo-azure-lt'"
+				);
+				expect(readFileSync(join(tempRoot, 'infra/main.prod.bicepparam'), 'utf8')).toContain(
+					"param projectName = 'demo-azure-lt'"
+				);
+
+				// Workflows & Dependabot
+				expect(existsSync(join(tempRoot, '.github/workflows/azure-bicep-ci.yml'))).toBe(true);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-light.yml'))).toBe(true);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-standard.yml'))).toBe(
+					false
+				);
+				expect(existsSync(join(tempRoot, '.github/workflows/terraform-validate.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
+				expect(
+					readFileSync(join(tempRoot, '.github/workflows/azure-bicep-ci.yml'), 'utf8')
+				).toContain('main_bicep="infra/main.bicep"');
+				expect(
+					readFileSync(join(tempRoot, '.github/workflows/deploy-azure-light.yml'), 'utf8')
+				).not.toContain('infra/azure/light');
+				expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).not.toContain(
+					'directory: "/infra"'
+				);
+
+				// Real web install + check + unit tests + clean build
+				const appDir = join(tempRoot, 'apps/web');
+				expectParaglideVitePlugin(tempRoot);
+				const installRes = runCmd(['bun', 'install'], appDir);
+				if (installRes.exitCode !== 0) {
+					throw new Error(
+						`Azure Light web install failed:\n${installRes.stdout}\n${installRes.stderr}`
+					);
+				}
+				const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
+				if (checkRes.exitCode !== 0) {
+					throw new Error(
+						`Azure Light web check failed:\n${checkRes.stdout}\n${checkRes.stderr}`
+					);
+				}
+				const testRes = runCmd(['bun', '--bun', 'run', 'test:unit'], appDir);
+				if (testRes.exitCode !== 0) {
+					throw new Error(
+						`Azure Light web test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`
+					);
+				}
+				runCleanWebBuild(appDir, 'Azure Light');
+			} finally {
+				rmSync(tempRoot, { recursive: true, force: true });
+			}
+		},
+		120_000
+	);
+
+	it(
+		'scaffolds a clean Azure Standard project that keeps Azure PG CA bundles and passes web check, unit tests, and clean build',
+		() => {
+			const tempRoot = createTempRepoCopy();
+			try {
+				runInit({
+					variant: 'standard',
+					cloud: 'azure',
+					name: 'demo-azure-std',
+					keepApi: false,
+					dryRun: false,
+					yes: true,
+					rootDir: tempRoot
+				});
+
+				// Light BFF & Lambda pruned; Standard + Rust API + Azure PG root CA kept
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/tests/server/light'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/lambda'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/scripts/bundle-lambda.ts'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/api/Cargo.toml'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/certs/azure-pg-root-ca.pem'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/api/certs/azure-pg-root-ca.pem'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'apps/web/certs/rds-global-bundle.pem'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'apps/api/certs/rds-global-bundle.pem'))).toBe(false);
+				expect(readFileSync(join(tempRoot, 'apps/web/Dockerfile'), 'utf8')).toContain(
+					'azure-pg-root-ca.pem'
+				);
+				expect(readFileSync(join(tempRoot, 'apps/web/Dockerfile'), 'utf8')).not.toContain(
+					'rds-global-bundle.pem'
+				);
+				expect(readFileSync(join(tempRoot, 'apps/api/Dockerfile'), 'utf8')).toContain(
+					'azure-pg-root-ca.pem'
+				);
+				expect(readFileSync(join(tempRoot, 'apps/api/Dockerfile'), 'utf8')).not.toContain(
+					'rds-global-bundle.pem'
+				);
+
+				const appPkg = JSON.parse(
+					readFileSync(join(tempRoot, 'apps/web/package.json'), 'utf8')
+				) as {
+					name: string;
+					scripts: Record<string, string>;
+					dependencies: Record<string, string>;
+					devDependencies: Record<string, string>;
+				};
+				expect(appPkg.name).toBe('demo-azure-std');
+				expect(appPkg.dependencies.pg).toBeDefined();
+				expect(appPkg.dependencies['@connectrpc/connect']).toBeDefined();
+				expect(appPkg.dependencies['@google-cloud/firestore']).toBeUndefined();
+				expect(appPkg.dependencies.postgres).toBeUndefined();
+				expect(appPkg.dependencies['@aws-sdk/dsql-signer']).toBeUndefined();
+				expect(appPkg.dependencies['@azure/cosmos']).toBeUndefined();
+				expect(appPkg.dependencies['@azure/identity']).toBeUndefined();
+				expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
+				expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
+
+				// Compose & env template
+				const compose = readFileSync(join(tempRoot, 'compose.yaml'), 'utf8');
+				expect(compose).toContain('postgres:18-alpine');
+				expect(compose).toContain('./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro');
+				expect(compose).not.toContain('cosmos-emulator');
+				expect(compose).not.toContain('profiles:');
+
+				const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
+				expect(envExample).toContain('ARCHITECTURE_VARIANT=standard');
+				expect(envExample).toContain('MICROSOFT_CLIENT_ID=');
+				expect(envExample).toContain('AUTH_DATABASE_URL=');
+
+				// Promoted Azure Standard Bicep under infra/ & renamed
+				expect(existsSync(join(tempRoot, 'infra/main.bicep'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/main.dev.bicepparam'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/main.dev.japanwest.bicepparam'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/main.prod.bicepparam'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/scripts/run-jobs.sh'))).toBe(true);
+				expect(existsSync(join(tempRoot, 'infra/azure'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/aws'))).toBe(false);
+				expect(existsSync(join(tempRoot, 'infra/gcp'))).toBe(false);
+				expect(readFileSync(join(tempRoot, 'infra/main.bicep'), 'utf8')).toContain(
+					"param appName string = 'demo-azure-std'"
+				);
+				expect(readFileSync(join(tempRoot, 'infra/main.dev.bicepparam'), 'utf8')).toContain(
+					"param appName = 'demo-azure-std'"
+				);
+				expect(
+					readFileSync(join(tempRoot, 'infra/main.dev.japanwest.bicepparam'), 'utf8')
+				).toContain("param appName = 'demo-azure-std'");
+				expect(readFileSync(join(tempRoot, 'infra/main.prod.bicepparam'), 'utf8')).toContain(
+					"param appName = 'demo-azure-std'"
+				);
+
+				// Workflows & Dependabot
+				expect(existsSync(join(tempRoot, '.github/workflows/azure-bicep-ci.yml'))).toBe(true);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-standard.yml'))).toBe(
+					true
+				);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-light.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/terraform-validate.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
+				expect(
+					readFileSync(join(tempRoot, '.github/workflows/azure-bicep-ci.yml'), 'utf8')
+				).toContain('main_bicep="infra/main.bicep"');
+				const deployStd = readFileSync(
+					join(tempRoot, '.github/workflows/deploy-azure-standard.yml'),
+					'utf8'
+				);
+				expect(deployStd).not.toContain('infra/azure/standard');
+				expect(deployStd).toContain('infra/scripts/run-jobs.sh');
+				expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).not.toContain(
+					'directory: "/infra"'
+				);
+
+				// Real web install + check + unit tests + clean build
+				const appDir = join(tempRoot, 'apps/web');
+				expectParaglideVitePlugin(tempRoot);
+				const installRes = runCmd(['bun', 'install'], appDir);
+				if (installRes.exitCode !== 0) {
+					throw new Error(
+						`Azure Standard web install failed:\n${installRes.stdout}\n${installRes.stderr}`
+					);
+				}
+				const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
+				if (checkRes.exitCode !== 0) {
+					throw new Error(
+						`Azure Standard web check failed:\n${checkRes.stdout}\n${checkRes.stderr}`
+					);
+				}
+				const testRes = runCmd(['bun', '--bun', 'run', 'test:unit'], appDir);
+				if (testRes.exitCode !== 0) {
+					throw new Error(
+						`Azure Standard web test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`
+					);
+				}
+				runCleanWebBuild(appDir, 'Azure Standard');
+			} finally {
+				rmSync(tempRoot, { recursive: true, force: true });
+			}
+		},
+		120_000
 	);
 
 	it('preserves apps/api/ and proto/ when --variant=light --keep-api is set', () => {

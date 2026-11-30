@@ -2,9 +2,9 @@
 
 # agent-ready-app-template
 
-**AI コーディングエージェントがそのまま開発を始められる** Google Cloud / AWS 対応 Web & デスクトップアプリテンプレートです（**Svelte 5 + SvelteKit 3 + Tauri** ベース、**Light** 月額 $10 未満 / **Standard** Rust Connect RPC + PostgreSQL 18 RLS の 2 構成に対応）。毎回のアーキテクチャ設計や試行錯誤によるトークン消費を抑え、ビジネスロジックとカスタマイズに集中できます。
+**AI コーディングエージェントがそのまま開発を始められる** Google Cloud / AWS / Microsoft Azure 対応 Web & デスクトップアプリテンプレートです（**Svelte 5 + SvelteKit 3 + Tauri** ベース、**Light** 月額 $10 未満 / **Standard** Rust Connect RPC + PostgreSQL 18 RLS の 2 構成に対応）。毎回のアーキテクチャ設計や試行錯誤によるトークン消費を抑え、ビジネスロジックとカスタマイズに集中できます。
 
-> **ステータス:** **GCP**（Light / Standard）および **AWS**（Light: CloudFront + Lambda Web Functions + Aurora DSQL + Cognito、Standard: CloudFront VPC Origin + ECS Fargate + Service Connect + Aurora PostgreSQL 18 Serverless v2）の 4 構成すべてがアプリ・IaC・CI/CD・CLI（`--cloud=gcp|aws`）まで実装済み・**実機 E2E 検証済み**です。既存リポジトリへの `bunx` 配置と新規リポジトリ向けの `bun run init` の両方に対応しています。変更履歴は [CHANGELOG.md](../../CHANGELOG.md) を参照してください。
+> **ステータス:** **GCP**（Light / Standard）および **AWS**（Light / Standard）の 4 構成はアプリ・IaC・CI/CD・CLI まで実装済み・**実機 E2E 検証済み**です。**Azure**（Light: Container Apps Consumption + Cosmos DB Serverless + Entra ID、Standard: Container Apps + VNet + PostgreSQL 18 Flexible Server RLS）もアプリ・Bicep + AVM IaC・CI/CD・CLI（`--cloud=azure`）まで実装済みで、実機 E2E 検証は [#117](https://github.com/theta-mynd/agent-ready-app-template/issues/117) で追跡中です。既存リポジトリへの `bunx` 配置と新規リポジトリ向けの `bun run init` の両方に対応しています。変更履歴は [CHANGELOG.md](../../CHANGELOG.md) を参照してください。
 
 ---
 
@@ -14,9 +14,9 @@ AI コーディングエージェントにゼロからアプリを作らせる�
 
 **agent-ready-app-template** はこのムダをなくすために設計されています：
 
-1. **ボイラープレートを省き、機能開発にトークンを集中:** マルチプロバイダー認証（Google OAuth 2.0 / Amazon Cognito Managed Login を環境変数で `/login` に動的切替）、Allowlist 認可、セキュリティヘッダー（CSP/HSTS）、PostgreSQL RLS、distroless コンテナ / Lambda Web Functions、Terraform & AWS CDK IaC、鍵なし OIDC CI/CD まで検証済みの土台から開発を開始できます。
+1. **ボイラープレートを省き、機能開発にトークンを集中:** マルチプロバイダー認証（Google OAuth 2.0 / Amazon Cognito Managed Login / Microsoft Entra ID Workforce OAuth を環境変数で `/login` に動的切替）、Allowlist 認可、セキュリティヘッダー（CSP/HSTS）、PostgreSQL RLS、distroless コンテナ / Lambda Web Functions、Terraform / AWS CDK / Azure Bicep (+ AVM) IaC、鍵なし OIDC CI/CD まで検証済みの土台から開発を開始できます。
 2. **AI エージェント前提のガードレール設計:** `AGENTS.md` / `GEMINI.md` / `CLAUDE.md`、OKF v0.3 準拠の ADR（`docs/adr/`）、バンドル済み Svelte 5 / `shadcn-svelte` スキル（`apps/web/.agents/skills/`）、層分離された BFF（`src/lib/server/`）により、エージェントが設計を崩さず安全に拡張・カスタマイズできます。
-3. **クラウド（`gcp` / `aws`）と構成（`light` / `standard`）を選んで自由に改造:** まずは `bunx` または `bun run init` でクラウドと構成を確定し、不要なスキャフォールドを整理してから自由にカスタマイズできます。
+3. **クラウド（`gcp` / `aws` / `azure`）と構成（`light` / `standard`）を選んで自由に改造:** まずは `bunx` または `bun run init` でクラウドと構成を確定し、不要なスキャフォールドを整理してから自由にカスタマイズできます。
 
 ---
 
@@ -39,15 +39,18 @@ bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --c
 # AWS Light 構成の web（apps/web + Lambda Web Functions + AWS CDK infra/ + compose.yaml）＋ CI/CD を配置
 bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=aws --name=my-app --with-ci --yes
 
+# Azure Light 構成の web（apps/web + Cosmos DB + Azure Bicep infra/ + compose.yaml）＋ CI/CD を配置
+bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=azure --name=my-app --with-ci --yes
+
 # Tauri デスクトップラッパー（apps/desktop/）のみ配置
 bunx github:theta-mynd/agent-ready-app-template --target=desktop --name=my-app --yes
 
-# AWS Standard 構成の web（apps/web + apps/api + AWS CDK infra/ + proto/ + docker/）＋ desktop ＋ CI/CD を配置
-bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --cloud=aws --name=my-saas --with-ci --yes
+# Azure Standard 構成の web（apps/web + apps/api + Azure Bicep infra/ + proto/ + docker/）＋ desktop ＋ CI/CD を配置
+bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --cloud=azure --name=my-saas --with-ci --yes
 ```
 
 既存リポジトリ向けの主な挙動：
-- **`infra/` 直下へ必要構成のみ展開:** 選択したクラウド・構成（例: `gcp/light` や `aws/standard`）だけが `infra/` 直下に配置され、不要な `aws/`・`azure/`・`gcp/` ディレクトリは展開されません。
+- **`infra/` 直下へ必要構成のみ展開:** 選択したクラウド・構成（例: `gcp/light`、`aws/standard`、`azure/light`）だけが `infra/` 直下に配置され、不要な `aws/`・`azure/`・`gcp/` ディレクトリは展開されません。
 - **アプリごとの `.gitignore`:** `apps/web/`・`apps/api/`・`apps/desktop/`・`infra/` はそれぞれ専用の `.gitignore`（依存パッケージ・ビルド成果物・生成コード・`.env*`）を持つため、既存のルート `.gitignore` は変更されません。
 - **安全な衝突ハンドリング:** `compose.yaml` などの既存ファイルがある場合はデフォルトで上書きせずスキップし一覧表示します（上書きしたい場合のみ `--force` を指定）。
 - **上流フィードバック用スキルを必須配置:** `arat-feedback` Agent Skill（`.agents/skills/arat-feedback/SKILL.md`）を配置し、`AGENTS.md` にマネージドエリアを追記・更新します（既存の `AGENTS.md` 内容は保持）。テンプレート由来の不具合・表記ミス発見時に、ユーザー承認のもと機密除外して上流 Issue を報告できます。
@@ -56,7 +59,7 @@ bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard
 
 ### 方法 B：このテンプレートから新規リポジトリを作成する（`bun run init`）
 
-このテンプレートからリポジトリを作成した後、リポジトリルートで `bun run init` を実行すると **GCP / AWS** と **Light / Standard** の組み合わせにプロジェクトを特化できます：
+このテンプレートからリポジトリを作成した後、リポジトリルートで `bun run init` を実行すると **GCP / AWS / Azure** と **Light / Standard** の組み合わせにプロジェクトを特化できます：
 
 ```bash
 # 対話モード（クラウド・構成・アプリ名スラッグ・オプションを順に入力）
@@ -68,7 +71,7 @@ bun run init -- --variant=standard --cloud=gcp --name=my-saas-app --dry-run
 # GCP Standard 構成で初期化（Cloud Run v2 + Cloud SQL PG 18。infra/gcp/standard/ -> infra/ へ昇格）
 bun run init -- --variant=standard --cloud=gcp --name=my-saas-app --yes
 
-# GCP Light 構成で初期化（Cloud Run v2 + Firestore。Standard BFF・AWS Light 関連・apps/api/・proto/ を削除）
+# GCP Light 構成で初期化（Cloud Run v2 + Firestore。Standard BFF・AWS/Azure Light 関連・apps/api/・proto/ を削除）
 bun run init -- --variant=light --cloud=gcp --name=my-lean-app --yes
 
 # AWS Light 構成で初期化（CloudFront + Lambda Web Functions + Aurora DSQL。infra/aws/light/ -> infra/ へ昇格）
@@ -77,23 +80,29 @@ bun run init -- --variant=light --cloud=aws --name=my-aws-app --yes
 # AWS Standard 構成で初期化（CloudFront VPC Origin + ECS Fargate + Aurora PG 18。infra/aws/standard/ -> infra/ へ昇格）
 bun run init -- --variant=standard --cloud=aws --name=my-aws-saas --yes
 
+# Azure Light 構成で初期化（Container Apps Consumption + Cosmos DB Serverless。infra/azure/light/ -> infra/ へ昇格）
+bun run init -- --variant=light --cloud=azure --name=my-azure-app --yes
+
+# Azure Standard 構成で初期化（Container Apps + VNet + PostgreSQL 18 Flexible Server RLS。infra/azure/standard/ -> infra/ へ昇格）
+bun run init -- --variant=standard --cloud=azure --name=my-azure-saas --yes
+
 # Light 構成で初期化しつつ、参考例として apps/api/ と proto/ を残す
 bun run init -- --variant=light --cloud=gcp --keep-api --yes
 ```
 
-`bun run init` による 4 パターン（`cloud × variant`）の変換内容：
+`bun run init` による 6 パターン（`cloud × variant`）の変換内容：
 
-| 領域 | `--cloud=gcp --variant=light` | `--cloud=gcp --variant=standard` | `--cloud=aws --variant=light` | `--cloud=aws --variant=standard` |
-| --- | --- | --- | --- | --- |
-| **BFF (`apps/web/src/lib/server/`)** | `light/gcp/` を維持し `light/aws/`・`lambda/`・`standard/`・`src/lib/gen/` を削除。`backend.ts` と `light/index.ts` を固定 | `standard/` を維持し `light/`・`lambda/` を削除。`backend.ts` を固定 | `light/aws/` と `lambda/` を維持し `light/gcp/`・`standard/`・`src/lib/gen/` を削除。`backend.ts` と `light/index.ts` を固定 | `standard/` を維持し `light/`・`lambda/` を削除。`backend.ts` を固定 |
-| **依存 (`apps/web/package.json`)** | `@google-cloud/firestore` を維持し `pg`, `@connectrpc/*`, `@bufbuild/*`, `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node` を削除 | `pg`, `@connectrpc/*`, `@bufbuild/*` を維持し `@google-cloud/firestore`, `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node` を削除 | `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node`, `bundle:lambda` を維持し `@google-cloud/firestore`, `pg`, `@connectrpc/*`, `@bufbuild/*` を削除 | `pg`, `@connectrpc/*`, `@bufbuild/*` を維持し `@google-cloud/firestore`, `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node` を削除 |
-| **Rust API & Proto** | 削除（`--keep-api` で維持） | 維持 | 削除（`--keep-api` で維持） | 維持 |
-| **ローカル Compose (`compose.yaml`)** | Firestore Emulator | PostgreSQL 18（`auth`/`app` RLS 初期化付き） | PostgreSQL 18（`postgres` DB・ローカル DSQL 代替） | PostgreSQL 18（`auth`/`app` RLS 初期化付き） |
-| **IaC (`infra/`)** | `gcp/light/` → `infra/`（Terraform） | `gcp/standard/` → `infra/`（Terraform） | `aws/light/` → `infra/`（AWS CDK） | `aws/standard/` → `infra/`（AWS CDK） |
-| **CI/CD (`.github/workflows/`)** | `terraform-validate.yml` + `deploy-gcp.yml` | `terraform-validate.yml` + `deploy-gcp-standard.yml` | `aws-cdk-ci.yml` + `deploy-aws-light.yml` | `aws-cdk-ci.yml` + `deploy-aws-standard.yml` |
-| **リネーム (`--name=<slug>`)** | パッケージ名・Tauri 設定・Terraform `service_name`・デプロイ既定値 | 左記 + `apps/api/Cargo.toml` | パッケージ名・Tauri 設定・CDK `prefix`/`stackPrefix` & テスト | 左記 + `apps/api/Cargo.toml` |
+| 領域 | `--cloud=gcp --variant=light` | `--cloud=gcp --variant=standard` | `--cloud=aws --variant=light` | `--cloud=aws --variant=standard` | `--cloud=azure --variant=light` | `--cloud=azure --variant=standard` |
+| --- | --- | --- | --- | --- | --- | --- |
+| **BFF (`apps/web/src/lib/server/`)** | `light/gcp/` を維持し `light/{aws,azure}/`・`lambda/`・`standard/`・`src/lib/gen/` を削除。`backend.ts` と `light/index.ts` を固定 | `standard/` を維持し `light/`・`lambda/` を削除。`backend.ts` を固定 | `light/aws/` と `lambda/` を維持し `light/{gcp,azure}/`・`standard/`・`src/lib/gen/` を削除。`backend.ts` と `light/index.ts` を固定 | `standard/` を維持し `light/`・`lambda/` を削除。`backend.ts` を固定 | `light/azure/` を維持し `light/{gcp,aws}/`・`lambda/`・`standard/`・`src/lib/gen/` を削除。`backend.ts` と `light/index.ts` を固定 | `standard/` を維持し `light/`・`lambda/` を削除。`backend.ts` を固定 |
+| **依存 (`apps/web/package.json`)** | `@google-cloud/firestore` を維持し `pg`, `@connectrpc/*`, `@bufbuild/*`, `postgres`, `@aws-sdk/*`, `@azure/*`, `@sveltejs/adapter-node` を削除 | `pg`, `@connectrpc/*`, `@bufbuild/*` を維持し `@google-cloud/firestore`, `postgres`, `@aws-sdk/*`, `@azure/*`, `@sveltejs/adapter-node` を削除 | `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node`, `bundle:lambda` を維持し `@google-cloud/firestore`, `@azure/*`, `pg`, `@connectrpc/*`, `@bufbuild/*` を削除 | `pg`, `@connectrpc/*`, `@bufbuild/*` を維持し `@google-cloud/firestore`, `postgres`, `@aws-sdk/*`, `@azure/*`, `@sveltejs/adapter-node` を削除 | `@azure/cosmos`, `@azure/identity` を維持し `@google-cloud/firestore`, `pg`, `@connectrpc/*`, `@bufbuild/*`, `postgres`, `@aws-sdk/*`, `@sveltejs/adapter-node` を削除 | `pg`, `@connectrpc/*`, `@bufbuild/*` を維持し `@google-cloud/firestore`, `postgres`, `@aws-sdk/*`, `@azure/*`, `@sveltejs/adapter-node` を削除 |
+| **Rust API & Proto** | 削除（`--keep-api` で維持） | 維持 | 削除（`--keep-api` で維持） | 維持 | 削除（`--keep-api` で維持） | 維持 |
+| **ローカル Compose (`compose.yaml`)** | Firestore Emulator | PostgreSQL 18（`auth`/`app` RLS 初期化付き） | PostgreSQL 18（`postgres` DB・ローカル DSQL 代替） | PostgreSQL 18（`auth`/`app` RLS 初期化付き） | Cosmos DB Linux vNext Emulator | PostgreSQL 18（`auth`/`app` RLS 初期化付き） |
+| **IaC (`infra/`)** | `gcp/light/` → `infra/`（Terraform） | `gcp/standard/` → `infra/`（Terraform） | `aws/light/` → `infra/`（AWS CDK） | `aws/standard/` → `infra/`（AWS CDK） | `azure/light/` → `infra/`（Azure Bicep + AVM） | `azure/standard/` → `infra/`（Azure Bicep + AVM） |
+| **CI/CD (`.github/workflows/`)** | `terraform-validate.yml` + `deploy-gcp.yml` | `terraform-validate.yml` + `deploy-gcp-standard.yml` | `aws-cdk-ci.yml` + `deploy-aws-light.yml` | `aws-cdk-ci.yml` + `deploy-aws-standard.yml` | `azure-bicep-ci.yml` + `deploy-azure-light.yml` | `azure-bicep-ci.yml` + `deploy-azure-standard.yml` |
+| **リネーム (`--name=<slug>`)** | パッケージ名・Tauri 設定・Terraform `service_name`・デプロイ既定値 | 左記 + `apps/api/Cargo.toml` | パッケージ名・Tauri 設定・CDK `prefix`/`stackPrefix` & テスト | 左記 + `apps/api/Cargo.toml` | パッケージ名・Tauri 設定・Bicep `projectName`（`main.bicep` / `*.bicepparam`） | 左記（`appName`）+ `apps/api/Cargo.toml` |
 
-> **マルチプロバイダー認証:** GCP / AWS 共通の Better Auth 設定により、`/login` は環境変数（`GOOGLE_CLIENT_*`, `COGNITO_*`）で設定されているプロバイダーに応じて **Google OAuth 2.0** と **Amazon Cognito Managed Login** のボタンを動的に表示・非表示します。どちらのクラウドでも片方または両方の併用が可能です。
+> **マルチプロバイダー認証:** GCP / AWS / Azure 共通の Better Auth 設定により、`/login` は環境変数（`GOOGLE_CLIENT_*`, `COGNITO_*`, `MICROSOFT_*`）で設定されているプロバイダーに応じて **Google OAuth 2.0**・**Amazon Cognito Managed Login**・**Microsoft Entra ID（Workforce）** のボタンを動的に表示・非表示します。どのクラウドでも任意の組み合わせで併用可能です。
 
 ---
 
@@ -147,7 +156,30 @@ bun run init -- --variant=light --cloud=gcp --keep-api --yes
 - **認証:** **Amazon Cognito Managed Login v2**（Google OAuth 2.0 併用可）＋ Better Auth PostgreSQL DB セッション（`auth` スキーマ）＋ 内部 Rust API 向け HS256 `x-app-user-token`
 - **Infra (`infra/aws/standard`):** スタンドアロン TypeScript **AWS CDK**（`Network`, `Data`, `Edge`, `Auth`, `Service`, `Budget`, `GithubOidc`）、`cdk-nag` 検査、dev 検証時の停止/破棄手順、AWS Budgets アラート（`$100` dev / `$350` prod）
 - **設計ドキュメント:** [aws/standard-architecture.drawio](../architecture/aws/standard-architecture.drawio) | [infra/aws/README.md](../../infra/aws/README.md) | [ADR-0004 (日本語)](./adr/0004-aws-standard-architecture.md)
-- **マルチクラウド展開:** 将来の `infra/azure`（Azure Bicep、[#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55)）
+
+### 5. Azure Light 構成（月額 $10 未満・Scale-to-Zero サーバーレス）
+
+![Azure Light Architecture](../architecture/azure/light-architecture.drawio.svg)
+
+- **コスト目標:** **月額 $10 未満**（ACR Basic 約 `$5/月` を含めて目安 **約 $5.10〜$7.00/月**）。`minReplicas = 0` とし、VNet / NAT Gateway / Dedicated プロファイル / Front Door 等の常時課金リソースを排除
+- **Compute (`apps/web`):** **Azure Container Apps（Consumption）**（`japaneast`、`minReplicas = 0`、`0.5 vCPU / 1Gi`、`linux/amd64` 強化 **distroless** イメージを User-Assigned Managed Identity の `AcrPull` により **ACR Basic** からパスワードレスで取得）
+- **認証:** `better-auth`（**Stateless JWE Cookie モード**）＋ **Microsoft Entra ID（Workforce）**（`MICROSOFT_CLIENT_*` / `MICROSOFT_TENANT_ID`、Google OAuth 2.0 併用可）、シークレットは **Azure Key Vault**（RBAC モード）から参照
+- **データストア:** **Azure Cosmos DB for NoSQL（Serverless）**（アイドル時 `$0`、`disableLocalAuthentication: true`、鍵なし Entra ID データプレーン RBAC `Cosmos DB Built-in Data Contributor`、パーティションキー `/userId`。ローカル開発は `docker compose --profile azure-light up -d` で公式 Linux vNext エミュレーターを利用）
+- **Infra & 安全装置 (`infra/azure/light`):** **Azure Bicep + AVM**（`br/public:avm/...`）、2 段階 Key Vault シークレット初期化（`enableKeyVaultSecretRefs = false` → 登録 → `true`）、鍵なし GitHub Actions OIDC（`id-deploy`）、月額 `$10` の Azure Consumption Budget アラート
+- **設計ドキュメント:** [azure/light-architecture.drawio](../architecture/azure/light-architecture.drawio) | [infra/azure/README.md](../../infra/azure/README.md) | [ADR-0005 (日本語)](./adr/0005-azure-light-architecture.md)
+
+### 6. Azure Standard 構成（Well-Architected 準拠 Container Apps + PostgreSQL 18 Flexible Server RLS）
+
+![Azure Standard Architecture](../architecture/azure/standard-architecture.drawio.svg)
+
+**Azure Well-Architected ベストプラクティス**（VNet 統合 Container Apps・内部専用 Rust API Ingress・Private DNS 委任 PostgreSQL 18・責務別 UAMI・順次マイグレーション Job）を優先した構成：
+
+- **Edge & Ingress:** **Azure Container Apps** の直接 HTTPS Ingress（既定）または **Azure Application Gateway WAF_v2** 配下の内部専用 ACA Environment（`edgeMode = 'app-gateway-waf'`）を選択可能
+- **Compute (`apps/web` & `apps/api`):** **Azure Container Apps（VNet 統合）** 上で外部公開 `apps/web` BFF ＋ 内部専用 `apps/api` Rust Connect RPC（`external: false`）＋ 順次実行の `db-bootstrap` / `api-migrate` **Container Apps Jobs** を稼働（責務分離された UAMI: `id-web`, `id-api`, `id-migrate`）
+- **Database:** 委任プライベートサブネット + Private DNS Zone 上の **Azure Database for PostgreSQL 18 Flexible Server**（固定ピン留め済み結合 Azure Root CA バンドル `apps/*/certs/azure-pg-root-ca.pem` による `sslmode=verify-full` 検証。既定 `japaneast` General Purpose / prod は `ZoneRedundant` HA、コスト重視の dev 向けに `japanwest` Burstable `Basv2` パラメータファイルも同梱）
+- **認証:** **Microsoft Entra ID（Workforce）**（Google OAuth 2.0 併用可）＋ Better Auth PostgreSQL DB セッション（`auth` スキーマ）＋ 内部 Rust API 向け HS256 `x-app-user-token`。ベースラインは案 A（Entra + SCRAM-SHA-256 併用・Key Vault 管理）、下流向けの完全パスワードレス Entra MI 実装ブループリントを ADR-0006 §4.5 に記載
+- **Infra (`infra/azure/standard`):** **Azure Bicep + AVM**、ACR + Key Vault（RBAC + soft-delete + purge protection）、Log Analytics（+ 任意の Application Insights）、鍵なし GitHub Actions OIDC、Azure Consumption Budget アラート
+- **設計ドキュメント:** [azure/standard-architecture.drawio](../architecture/azure/standard-architecture.drawio) | [infra/azure/README.md](../../infra/azure/README.md) | [ADR-0006 (日本語)](./adr/0006-azure-standard-architecture.md)
 
 ---
 
@@ -157,17 +189,18 @@ bun run init -- --variant=light --cloud=gcp --keep-api --yes
 agent-ready-app-template/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/        # Bug / Feature Issue テンプレート（Issue のみ受付）
-│   ├── workflows/             # CI（Web App / Rust API / Desktop / Scripts / Terraform / AWS CDK / Gitleaks）& GCP/AWS デプロイ
+│   ├── workflows/             # CI（Web App / Rust API / Desktop / Scripts / Terraform / AWS CDK / Azure Bicep / Gitleaks）& GCP/AWS/Azure デプロイ
 │   ├── CONTRIBUTING.md
 │   ├── SECURITY.md
 │   ├── dependabot.yml
 │   └── release.yml
 ├── apps/
 │   ├── web/                   # Svelte 5 + SvelteKit 3 (adapter-bun / adapter-node) + shadcn-svelte + better-auth
+│   │   ├── certs/             # 公開 CA バンドル（AWS RDS グローバル CA / Azure PostgreSQL ルート CA）
 │   │   ├── lambda/            # AWS Light Lambda Web Functions エントリポイント & Aurora DSQL db-job
-│   │   └── src/lib/server/    # 共通ファサード（backend.ts, auth.ts）+ light/{gcp,aws}/ + standard/
+│   │   └── src/lib/server/    # 共通ファサード（backend.ts, auth.ts）+ light/{gcp,aws,azure}/ + standard/
 │   ├── api/                   # Rust Connect RPC + Axum + sqlx + PostgreSQL 18 RLS API（Standard）
-│   └── desktop/               # Tauri v2 デスクトップラッパー（Google OAuth & Cognito Managed Login + Deep Link）
+│   └── desktop/               # Tauri v2 デスクトップラッパー（Google OAuth / Cognito / Microsoft Entra ID + Deep Link）
 ├── infra/
 │   ├── gcp/                   # Terraform（light/ と standard/ のルートモジュール）
 │   │   ├── light/             # Scale-to-Zero Cloud Run v2 + Firestore（月額 $10 未満）
@@ -175,16 +208,18 @@ agent-ready-app-template/
 │   ├── aws/                   # AWS CDK TypeScript（light/ と standard/ のスタンドアロンプロジェクト）
 │   │   ├── light/             # CloudFront + Lambda Web Functions + Aurora DSQL + Cognito（月額 $10 未満）
 │   │   └── standard/          # CloudFront VPC Origin + ECS Fargate + Service Connect + Aurora PG 18
-│   └── azure/                 # 将来の Azure Bicep 用プレースホルダ（#55）
+│   └── azure/                 # Azure Bicep + AVM（light/ と standard/ のルートテンプレート）
+│       ├── light/             # Scale-to-Zero Container Apps + Cosmos DB Serverless + Entra ID（月額 $10 未満）
+│       └── standard/          # VNet 統合 Container Apps（web/api/jobs）+ PostgreSQL 18 Flexible Server RLS
 ├── docker/
 │   └── postgres/initdb.d/     # ローカル PostgreSQL 18 初期化スクリプト（`01-init.sql`: auth/app スキーマ & RLS ロール）
 ├── docs/
 │   ├── adr/                   # OKF v0.3 準拠 ADR（英語正本）
-│   ├── architecture/          # .drawio / .drawio.svg アーキテクチャ図（gcp/ と aws/）
+│   ├── architecture/          # .drawio / .drawio.svg アーキテクチャ図（gcp/, aws/, azure/）
 │   └── ja/                    # 主要人間向けドキュメントの日本語ミラー
 ├── proto/                     # Buf v2 Protobuf 定義（TenantService, TodoService）
 ├── scripts/
-│   ├── init.ts                # 構成切替スクリプト（`bun run init`、GCP/AWS & Light/Standard 対応）
+│   ├── init.ts                # 構成切替スクリプト（`bun run init`、GCP/AWS/Azure & Light/Standard 対応）
 │   ├── init.test.ts           # `bun run init` の E2E マトリクス検証テスト（`bun run test:init`）
 │   ├── scaffold.ts            # 既存リポジトリ向け `bunx` 配置 CLI（web / desktop / both）
 │   ├── scaffold.test.ts       # `scripts/scaffold.ts` の検証テスト（`bun run test:scaffold`）
@@ -193,7 +228,7 @@ agent-ready-app-template/
 ├── CHANGELOG.md               # 変更履歴（Keep a Changelog）
 ├── CLAUDE.md                  # Claude Code 用ルール（AGENTS.md を読込）
 ├── GEMINI.md                  # Antigravity / Gemini 用ルール（AGENTS.md を読込）
-├── compose.yaml               # ローカル用 Firestore Emulator（既定）、AWS Light PG 18（`aws-light`）、Standard PG 18（`standard`）
+├── compose.yaml               # ローカル用 Firestore（既定）、AWS Light PG 18（`aws-light`）、Azure Light Cosmos（`azure-light`）、Standard PG 18（`standard`）
 ├── package.json               # ルート CLI bin（`bunx`）& スクリプト（`init`, `scaffold`, `test:init`, `test:scaffold`）
 ├── .gitleaks.toml
 ├── .gitignore
@@ -215,8 +250,8 @@ agent-ready-app-template/
 本リポジトリは **Public テンプレート** です。実際の認証情報や環境固有のステートは絶対に含めないでください。
 
 - コミット対象は `*.example`（`.env.example`, `terraform.tfvars.example`）のみとし、ダミー値（`CHANGE_ME` 等）を記載します。
-- 実 `.env*`, `*.tfvars`, `*.tfstate*`, `*.pem`, `*.key`, サービスアカウント JSON 等は `.gitignore` で除外しています（`apps/*/certs/rds-global-bundle.pem` の公開 RDS CA バンドルのみ明示的に追跡）。
-- CI から Google Cloud（Workload Identity Federation）および AWS（IAM OIDC Identity Provider）への認証は長期鍵を使わず **鍵なし OIDC** を利用します。
+- 実 `.env*`, `*.tfvars`, `*.tfstate*`, `*.pem`, `*.key`, サービスアカウント JSON 等は `.gitignore` で除外しています（`apps/*/certs/rds-global-bundle.pem` および `apps/*/certs/azure-pg-root-ca.pem` の公開 CA バンドルのみ明示的に追跡）。
+- CI から Google Cloud（Workload Identity Federation）・AWS（IAM OIDC Identity Provider）・Microsoft Azure（Entra ID Federated Identity Credential）への認証は長期鍵を使わず **鍵なし OIDC** を利用します。
 - `main` への全コミットは **Gitleaks**（`.github/workflows/secret-scan.yml`）でスキャンされます。
 
 ---
