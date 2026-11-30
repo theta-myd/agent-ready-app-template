@@ -12,7 +12,8 @@ This file defines shared rules for all AI coding agents and contributors working
   - **Tauri** desktop wrapper (`apps/desktop/`) delegating Google OAuth to the OS browser + Deep Link callback.
 - **No always-on fixed-cost resources:** Do NOT introduce Cloud SQL, Cloud Load Balancing, or non-zero `min_instance_count` into the Light architecture.
 - **Standard architecture (GCP):** Multi-service variant (`apps/api/` Rust Connect RPC + Axum + `sqlx` + PostgreSQL 18 RLS, Private-IP Cloud SQL + Direct VPC Egress + Private Cloud DNS, `infra/gcp/standard/`, `bun run init` switcher) is implemented and live-verified.
-- **Multi-cloud roadmap:** AWS CDK support is tracked in [#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54), and Azure Bicep support is tracked in [#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55).
+- **AWS architecture (Light & Standard):** Implemented and live-verified (`infra/aws/light/` CloudFront + Lambda Web Functions + Aurora DSQL + Cognito, `infra/aws/standard/` CloudFront VPC Origin + ECS Fargate + Service Connect + Aurora PostgreSQL 18 RLS, `--cloud=aws`, ADR-0003 / ADR-0004).
+- **Azure architecture (Light & Standard):** Implemented (`infra/azure/light/` Container Apps Consumption + Cosmos DB for NoSQL Serverless + Entra ID, `infra/azure/standard/` VNet-integrated Container Apps + internal Rust API + PostgreSQL 18 Flexible Server RLS, `--cloud=azure`, ADR-0005 / ADR-0006); live end-to-end verification is tracked in [#117](https://github.com/theta-mynd/agent-ready-app-template/issues/117) (parent roadmap [#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55)).
 
 ---
 
@@ -49,9 +50,11 @@ This file defines shared rules for all AI coding agents and contributors working
 
 - **JavaScript / TypeScript:** Prefer `bun` and `bunx` (`adapter-bun` for SvelteKit). Format and lint `apps/web/` with **Biome** (`bun run lint` / `bun run format`), and follow root `.editorconfig`.
 - **Local development containers:**
-  - **macOS / Linux:** Use `docker compose up -d` (Light: Firestore Emulator) or `docker compose --profile standard up -d` (Standard: PostgreSQL 18) with root `compose.yaml`.
+  - **macOS / Linux:** Use `docker compose up -d` (GCP Light: Firestore Emulator), `docker compose --profile aws-light up -d postgres-dsql` (AWS Light: local PG 18 substitute), `docker compose --profile azure-light up -d` (Azure Light: Cosmos DB Linux vNext Emulator), or `docker compose --profile standard up -d` (Standard: PostgreSQL 18) with root `compose.yaml`.
   - **Windows (`wslc` — WSL Containers):** Until `wslc` supports `compose`, start containers directly with `wslc run` (see the Windows section in root `compose.yaml`).
+  - **Parallel worktrees:** When another worktree may be using the default ports, override them (`POSTGRES_PORT`, `FIRESTORE_EMULATOR_PORT`, `COSMOS_EMULATOR_PORT`, `COSMOS_EXPLORER_PORT`, `E2E_PORT`; see "Running Several Checkouts Side by Side" in `apps/web/README.md`) instead of stopping its containers or reusing its servers.
 - **Terraform (`infra/gcp/light/`, `infra/gcp/standard/`):** Keep HCL formatted per `terraform fmt`, pass `terraform validate`, enforce Artifact Registry cleanup policies, and keep the two-step Secret Manager bootstrap (`enable_secret_env_refs = false` -> add versions -> `true`).
+- **Azure Bicep (`infra/azure/light/`, `infra/azure/standard/`):** Use Azure Verified Modules (`br/public:avm/...`), pass `az bicep build`, `az bicep lint`, and `az bicep build-params` with zero warnings, and preserve the two-step Key Vault secret bootstrap (`enableKeyVaultSecretRefs = false` -> populate secrets -> `true`).
 - **Rust (Tauri / `apps/api/`):** Follow `cargo`, `clippy`, and `rustfmt`.
 - **UI Components & Svelte Skills:** Use `shadcn-svelte` blocks (`sidebar-07`, `login-03`), `mode-watcher` for Light/Dark/System themes, and follow the local agent skills placed under `apps/web/.agents/skills/` (`shadcn-svelte`, `svelte-code-writer`, `svelte-core-bestpractices`).
 - **SvelteKit Routing Policy (Light Architecture):** Prefer SvelteKit `load()` functions and form `actions` (`+page.server.ts` / `+layout.server.ts`) as the default for data loading and mutations. Do NOT add custom `+server.ts` API endpoints except for asynchronous/background jobs, health checks (`/api/health`), webhooks, or external/auth integrations (`/api/auth/*`).
@@ -61,9 +64,9 @@ This file defines shared rules for all AI coding agents and contributors working
 ## 5. Security & Public Template Rules
 
 - **Zero real secrets in Git:** Never commit `.env*` (except `.env.example`), `*.tfvars` (except `terraform.tfvars.example`), `*.tfstate*`, `*.pem`, `*.key`, or GCP service account JSON files. Use dummy placeholders (`CHANGE_ME`, `your-gcp-project-id`) in `*.example` files.
-- **Keyless CI/CD:** Authenticate GitHub Actions to Google Cloud via **Workload Identity Federation (OIDC)** only.
-- **Production Auth Safety:** Keep `ENABLE_E2E_PASSWORD_AUTH="false"` in production Cloud Run (`infra/gcp/light/cloud_run.tf`, `infra/gcp/standard/cloud_run.tf`), and default `AUTH_ACCESS_MODE="allowlist"`.
-- **Public Issues-only workflow:** Keep `.github/workflows/secret-scan.yml` (Gitleaks) and `.github/workflows/terraform-validate.yml` green. External PRs are not accepted (`.github/CONTRIBUTING.md`).
+- **Keyless CI/CD:** Authenticate GitHub Actions to Google Cloud (Workload Identity Federation), AWS (IAM OIDC Identity Provider), and Microsoft Azure (Entra ID Federated Identity Credential) via **OIDC** only.
+- **Production Auth Safety:** Keep `ENABLE_E2E_PASSWORD_AUTH="false"` in production across GCP (`infra/gcp/*/cloud_run.tf`), AWS (`infra/aws/*/`), and Azure (`infra/azure/*/main.bicep` & `main.prod.bicepparam`), and default `AUTH_ACCESS_MODE="allowlist"`.
+- **Public Issues-only workflow:** Keep `.github/workflows/secret-scan.yml` (Gitleaks), `.github/workflows/terraform-validate.yml`, `.github/workflows/aws-cdk-ci.yml`, and `.github/workflows/azure-bicep-ci.yml` green. External PRs are not accepted (`.github/CONTRIBUTING.md`).
 
 ---
 
@@ -94,6 +97,6 @@ This file defines shared rules for all AI coding agents and contributors working
   - Keep `.github/release.yml` configured so GitHub Release Notes categorize PRs cleanly.
 - **Release Procedure:**
   1. Open a dedicated release-preparation Issue & Draft PR to synchronize manifest versions and update `CHANGELOG.md`.
-  2. Verify all required CI checks (`Web App CI`, `Rust API CI`, `Terraform Validate`, `Secret Scan`) and `bun run test:init` pass on `main` after merging.
+  2. Verify all required CI checks (`Web App CI`, `Rust API CI`, `Terraform Validate`, `AWS CDK CI`, `Azure Bicep CI`, `Scripts CI`, `Secret Scan`) and `bun run test:init` pass on `main` after merging.
   3. Create and push an **annotated tag** on the merged `main` commit (`git tag -a vX.Y.Z -m "Release vX.Y.Z" && git push origin vX.Y.Z`).
   4. Publish the GitHub Release (`gh release create vX.Y.Z`) summarizing the `CHANGELOG.md` entry.

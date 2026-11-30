@@ -28,22 +28,49 @@ use agent_ready_app_api::{build_router, db, AppState};
 
 const TEST_JWT_SECRET: &str = "integration-test-internal-api-jwt-secret-32-bytes-minimum";
 
+/// Host port of the local PostgreSQL container: `POSTGRES_PORT` (the variable `compose.yaml` publishes
+/// the port with), or 5432. Keeps the default URLs below on this checkout's database when another
+/// checkout or worktree owns the default port.
+fn postgres_port() -> u16 {
+    match env::var("POSTGRES_PORT") {
+        Ok(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return 5432;
+            }
+            let port = trimmed.parse::<u16>().unwrap_or_else(|err| {
+                panic!("POSTGRES_PORT must be a valid TCP port (1-65535), got {trimmed:?}: {err}")
+            });
+            assert!(
+                port > 0,
+                "POSTGRES_PORT must be a valid TCP port (1-65535), got {trimmed:?}"
+            );
+            port
+        }
+        Err(_) => 5432,
+    }
+}
+
+fn local_database_url(user: &str, password: &str) -> String {
+    format!(
+        "postgres://{user}:{password}@127.0.0.1:{}/app",
+        postgres_port()
+    )
+}
+
 fn migrator_database_url() -> String {
-    env::var("TEST_MIGRATOR_DATABASE_URL").unwrap_or_else(|_| {
-        "postgres://migrator:local-dev-migrator-password@127.0.0.1:5432/app".to_string()
-    })
+    env::var("TEST_MIGRATOR_DATABASE_URL")
+        .unwrap_or_else(|_| local_database_url("migrator", "local-dev-migrator-password"))
 }
 
 fn app_database_url() -> String {
-    env::var("TEST_APP_DATABASE_URL").unwrap_or_else(|_| {
-        "postgres://app_user:local-dev-app-password@127.0.0.1:5432/app".to_string()
-    })
+    env::var("TEST_APP_DATABASE_URL")
+        .unwrap_or_else(|_| local_database_url("app_user", "local-dev-app-password"))
 }
 
 fn auth_database_url() -> String {
-    env::var("TEST_AUTH_DATABASE_URL").unwrap_or_else(|_| {
-        "postgres://auth_user:local-dev-auth-password@127.0.0.1:5432/app".to_string()
-    })
+    env::var("TEST_AUTH_DATABASE_URL")
+        .unwrap_or_else(|_| local_database_url("auth_user", "local-dev-auth-password"))
 }
 
 fn mint_token(user_id: &str, email: &str, name: Option<&str>, tid: Option<&str>) -> String {

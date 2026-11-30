@@ -104,7 +104,7 @@ section in AGENTS.md (preserving existing AGENTS.md content).
 Options:
   --target <web|desktop|both>      Components to scaffold (prompted interactively if omitted)
   --variant <light|standard>       Web architecture variant (required for web/both; prompted if omitted)
-  --cloud <gcp|aws>                Target cloud provider (default: gcp; Azure: #55)
+  --cloud <gcp|aws|azure>          Target cloud provider (default: gcp)
   --name <slug>                    Optional app slug (3-18 lowercase alphanumeric/hyphen chars, e.g. my-app)
   --dir <path>                     Destination directory (default: current working directory)
   --keep-api                       With --variant=light, keep apps/api/ and proto/ as reference examples
@@ -119,8 +119,9 @@ Examples:
   bunx github:theta-mynd/agent-ready-app-template
   bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=gcp --name=my-app --dry-run
   bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=aws --name=my-app --with-ci --yes
+  bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=azure --name=my-app --with-ci --yes
   bunx github:theta-mynd/agent-ready-app-template --target=desktop --name=my-app --yes
-  bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --cloud=aws --name=my-saas --with-ci --yes
+  bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --cloud=azure --name=my-saas --with-ci --yes
 `;
 
 export function parseScaffoldArgs(argv: string[]): ParsedScaffoldArgs {
@@ -295,6 +296,17 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 					entries.add('.github/workflows/rust-api-ci.yml');
 				} else {
 					entries.add('.github/workflows/deploy-aws-light.yml');
+					if (options.keepApi) {
+						entries.add('.github/workflows/rust-api-ci.yml');
+					}
+				}
+			} else if (options.cloud === 'azure') {
+				entries.add('.github/workflows/azure-bicep-ci.yml');
+				if (options.variant === 'standard') {
+					entries.add('.github/workflows/deploy-azure-standard.yml');
+					entries.add('.github/workflows/rust-api-ci.yml');
+				} else {
+					entries.add('.github/workflows/deploy-azure-light.yml');
 					if (options.keepApi) {
 						entries.add('.github/workflows/rust-api-ci.yml');
 					}
@@ -579,13 +591,22 @@ async function promptMissingScaffoldOptions(
 			const validatedTarget = validateTarget(targetStr);
 
 			if (validatedTarget !== 'desktop' && !cloudStr) {
-				console.log('\n  1) gcp - Google Cloud (Terraform)');
-				console.log('  2) aws - Amazon Web Services (AWS CDK)\n');
-				const cloudAns = (await rl.question('Choose cloud provider [gcp/aws] (default: gcp): '))
+				console.log('\n  1) gcp   - Google Cloud (Terraform)');
+				console.log('  2) aws   - Amazon Web Services (AWS CDK)');
+				console.log('  3) azure - Microsoft Azure (Azure Bicep + AVM)\n');
+				const cloudAns = (
+					await rl.question('Choose cloud provider [gcp/aws/azure] (default: gcp): ')
+				)
 					.trim()
 					.toLowerCase();
 				cloudStr =
-					cloudAns === '' || cloudAns === '1' ? 'gcp' : cloudAns === '2' ? 'aws' : cloudAns;
+					cloudAns === '' || cloudAns === '1'
+						? 'gcp'
+						: cloudAns === '2'
+							? 'aws'
+							: cloudAns === '3'
+								? 'azure'
+								: cloudAns;
 			}
 
 			const chosenCloud = validateCloud(cloudStr);
@@ -597,6 +618,13 @@ async function promptMissingScaffoldOptions(
 					);
 					console.log(
 						'  2) standard - CloudFront VPC Origin + ECS Fargate (BFF & Rust API) + Aurora PostgreSQL 18 RLS\n'
+					);
+				} else if (chosenCloud === 'azure') {
+					console.log(
+						'\n  1) light    - Azure Container Apps (Consumption) + Cosmos DB Serverless + Entra ID (<$10/mo)'
+					);
+					console.log(
+						'  2) standard - Container Apps (BFF & internal Rust API) + VNet + PostgreSQL 18 Flexible Server RLS\n'
 					);
 				} else {
 					console.log('\n  1) light    - Single-container Cloud Run + Cloud Firestore (<$10/mo)');
@@ -794,7 +822,9 @@ async function main(): Promise<void> {
 					? 'PostgreSQL 18'
 					: options.cloud === 'aws'
 						? 'PostgreSQL 18 (local Aurora DSQL substitute)'
-						: 'Firestore Emulator';
+						: options.cloud === 'azure'
+							? 'Azure Cosmos DB Linux vNext Emulator'
+							: 'Firestore Emulator';
 			console.log(`  ${step++}. Install & verify apps/web:`);
 			console.log(
 				'       cd apps/web && bun install && bun --bun run check && bun --bun run test:unit'
@@ -807,6 +837,9 @@ async function main(): Promise<void> {
 			if (options.cloud === 'aws') {
 				console.log(`  ${step++}. Verify promoted AWS CDK infrastructure:`);
 				console.log('       cd infra && bun install && bun run check && bun run test && bun run synth');
+			} else if (options.cloud === 'azure') {
+				console.log(`  ${step++}. Verify promoted Azure Bicep infrastructure:`);
+				console.log('       az bicep build --file infra/main.bicep && az bicep lint --file infra/main.bicep');
 			}
 		}
 		if (options.target === 'desktop' || options.target === 'both') {
