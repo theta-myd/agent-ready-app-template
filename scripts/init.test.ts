@@ -113,15 +113,33 @@ function expectUnitTestReport(appDir: string): void {
 	expect(report.numFailedTests).toBe(0);
 }
 
-/** The generated `API_BASE_URL` must point at the port the Rust API listens on by default. */
+/** The generated Standard `.env.example` must match `apps/api` and local PostgreSQL defaults. */
 function expectApiBaseUrlMatchesApiPort(root: string): void {
 	const webEnv = readFileSync(join(root, 'apps/web/.env.example'), 'utf8');
 	const apiEnv = readFileSync(join(root, 'apps/api/.env.example'), 'utf8');
 	const apiConfig = readFileSync(join(root, 'apps/api/src/config.rs'), 'utf8');
+	const initSql = readFileSync(join(root, 'docker/postgres/initdb.d/01-init.sql'), 'utf8');
+
 	const apiPort = apiEnv.match(/^PORT=(\d+)$/m)?.[1];
 	expect(apiPort).toBeDefined();
 	expect(apiConfig).toContain(`DEFAULT_PORT: u16 = ${apiPort};`);
 	expect(webEnv.match(/^API_BASE_URL=(.*)$/m)?.[1]).toBe(`http://localhost:${apiPort}`);
+
+	// AUTH_DATABASE_URL must match `auth_user`'s password in 01-init.sql without triggering CHANGE_ME.
+	const authUserPassword = initSql.match(
+		/CREATE ROLE auth_user[\s\S]*?PASSWORD '([^']+)'/
+	)?.[1];
+	expect(authUserPassword).toBeDefined();
+	const rawAuthDbUrl = webEnv.match(/^AUTH_DATABASE_URL=(.*)$/m)?.[1] ?? '';
+	expect(rawAuthDbUrl).not.toContain('CHANGE_ME');
+	expect(decodeURIComponent(new URL(rawAuthDbUrl).password)).toBe(authUserPassword);
+
+	// INTERNAL_API_JWT_SECRET must match apps/api/.env.example while keeping the CHANGE_ME prod guard.
+	const webJwtSecret = webEnv.match(/^INTERNAL_API_JWT_SECRET=(.*)$/m)?.[1] ?? '';
+	const apiJwtSecret = apiEnv.match(/^INTERNAL_API_JWT_SECRET=(.*)$/m)?.[1] ?? '';
+	expect(webJwtSecret).toBe(apiJwtSecret);
+	expect(webJwtSecret.startsWith('CHANGE_ME')).toBe(true);
+	expect(webJwtSecret.length).toBeGreaterThanOrEqual(32);
 }
 
 function runCmd(cmd: string[], cwd: string): { exitCode: number; stdout: string; stderr: string } {
