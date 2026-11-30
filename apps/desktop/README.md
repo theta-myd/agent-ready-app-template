@@ -85,6 +85,24 @@ Before building a release installer (`bun run build` / `cargo build --release`),
 - **Not covered:** `bun run build -- --debug` (`tauri build --debug`) bundles an installer from the debug profile, so neither check runs. Do not distribute such an installer.
 - **Configuration overrides:** the compile-time check reads `src-tauri/tauri.conf.json` only. An identity supplied through `tauri build --config <file>` or a platform file (`tauri.<platform>.conf.json`) is checked at startup, after Tauri has merged it; keep the real identity in `tauri.conf.json` so the compile-time check sees it.
 
+## Third-Party Licenses
+
+Third-party license notices for the compiled Rust crates are generated with [`cargo-about`](https://embarkstudios.github.io/cargo-about/) using [`src-tauri/about.toml`](./src-tauri/about.toml) and [`src-tauri/about.hbs`](./src-tauri/about.hbs), committed at [`src-tauri/resources/licenses.html`](./src-tauri/resources/licenses.html), and bundled as a Tauri resource (`bundle.resources` in [`src-tauri/tauri.conf.json`](./src-tauri/tauri.conf.json)).
+
+- **In-app access:** Choose **Help → Third-Party Licenses** from the application menu. The shell resolves the bundled `resources/licenses.html` file and opens it in the OS default browser via `tauri-plugin-opener` without creating a second WebView window.
+- **Regenerating and verifying locally** (requires `cargo-about`, e.g. `cargo install --locked cargo-about@0.9.2`):
+
+  ```bash
+  cd apps/desktop
+  bun run licenses:generate
+  bun run licenses:check
+  ```
+
+- **CI enforcement:** [`.github/workflows/desktop-ci.yml`](../../.github/workflows/desktop-ci.yml) runs `cargo about generate --locked --fail` and fails on either an unapproved crate license (any SPDX license outside `accepted` in `src-tauri/about.toml`) or drift against the committed `src-tauri/resources/licenses.html`.
+- **Coverage boundary:**
+  - **Covered:** Compiled Rust crates in `apps/desktop/src-tauri` across Linux, macOS, and Windows targets (`src-tauri/resources/licenses.html`), and web npm dependencies via `apps/web/build/licenses.txt` and the in-app `/licenses` page in [`apps/web`](../web/README.md).
+  - **Not covered:** OS-provided WebView runtimes (macOS WebKit, Windows Edge WebView2 Runtime, Linux WebKitGTK) and system shared libraries supplied by the host operating system, as well as container base-image OS packages (`distroless`, `glibc`, `ca-certificates`) for server workloads. Derived projects should decide whether their distribution requires separate notices for those components.
+
 ## Verification & Build
 
 Run formatting, lint, and unit tests from `apps/desktop/` (or directly with `cargo`):

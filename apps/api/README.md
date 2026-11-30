@@ -96,6 +96,27 @@ For a machine-readable JUnit XML report (`target/nextest/ci/junit.xml`, configur
 cargo nextest run --profile ci
 ```
 
+## Third-Party Licenses
+
+Third-party license notices for the compiled Rust crates are generated with [`cargo-about`](https://embarkstudios.github.io/cargo-about/) using [`about.toml`](./about.toml) and [`about.hbs`](./about.hbs), committed at [`THIRD_PARTY_LICENSES.txt`](./THIRD_PARTY_LICENSES.txt), and copied into the runtime container image at `/licenses/THIRD_PARTY_LICENSES.txt` by [`Dockerfile`](./Dockerfile).
+
+- **Regenerating and verifying locally** (requires `cargo-about`, e.g. `cargo install --locked cargo-about@0.9.2`):
+
+  ```bash
+  cd apps/api
+  cargo about generate --locked --fail -o THIRD_PARTY_LICENSES.txt about.hbs
+
+  # Drift check
+  tmp="$(mktemp)" && trap 'rm -f "$tmp"' EXIT
+  cargo about generate --locked --fail -o "$tmp" about.hbs
+  diff -u THIRD_PARTY_LICENSES.txt "$tmp"
+  ```
+
+- **CI enforcement:** [`.github/workflows/rust-api-ci.yml`](../../.github/workflows/rust-api-ci.yml) runs `cargo about generate --locked --fail` and fails if any dependency introduces an unapproved SPDX license (outside `accepted` in `about.toml`) or if `THIRD_PARTY_LICENSES.txt` drifts out of sync with `Cargo.lock`.
+- **Coverage boundary:**
+  - **Covered:** Compiled Rust crates in `apps/api` across `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` targets (`/licenses/THIRD_PARTY_LICENSES.txt`), and web npm dependencies via `apps/web/build/licenses.txt` in [`apps/web`](../web/README.md).
+  - **Not covered:** Base container image OS packages shipped in `gcr.io/distroless/cc-debian12:nonroot` (such as `glibc`, `libgcc`, and `ca-certificates`) or OS-provided WebView runtimes for the desktop wrapper. Derived projects distributing container images should decide whether to collect or mirror base-image notices separately.
+
 ## Container Build (Distroless)
 
 Build from the **repository root** so `proto/` and `apps/api/` are both available in the Docker build context:

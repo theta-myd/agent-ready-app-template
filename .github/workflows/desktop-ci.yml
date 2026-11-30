@@ -59,3 +59,16 @@ jobs:
       - name: Run Unit Tests
         working-directory: apps/desktop/src-tauri
         run: cargo test --all-targets
+
+      - name: Install cargo-about
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.2
+
+      - name: Verify Third-Party License Notices
+        working-directory: apps/desktop/src-tauri
+        run: |
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          cargo about generate --locked --fail -o "$tmp" about.hbs
+          diff -u resources/licenses.html "$tmp"
