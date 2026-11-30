@@ -5,6 +5,9 @@ export class AppShellPage {
 	readonly page: Page;
 	readonly html: Locator;
 	readonly breadcrumb: Locator;
+	readonly sidebarToggle: Locator;
+	/** The sidebar as shown on phone widths: a sheet (dialog) over the page. */
+	readonly mobileSidebar: Locator;
 	readonly themeSubMenuTrigger: Locator;
 	readonly languageSubMenuTrigger: Locator;
 	readonly licensesMenuItem: Locator;
@@ -14,6 +17,8 @@ export class AppShellPage {
 		this.page = page;
 		this.html = page.locator('html');
 		this.breadcrumb = page.getByLabel('breadcrumb');
+		this.sidebarToggle = page.getByRole('button', { name: 'Toggle Sidebar' }).first();
+		this.mobileSidebar = page.getByRole('dialog', { name: 'Sidebar' });
 		this.themeSubMenuTrigger = page.getByRole('menuitem', { name: /^(Theme|テーマ)$/ });
 		this.languageSubMenuTrigger = page.getByRole('menuitem', { name: /^(Language|言語)$/ });
 		this.licensesMenuItem = page.getByRole('menuitem', { name: /^(Licenses|ライセンス)$/ });
@@ -26,6 +31,10 @@ export class AppShellPage {
 
 	userMenuTrigger(userName = 'Local E2E User'): Locator {
 		return this.page.getByRole('button', { name: new RegExp(userName) });
+	}
+
+	async openMobileSidebar(): Promise<void> {
+		await this.sidebarToggle.click();
 	}
 
 	async openUserMenu(userName?: string): Promise<void> {
