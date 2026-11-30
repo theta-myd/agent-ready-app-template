@@ -1,4 +1,5 @@
 import { type BetterAuthOptions, betterAuth } from 'better-auth';
+import { getAccountCookie, parseCookies } from 'better-auth/cookies';
 import { getMigrations } from 'better-auth/db/migration';
 import { createAuthSessionStore } from './backend.js';
 import {
@@ -136,6 +137,66 @@ export function buildSocialProviders(
 	}
 
 	return Object.keys(providers).length > 0 ? providers : undefined;
+}
+
+export const COGNITO_LOGOUT_RETURN_PATH = '/login';
+
+export function buildCognitoLogoutUrl(config: ServerConfig): string | null {
+	if (!config.cognitoConfigured || !config.cognitoDomain || !config.cognitoClientId) {
+		return null;
+	}
+	const domain = config.cognitoDomain
+		.trim()
+		.replace(/^https?:\/\//i, '')
+		.replace(/\/+$/, '');
+	if (!domain) {
+		return null;
+	}
+	const logoutUri = new URL(COGNITO_LOGOUT_RETURN_PATH, config.appUrl).toString();
+	const url = new URL(`https://${domain}/logout`);
+	url.searchParams.set('client_id', config.cognitoClientId);
+	url.searchParams.set('logout_uri', logoutUri);
+	return url.toString();
+}
+
+export async function hasSignedInProvider(
+	auth: Pick<AuthInstance, 'api'> & Partial<Pick<AuthInstance, '$context'>>,
+	headers: Headers,
+	providerId: string,
+	userId?: string
+): Promise<boolean> {
+	if (auth.$context) {
+		try {
+			const ctx = await auth.$context;
+			if (ctx.options.account?.storeAccountCookie) {
+				const parsed = parseCookies(headers.get('cookie') ?? '');
+				const accountCookie = await getAccountCookie({
+					context: ctx,
+					headers,
+					getCookie: (name: string) => parsed.get(name) ?? null
+				} as unknown as Parameters<typeof getAccountCookie>[0]);
+				if (
+					accountCookie?.providerId === providerId &&
+					(!userId || !accountCookie.userId || accountCookie.userId === userId)
+				) {
+					return true;
+				}
+			}
+		} catch {
+			// Fall through to database account lookup
+		}
+	}
+
+	try {
+		const accounts = await auth.api.listUserAccounts({ headers });
+		if (Array.isArray(accounts) && accounts.some((account) => account.providerId === providerId)) {
+			return true;
+		}
+	} catch {
+		// Unauthenticated or stateless session without DB rows
+	}
+
+	return false;
 }
 
 export function buildAuthIpAddressHeaders(config: ServerConfig): string[] {

@@ -57,4 +57,22 @@ describe('applySecurityHeaders', () => {
 		);
 		expect(customRes.headers.get('cache-control')).toBe('private, max-age=60');
 	});
+
+	it('appends deduplicated formActionOrigins to CSP form-action', () => {
+		const res = applySecurityHeaders(
+			new Response('ok', { status: 200 }),
+			new URL('https://app.example.com/'),
+			{
+				isDev: false,
+				isApi: false,
+				formActionOrigins: [
+					'https://my-app.auth.ap-northeast-1.amazoncognito.com',
+					'https://my-app.auth.ap-northeast-1.amazoncognito.com'
+				]
+			}
+		);
+		expect(res.headers.get('content-security-policy')).toContain(
+			"form-action 'self' https://accounts.google.com https://my-app.auth.ap-northeast-1.amazoncognito.com"
+		);
+	});
 });

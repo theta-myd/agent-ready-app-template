@@ -97,7 +97,7 @@ describe('hooks.server handle', () => {
 	});
 
 	it('allows public paths without session', async () => {
-		for (const path of ['/api/health', '/unauthorized', '/login']) {
+		for (const path of ['/api/health', '/unauthorized', '/login', '/logout']) {
 			const event = makeEvent(path);
 			const response = await handle({
 				event: event as unknown as Parameters<Handle>[0]['event'],
@@ -105,7 +105,30 @@ describe('hooks.server handle', () => {
 			});
 			expect(response.status).toBe(200);
 		}
-		expect(resolve).toHaveBeenCalledTimes(3);
+		expect(resolve).toHaveBeenCalledTimes(4);
+	});
+
+	it('allows unauthorized users to reach /logout and includes Cognito domain in CSP form-action', async () => {
+		getServerConfigMock.mockReturnValue(
+			makeConfig({
+				cognitoConfigured: true,
+				cognitoDomain: 'my-app.auth.ap-northeast-1.amazoncognito.com'
+			})
+		);
+		getSessionMock.mockResolvedValue({
+			user: { id: 'u1', email: 'blocked@example.com', emailVerified: true, name: 'Blocked' },
+			session: { id: 's1' }
+		});
+
+		const event = makeEvent('/logout');
+		const response = await handle({
+			event: event as unknown as Parameters<Handle>[0]['event'],
+			resolve
+		});
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-security-policy')).toContain(
+			"form-action 'self' https://accounts.google.com https://my-app.auth.ap-northeast-1.amazoncognito.com"
+		);
 	});
 
 	it('redirects unauthenticated pages to /login and returns 401 JSON for /api/*', async () => {

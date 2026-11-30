@@ -15,7 +15,7 @@ export const init: ServerInit = () => {
 	if (!building) assertMockScreensAllowed(getServerConfig());
 };
 
-const PUBLIC_PATHS = ['/login', '/unauthorized', '/api/health'];
+const PUBLIC_PATHS = ['/login', '/logout', '/unauthorized', '/api/health'];
 
 function isPublicPath(pathname: string): boolean {
 	return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -25,9 +25,12 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 	const config = getServerConfig();
 	const auth = await getAuth();
 	const { pathname } = event.url;
+	const formActionOrigins =
+		config.cognitoConfigured && config.cognitoDomain ? [`https://${config.cognitoDomain}`] : [];
 	const securityOptions = {
 		isDev: process.env.NODE_ENV !== 'production',
-		isApi: pathname.startsWith('/api/')
+		isApi: pathname.startsWith('/api/'),
+		formActionOrigins
 	};
 
 	if (pathname.startsWith('/api/auth')) {
