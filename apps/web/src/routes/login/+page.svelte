@@ -25,6 +25,7 @@ let { data }: PageProps = $props();
 			enableE2ePasswordAuth={data.enableE2ePasswordAuth}
 			googleOAuthConfigured={data.googleOAuthConfigured}
 			cognitoConfigured={data.cognitoConfigured}
+			microsoftConfigured={data.microsoftConfigured}
 		/>
 	</div>
 </div>

@@ -4,6 +4,7 @@ export type AccessMode = 'open' | 'allowlist';
 export type ArchitectureVariant = 'light' | 'standard';
 
 export const DEFAULT_ARCHITECTURE_VARIANT: ArchitectureVariant = 'light';
+export const DEFAULT_MICROSOFT_AUTHORITY = 'https://login.microsoftonline.com';
 
 export interface ServerConfig {
 	architectureVariant: ArchitectureVariant;
@@ -20,6 +21,11 @@ export interface ServerConfig {
 	cognitoRegion?: string;
 	cognitoUserPoolId?: string;
 	cognitoConfigured?: boolean;
+	microsoftClientId?: string;
+	microsoftClientSecret?: string;
+	microsoftTenantId?: string;
+	microsoftAuthority?: string;
+	microsoftConfigured?: boolean;
 	addressHeader?: string;
 	ipAddressHeaders?: string[];
 	authAccessMode: AccessMode;
@@ -46,6 +52,11 @@ export interface ResolvedServerConfig extends ServerConfig {
 	cognitoRegion: string;
 	cognitoUserPoolId: string;
 	cognitoConfigured: boolean;
+	microsoftClientId: string;
+	microsoftClientSecret: string;
+	microsoftTenantId: string;
+	microsoftAuthority: string;
+	microsoftConfigured: boolean;
 	addressHeader: string;
 	ipAddressHeaders: string[];
 }
@@ -116,6 +127,21 @@ export function getServerConfig(): ResolvedServerConfig {
 		isNonPlaceholder(cognitoRegion, ['your-']) &&
 		isNonPlaceholder(cognitoUserPoolId, ['your-cognito']);
 
+	const microsoftPlaceholderPrefixes = ['your-microsoft', 'your-entra', 'your-tenant'];
+	const microsoftClientId = readEnv('MICROSOFT_CLIENT_ID');
+	const microsoftClientSecret = readEnv('MICROSOFT_CLIENT_SECRET');
+	const microsoftTenantId = readEnv('MICROSOFT_TENANT_ID');
+	const rawMicrosoftAuthority = stripTrailingSlashes(readEnv('MICROSOFT_AUTHORITY'));
+	const microsoftAuthority =
+		isNonPlaceholder(rawMicrosoftAuthority) &&
+		isNonPlaceholder(normalizeHostDomain(rawMicrosoftAuthority), microsoftPlaceholderPrefixes)
+			? rawMicrosoftAuthority
+			: DEFAULT_MICROSOFT_AUTHORITY;
+	const microsoftConfigured =
+		isNonPlaceholder(microsoftClientId, microsoftPlaceholderPrefixes) &&
+		isNonPlaceholder(microsoftClientSecret, microsoftPlaceholderPrefixes) &&
+		isNonPlaceholder(microsoftTenantId, microsoftPlaceholderPrefixes);
+
 	const addressHeader = readEnv('ADDRESS_HEADER').toLowerCase();
 	const ipAddressHeaders = addressHeader
 		? Array.from(new Set([addressHeader, 'x-forwarded-for']))
@@ -155,6 +181,11 @@ export function getServerConfig(): ResolvedServerConfig {
 		cognitoRegion,
 		cognitoUserPoolId,
 		cognitoConfigured,
+		microsoftClientId,
+		microsoftClientSecret,
+		microsoftTenantId,
+		microsoftAuthority,
+		microsoftConfigured,
 		addressHeader,
 		ipAddressHeaders,
 		authAccessMode,

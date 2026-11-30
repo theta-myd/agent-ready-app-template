@@ -1,7 +1,12 @@
 import { type BetterAuthOptions, betterAuth } from 'better-auth';
 import { getMigrations } from 'better-auth/db/migration';
 import { createAuthSessionStore } from './backend.js';
-import { assertProductionAuthSecret, getServerConfig, type ServerConfig } from './env.js';
+import {
+	assertProductionAuthSecret,
+	DEFAULT_MICROSOFT_AUTHORITY,
+	getServerConfig,
+	type ServerConfig
+} from './env.js';
 
 type AuthInstance = ReturnType<typeof betterAuth<BetterAuthOptions>>;
 
@@ -16,6 +21,56 @@ function isTruthyEmailVerified(value: unknown): boolean {
 	if (typeof value === 'string') {
 		return value.trim().toLowerCase() === 'true';
 	}
+	return false;
+}
+
+function isTruthyMicrosoftEdov(value: unknown): boolean {
+	if (value === true || value === 1) return true;
+	if (typeof value === 'string') {
+		const normalized = value.trim().toLowerCase();
+		return normalized === 'true' || normalized === '1';
+	}
+	return false;
+}
+
+interface MicrosoftEmailClaims {
+	email?: string;
+	email_verified?: unknown;
+	xms_edov?: unknown;
+	verified_primary_email?: string[];
+	verified_secondary_email?: string[];
+}
+
+function isMicrosoftEmailVerified(
+	profile: MicrosoftEmailClaims,
+	resolvedEmail: string | undefined
+): boolean {
+	if (!resolvedEmail) {
+		return false;
+	}
+
+	if (profile.email_verified !== undefined) {
+		return isTruthyEmailVerified(profile.email_verified);
+	}
+
+	const normalizedEmail = resolvedEmail.toLowerCase();
+	const verifiedEmails = [
+		...(Array.isArray(profile.verified_primary_email) ? profile.verified_primary_email : []),
+		...(Array.isArray(profile.verified_secondary_email) ? profile.verified_secondary_email : [])
+	];
+	if (
+		verifiedEmails.some(
+			(candidate) =>
+				typeof candidate === 'string' && candidate.trim().toLowerCase() === normalizedEmail
+		)
+	) {
+		return true;
+	}
+
+	if (profile.email && isTruthyMicrosoftEdov(profile.xms_edov)) {
+		return true;
+	}
+
 	return false;
 }
 
@@ -53,6 +108,30 @@ export function buildSocialProviders(
 				emailVerified: isTruthyEmailVerified(profile.email_verified),
 				name: profile.name || profile.given_name || profile.username || profile.email
 			})
+		};
+	}
+
+	if (
+		config.microsoftConfigured &&
+		config.microsoftClientId &&
+		config.microsoftClientSecret &&
+		config.microsoftTenantId
+	) {
+		providers.microsoft = {
+			clientId: config.microsoftClientId,
+			clientSecret: config.microsoftClientSecret,
+			tenantId: config.microsoftTenantId,
+			authority: config.microsoftAuthority || DEFAULT_MICROSOFT_AUTHORITY,
+			prompt: 'select_account',
+			mapProfileToUser: (profile) => {
+				const email =
+					profile.email?.trim() || profile.verified_primary_email?.[0]?.trim() || undefined;
+				return {
+					...(email ? { email } : {}),
+					emailVerified: isMicrosoftEmailVerified(profile, email),
+					name: profile.name || profile.given_name || profile.preferred_username || email
+				};
+			}
 		};
 	}
 
@@ -182,6 +261,10 @@ export async function getAuth(): Promise<AuthInstance> {
 		config.cognitoDomain,
 		config.cognitoRegion,
 		config.cognitoUserPoolId,
+		config.microsoftConfigured,
+		config.microsoftClientId,
+		config.microsoftTenantId,
+		config.microsoftAuthority,
 		config.ipAddressHeaders.join(','),
 		config.authDatabaseUrl
 	].join('|');
