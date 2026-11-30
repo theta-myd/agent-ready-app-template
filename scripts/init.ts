@@ -1443,7 +1443,7 @@ function updateJsonFile(filePath: string, mutator: (data: Record<string, unknown
 function collectRustFiles(dir: string): string[] {
 	if (!existsSync(dir)) return [];
 	const out: string[] = [];
-	for (const entry of readdirSync(dir)) {
+	for (const entry of readdirSync(dir).sort()) {
 		const full = join(dir, entry);
 		if (statSync(full).isDirectory()) {
 			out.push(...collectRustFiles(full));
@@ -2256,6 +2256,26 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				const src = readFileSync(rustPath, 'utf8');
 				writeFileSync(rustPath, src.replaceAll('agent_ready_app_api', `${snake}_api`), 'utf8');
 			});
+		}
+
+		const apiEnvExamplePath = join(root, 'apps/api/.env.example');
+		if (
+			willKeepApi &&
+			existsSync(apiEnvExamplePath) &&
+			readFileSync(apiEnvExamplePath, 'utf8').includes('agent_ready_app_api')
+		) {
+			addWrite(
+				'apps/api/.env.example',
+				`Update Rust API RUST_LOG crate example to "${snake}_api"`,
+				() => {
+					const src = readFileSync(apiEnvExamplePath, 'utf8');
+					writeFileSync(
+						apiEnvExamplePath,
+						src.replaceAll('agent_ready_app_api', `${snake}_api`),
+						'utf8'
+					);
+				}
+			);
 		}
 
 		const apiDockerfilePath = join(root, 'apps/api/Dockerfile');

@@ -307,6 +307,9 @@ describe('scripts/init end-to-end repository transformations', () => {
 			for (const file of collectRustFiles(join(tempRoot, 'apps/api'))) {
 				expect(readFileSync(file, 'utf8')).not.toContain('agent_ready_app_api');
 			}
+			const apiEnvExample = readFileSync(join(tempRoot, 'apps/api/.env.example'), 'utf8');
+			expect(apiEnvExample).toContain('demo_std_app_api=debug');
+			expect(apiEnvExample).not.toContain('agent_ready_app_api');
 			expect(readFileSync(join(tempRoot, 'apps/api/Dockerfile'), 'utf8')).toContain(
 				'/app/demo-std-app-api'
 			);
