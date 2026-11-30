@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-30
+
+Hardens Better Auth authentication defaults in `apps/web` to resolve [GHSA-pw2f-fppc-vwj4](https://github.com/theta-mynd/agent-ready-app-template/security/advisories/GHSA-pw2f-fppc-vwj4) (`8065787`).
+
+### Security
+
+- **Better Auth Account Linking & ID-Token Defaults (`apps/web/`):**
+  - Disabled implicit account linking (`account.accountLinking.disableImplicitLinking: true`) and direct provider ID-token sign-in (`disableIdTokenSignIn: true` on `google`, `cognito`, and `microsoft`) across both production and E2E configurations via a shared `buildSharedAuthOptions` helper in `apps/web/src/lib/server/auth.ts` (reported and fixed by `@t-devinec`).
+  - Passed `errorCallbackURL: '/login'` from the login form with localized `en`/`ja` messaging for `account_not_linked` and a generic fallback for unknown error codes, added unit and Playwright E2E regression tests, and documented the defaults, existing-deployment impact, and checked single-row account-ID repair procedure in `apps/web/README.md`.
+
 ## [0.6.0] - 2026-11-30
 
 Adds full, live-verified **Microsoft Azure Light** (`<$10/month`, Container Apps Consumption + Cosmos DB for NoSQL Serverless + Microsoft Entra ID + ACR Basic) and **Microsoft Azure Standard** (VNet-integrated Container Apps + internal Rust Connect RPC API + Private PostgreSQL 18 Flexible Server RLS + Key Vault + ACR) architecture support with **Azure Bicep + AVM**, alongside screen-state mock previews (`ENABLE_MOCK_SCREENS`), configurable local ports for parallel worktrees, machine-readable test reports, per-app `.gitignore` files, and `CLAUDE.md` ([#55](https://github.com/theta-mynd/agent-ready-app-template/issues/55)).
@@ -162,7 +172,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.4.0...v0.5.0
