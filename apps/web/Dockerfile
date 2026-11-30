@@ -26,6 +26,7 @@ COPY --from=builder /app/build ./build
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 COPY certs/rds-global-bundle.pem /certs/rds-global-bundle.pem
+COPY certs/azure-pg-root-ca.pem /certs/azure-pg-root-ca.pem
 EXPOSE 8080
 USER nonroot
 ENTRYPOINT ["bun", "./build"]
