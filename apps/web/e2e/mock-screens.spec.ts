@@ -16,10 +16,35 @@ import {
 
 const MOCK_ON = process.env.E2E_MOCK_SCREENS === 'true';
 const WIDTHS = [375, 1280];
+const INDEX_PATH = manifest?.index ?? '/mock';
 const screens = manifest?.screens ?? [];
 const stateUrl = (screenPath: string, stateId: string) =>
 	`${screenPath}?state=${encodeURIComponent(stateId)}`;
 const pathnameOf = (url: string) => new URL(url, 'http://localhost').pathname;
+
+/** Reject manifest ids that could escape `MOCK_SHOTS_DIR` or create subdirectories. */
+function screenshotPath(stateId: string, screenId: string, width: number): string {
+	for (const [label, value] of [
+		['state.id', stateId],
+		['screen.id', screenId]
+	] as const) {
+		if (
+			!value ||
+			value === '.' ||
+			value === '..' ||
+			value.includes('..') ||
+			/[/\\\0]/.test(value)
+		) {
+			throw new Error(`Invalid ${label} for screenshot filename: ${JSON.stringify(value)}`);
+		}
+	}
+	const shotsRoot = path.resolve(MOCK_SHOTS_DIR);
+	const resolved = path.resolve(shotsRoot, `${stateId}--${screenId}-${width}.png`);
+	if (path.dirname(resolved) !== shotsRoot) {
+		throw new Error(`Screenshot path escapes ${MOCK_SHOTS_DIR}: ${resolved}`);
+	}
+	return resolved;
+}
 
 test.describe('mock screens (test:mock)', () => {
 	test.skip(!MOCK_ON, 'Runs with `bun run test:mock`');
@@ -29,7 +54,9 @@ test.describe('mock screens (test:mock)', () => {
 		test.use({ storageState: MOCK_SESSION_FILE });
 
 		test('lists every screen × state', async ({ page }) => {
-			expect((await page.goto(manifest?.index ?? '/mock'))?.status()).toBe(200);
+			const response = await page.goto(INDEX_PATH);
+			expect(response?.status()).toBe(200);
+			expect(response?.headers()['cache-control']).toBe('no-store');
 			if (screens.length === 0) {
 				await expect(page.getByTestId('mock-empty')).toBeVisible();
 				return;
@@ -106,7 +133,7 @@ test.describe('mock screens (test:mock)', () => {
 							}
 						}
 						await page.screenshot({
-							path: path.join(MOCK_SHOTS_DIR, `${state.id}--${screen.id}-${width}.png`),
+							path: screenshotPath(state.id, screen.id, width),
 							fullPage: true,
 							animations: 'disabled'
 						});
@@ -135,27 +162,45 @@ test.describe('mock screens are off (test:e2e)', () => {
 		await session?.close();
 	});
 
-	test('/mock is 404', async () => {
+	test(`${INDEX_PATH} is 404`, async () => {
 		const page = await session.newPage();
-		expect((await page.goto('/mock'))?.status()).toBe(404);
+		try {
+			expect((await page.goto(INDEX_PATH))?.status()).toBe(404);
+		} finally {
+			await page.close();
+		}
 	});
 
 	for (const screen of screens.filter((s) => s.scaffolded ?? true)) {
-		test(`${screen.id} ignores ?state=`, async () => {
-			const page = await session.newPage();
-			const stateId = screen.states[0]?.id ?? 'any';
-			const response = await page.goto(stateUrl(screen.path, stateId));
-			expect(response?.headers()[MOCK_STATE_HEADER], screen.path).toBeUndefined();
+		const needsAuth = screen.auth ?? true;
+		test(`${screen.id} ignores ?state=`, async ({ browser }) => {
+			const anonymousContext = needsAuth ? undefined : await browser.newContext();
+			const page = await (anonymousContext ?? session).newPage();
+			try {
+				const stateId = screen.states[0]?.id ?? 'any';
+				const response = await page.goto(stateUrl(screen.path, stateId));
+				expect(response?.headers()[MOCK_STATE_HEADER], screen.path).toBeUndefined();
+			} finally {
+				await page.close();
+				await anonymousContext?.close();
+			}
 		});
 	}
 
 	for (const screen of screens.filter((s) => s.missing)) {
-		test(`${screen.id} returns 404 for an ID that does not exist`, async () => {
-			const page = await session.newPage();
-			const url = screen.missing ?? '';
-			const response = await page.goto(url);
-			expect(response?.request().redirectedFrom()?.url(), url).toBeUndefined();
-			expect(response?.status(), url).toBe(404);
+		const needsAuth = screen.auth ?? true;
+		test(`${screen.id} returns 404 for an ID that does not exist`, async ({ browser }) => {
+			const anonymousContext = needsAuth ? undefined : await browser.newContext();
+			const page = await (anonymousContext ?? session).newPage();
+			try {
+				const url = screen.missing ?? '';
+				const response = await page.goto(url);
+				expect(response?.request().redirectedFrom()?.url(), url).toBeUndefined();
+				expect(response?.status(), url).toBe(404);
+			} finally {
+				await page.close();
+				await anonymousContext?.close();
+			}
 		});
 	}
 });

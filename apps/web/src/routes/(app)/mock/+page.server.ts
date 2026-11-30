@@ -9,4 +9,8 @@ const manifests = import.meta.glob<MockManifest>('/src/lib/mock/screens.json', {
 	import: 'default'
 });
 
-export const load: PageServerLoad = () => ({ screens: mockIndex(Object.values(manifests)[0]) });
+export const load: PageServerLoad = ({ setHeaders }) => {
+	const screens = mockIndex(Object.values(manifests)[0]);
+	setHeaders({ 'cache-control': 'no-store' });
+	return { screens };
+};

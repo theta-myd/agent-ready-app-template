@@ -63,6 +63,8 @@ export interface ResolvedServerConfig extends ServerConfig {
 	microsoftConfigured: boolean;
 	addressHeader: string;
 	ipAddressHeaders: string[];
+	enableMockScreens: boolean;
+	appStage: string;
 }
 
 const MIN_AUTH_SECRET_LENGTH = 32;

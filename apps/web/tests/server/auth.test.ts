@@ -52,6 +52,8 @@ function makeConfig(overrides: Partial<ResolvedServerConfig> = {}): ResolvedServ
 		enableE2ePasswordAuth: false,
 		e2eTestEmail: 'e2e@example.com',
 		e2eTestPassword: '',
+		enableMockScreens: false,
+		appStage: '',
 		googleCloudProject: '',
 		firestoreEmulatorHost: '',
 		authDatabaseUrl: '',
