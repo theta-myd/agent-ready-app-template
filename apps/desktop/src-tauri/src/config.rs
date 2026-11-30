@@ -13,49 +13,196 @@ const MICROSOFT_OAUTH_HOSTS: &[&str] = &[
     "login.microsoft.com",
 ];
 
+/// Additional origins that may load inside the main window besides the `APP_URL` origin, for
+/// example the origin of a cross-origin `<iframe>` the application embeds.
+///
+/// List exact origins such as `"https://embed.example.com"` (no wildcards), and only origins you
+/// trust: the navigation handler cannot tell a frame from the top-level page, so a listed origin
+/// can also be navigated to at the top level of the window. Entries follow the same rules as
+/// `APP_URL`, none of them receives IPC access, and a new window for one of them opens in the OS
+/// browser.
+pub const EXTRA_IN_WINDOW_ORIGINS: &[&str] = &[];
+
+/// Why an application URL was refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppUrlError {
+    /// The value is blank.
+    Empty,
+    /// The value is not a URL.
+    Invalid(url::ParseError),
+    /// The scheme is neither `http` nor `https`.
+    UnsupportedScheme(String),
+    /// The URL has no host.
+    MissingHost,
+    /// Plain `http://` to a host that is not loopback, in a release build.
+    InsecureHttp,
+}
+
+impl AppUrlError {
+    /// Fragment of the bundled setup page (`public/index.html`) that explains this kind of
+    /// refusal.
+    pub fn notice_fragment(&self) -> &'static str {
+        match self {
+            Self::Empty | Self::Invalid(_) | Self::MissingHost => "app-url-invalid",
+            Self::UnsupportedScheme(_) => "app-url-scheme",
+            Self::InsecureHttp => "app-url-insecure",
+        }
+    }
+}
+
+impl std::fmt::Display for AppUrlError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Empty => formatter.write_str("Target application URL must not be empty."),
+            Self::Invalid(err) => write!(formatter, "Invalid application URL: {err}"),
+            Self::UnsupportedScheme(scheme) => write!(
+                formatter,
+                "Unsupported application URL scheme '{scheme}'; expected http or https."
+            ),
+            Self::MissingHost => {
+                formatter.write_str("Target application URL must include a host.")
+            }
+            Self::InsecureHttp => formatter.write_str(
+                "Release builds only load https:// application URLs; plain http:// is accepted for loopback hosts only.",
+            ),
+        }
+    }
+}
+
 /// Parses and validates the target web application URL (`http` or `https` with a host).
+///
+/// Release builds accept plain `http://` only for loopback hosts; debug builds accept any host.
 pub fn parse_allowed_app_url(raw: &str) -> Result<Url, String> {
+    parse_app_url(raw, cfg!(debug_assertions)).map_err(|reason| reason.to_string())
+}
+
+/// Parses and validates an application URL. Plain `http://` is accepted for loopback hosts, and
+/// for other hosts only when `allow_insecure_http` is set.
+pub fn parse_app_url(raw: &str, allow_insecure_http: bool) -> Result<Url, AppUrlError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err("Target application URL must not be empty.".to_string());
+        return Err(AppUrlError::Empty);
     }
 
-    let url = Url::parse(trimmed).map_err(|err| format!("Invalid application URL: {err}"))?;
+    let url = Url::parse(trimmed).map_err(AppUrlError::Invalid)?;
     match url.scheme() {
         "http" | "https" => {}
-        scheme => {
-            return Err(format!(
-                "Unsupported application URL scheme '{scheme}'; expected http or https."
-            ));
-        }
+        scheme => return Err(AppUrlError::UnsupportedScheme(scheme.to_string())),
     }
 
     if url.host_str().is_none() {
-        return Err("Target application URL must include a host.".to_string());
+        return Err(AppUrlError::MissingHost);
+    }
+
+    if url.scheme() == "http" && !allow_insecure_http && !is_loopback_host(&url) {
+        return Err(AppUrlError::InsecureHttp);
     }
 
     Ok(url)
 }
 
+/// Returns true when the URL host is `localhost` or a loopback IP address.
+pub fn is_loopback_host(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(domain)) => domain.eq_ignore_ascii_case("localhost"),
+        Some(url::Host::Ipv4(address)) => address.is_loopback(),
+        Some(url::Host::Ipv6(address)) => address.is_loopback(),
+        None => false,
+    }
+}
+
+/// Bundled setup page shown when there is no application URL to load.
+pub const SETUP_PAGE: &str = "index.html";
+
+/// What the main window loads first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WindowTarget {
+    /// The remote web application.
+    App(Url),
+    /// The bundled setup page, as a path relative to the bundled assets. A fragment selects the
+    /// notice that explains why the configured `APP_URL` was refused.
+    SetupPage(String),
+}
+
+/// Outcome of resolving the target web app URL.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AppUrlResolution {
+    /// URL the main window loads, if any.
+    pub url: Option<Url>,
+    /// Why a configured `APP_URL` value was ignored, if one was.
+    pub rejected: Option<AppUrlError>,
+}
+
+impl AppUrlResolution {
+    /// Returns what the main window loads first: the application when a URL was accepted (even
+    /// if another configured value was refused), otherwise the setup page.
+    pub fn window_target(&self) -> WindowTarget {
+        match (&self.url, &self.rejected) {
+            (Some(url), _) => WindowTarget::App(url.clone()),
+            (None, Some(reason)) => {
+                WindowTarget::SetupPage(format!("{SETUP_PAGE}#{}", reason.notice_fragment()))
+            }
+            (None, None) => WindowTarget::SetupPage(SETUP_PAGE.to_string()),
+        }
+    }
+}
+
+/// Resolves the target web app URL from the runtime value, the compile-time value, or the dev
+/// default (debug builds only), in that order. Blank values count as unset.
+pub fn resolve_app_url_from(
+    runtime: Option<&str>,
+    compile_time: Option<&str>,
+    debug_build: bool,
+) -> AppUrlResolution {
+    let mut rejected = None;
+
+    for raw in [runtime, compile_time].into_iter().flatten() {
+        if raw.trim().is_empty() {
+            continue;
+        }
+
+        match parse_app_url(raw, debug_build) {
+            Ok(url) => {
+                return AppUrlResolution {
+                    url: Some(url),
+                    rejected,
+                };
+            }
+            Err(reason) => {
+                rejected.get_or_insert(reason);
+            }
+        }
+    }
+
+    let url = if debug_build {
+        Url::parse(DEFAULT_DEV_URL).ok()
+    } else {
+        None
+    };
+
+    AppUrlResolution { url, rejected }
+}
+
+/// Resolves the target web app URL for the build profile this crate is compiled with.
+pub fn resolve_app_url_for_this_build(
+    runtime: Option<&str>,
+    compile_time: Option<&str>,
+) -> AppUrlResolution {
+    resolve_app_url_from(runtime, compile_time, cfg!(debug_assertions))
+}
+
+/// Resolves the target web app URL from runtime env, compile-time env, or dev default, and
+/// reports why a configured value was ignored.
+pub fn resolve_app_target() -> AppUrlResolution {
+    resolve_app_url_for_this_build(
+        std::env::var(APP_URL_ENV).ok().as_deref(),
+        option_env!("APP_URL"),
+    )
+}
+
 /// Resolves the target web app URL from runtime env, compile-time env, or dev default.
 pub fn resolve_app_url() -> Option<Url> {
-    if let Ok(runtime_url) = std::env::var(APP_URL_ENV) {
-        if let Ok(parsed) = parse_allowed_app_url(&runtime_url) {
-            return Some(parsed);
-        }
-    }
-
-    if let Some(compile_time_url) = option_env!("APP_URL") {
-        if let Ok(parsed) = parse_allowed_app_url(compile_time_url) {
-            return Some(parsed);
-        }
-    }
-
-    if cfg!(debug_assertions) {
-        return Url::parse(DEFAULT_DEV_URL).ok();
-    }
-
-    None
+    resolve_app_target().url
 }
 
 /// Parses and normalizes an optional Cognito domain (bare hostname or `https://` origin).
@@ -285,38 +432,6 @@ pub fn is_external_oauth_url(url: &Url) -> bool {
     )
 }
 
-/// Returns true for URLs allowed to launch in the OS browser for OAuth sign-in.
-pub fn is_allowed_external_oauth_url_with_domains(
-    url: &Url,
-    custom_cognito_domain: Option<&str>,
-    custom_microsoft_authority: Option<&str>,
-) -> bool {
-    if is_external_oauth_url_with_domains(url, custom_cognito_domain, custom_microsoft_authority) {
-        return true;
-    }
-
-    matches!(url.scheme(), "http" | "https")
-        && url.host_str().is_some()
-        && url.path().starts_with("/api/auth/")
-}
-
-/// Returns true for URLs allowed to launch in the OS browser for OAuth sign-in.
-pub fn is_allowed_external_oauth_url_with_domain(
-    url: &Url,
-    custom_cognito_domain: Option<&str>,
-) -> bool {
-    is_allowed_external_oauth_url_with_domains(url, custom_cognito_domain, None)
-}
-
-/// Returns true for URLs allowed to launch in the OS browser for OAuth sign-in.
-pub fn is_allowed_external_oauth_url(url: &Url) -> bool {
-    is_allowed_external_oauth_url_with_domains(
-        url,
-        resolve_cognito_domain().as_deref(),
-        resolve_microsoft_authority_host().as_deref(),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,6 +453,276 @@ mod tests {
         assert!(parse_allowed_app_url("ftp://example.com").is_err());
         assert!(parse_allowed_app_url("javascript:alert(1)").is_err());
         assert!(parse_allowed_app_url("not-a-url").is_err());
+    }
+
+    #[test]
+    fn release_builds_refuse_plain_http_except_for_loopback_hosts() {
+        for loopback in [
+            "http://localhost:5173",
+            "http://LOCALHOST/",
+            "http://127.0.0.1:8080",
+            "http://127.5.6.7/",
+            "http://[::1]:5173/",
+        ] {
+            assert!(parse_app_url(loopback, false).is_ok(), "{loopback}");
+            assert!(parse_app_url(loopback, true).is_ok(), "{loopback}");
+        }
+
+        for insecure in [
+            "http://app.example.com",
+            "http://192.168.1.10:5173",
+            "http://0.0.0.0:5173",
+            "http://localhost.evil.example",
+            "http://[2001:db8::1]/",
+        ] {
+            let reason = parse_app_url(insecure, false).expect_err(insecure);
+            assert_eq!(reason, AppUrlError::InsecureHttp, "{insecure}");
+            assert!(reason.to_string().contains("https://"), "{reason}");
+            assert!(parse_app_url(insecure, true).is_ok(), "{insecure}");
+        }
+
+        assert!(parse_app_url("https://app.example.com", false).is_ok());
+        assert!(parse_app_url("ftp://localhost", true).is_err());
+    }
+
+    #[test]
+    fn classifies_refused_app_urls() {
+        assert_eq!(parse_app_url("  ", true), Err(AppUrlError::Empty));
+        assert!(matches!(
+            parse_app_url("not-a-url", true),
+            Err(AppUrlError::Invalid(_))
+        ));
+        assert!(matches!(
+            parse_app_url("https://", true),
+            Err(AppUrlError::Invalid(_))
+        ));
+        assert_eq!(
+            parse_app_url("ftp://example.com", true),
+            Err(AppUrlError::UnsupportedScheme("ftp".to_string()))
+        );
+        assert_eq!(
+            parse_app_url("http://app.example.com", false),
+            Err(AppUrlError::InsecureHttp)
+        );
+
+        // The string-returning entry point reports the same reason.
+        assert_eq!(
+            parse_allowed_app_url("ftp://example.com"),
+            Err("Unsupported application URL scheme 'ftp'; expected http or https.".to_string())
+        );
+    }
+
+    // The two tests below pin the build profile wiring: the expectations differ between
+    // `cargo test` (debug) and `cargo test --release`.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn debug_builds_accept_plain_http_and_fall_back_to_the_dev_url() {
+        assert!(parse_allowed_app_url("http://app.example.com").is_ok());
+
+        let insecure = resolve_app_url_for_this_build(Some("http://app.example.com"), None);
+        assert_eq!(
+            insecure.url.as_ref().map(Url::as_str),
+            Some("http://app.example.com/")
+        );
+        assert_eq!(insecure.rejected, None);
+
+        let unset = resolve_app_url_for_this_build(None, None);
+        assert_eq!(
+            unset.url.as_ref().map(Url::as_str),
+            Some("http://localhost:5173/")
+        );
+        assert_eq!(unset.rejected, None);
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn release_builds_refuse_plain_http_and_have_no_default_url() {
+        assert!(parse_allowed_app_url("http://app.example.com").is_err());
+        assert!(parse_allowed_app_url("http://localhost:5173").is_ok());
+
+        let insecure = resolve_app_url_for_this_build(Some("http://app.example.com"), None);
+        assert_eq!(insecure.url, None);
+        assert_eq!(insecure.rejected, Some(AppUrlError::InsecureHttp));
+
+        assert_eq!(
+            resolve_app_url_for_this_build(None, None),
+            AppUrlResolution::default()
+        );
+    }
+
+    #[test]
+    fn identifies_loopback_hosts() {
+        let is_loopback = |raw: &str| is_loopback_host(&Url::parse(raw).unwrap());
+
+        assert!(is_loopback("http://localhost"));
+        assert!(is_loopback("https://127.0.0.1"));
+        assert!(is_loopback("http://[::1]"));
+        assert!(!is_loopback("http://localhost.example.com"));
+        assert!(!is_loopback("http://notlocalhost"));
+        assert!(!is_loopback("http://10.0.0.1"));
+        assert!(!is_loopback("http://[::ffff:127.0.0.1]"));
+    }
+
+    #[test]
+    fn resolves_app_url_by_precedence_and_build_profile() {
+        let host = |resolution: &AppUrlResolution| {
+            resolution
+                .url
+                .as_ref()
+                .and_then(|url| url.host_str().map(str::to_string))
+        };
+
+        let runtime_wins = resolve_app_url_from(
+            Some("https://runtime.example.com"),
+            Some("https://compiled.example.com"),
+            false,
+        );
+        assert_eq!(host(&runtime_wins).as_deref(), Some("runtime.example.com"));
+        assert_eq!(runtime_wins.rejected, None);
+
+        let blank_runtime =
+            resolve_app_url_from(Some("   "), Some("https://compiled.example.com"), false);
+        assert_eq!(
+            host(&blank_runtime).as_deref(),
+            Some("compiled.example.com")
+        );
+        assert_eq!(blank_runtime.rejected, None);
+
+        // Nothing configured: release builds show the setup page, debug builds use the dev URL.
+        assert_eq!(
+            resolve_app_url_from(None, None, false),
+            AppUrlResolution::default()
+        );
+        let dev_default = resolve_app_url_from(None, None, true);
+        assert_eq!(
+            dev_default.url.as_ref().map(Url::as_str),
+            Some("http://localhost:5173/")
+        );
+        assert_eq!(dev_default.rejected, None);
+
+        // Plain http to a non-loopback host: refused in release, accepted in debug.
+        let release_insecure = resolve_app_url_from(Some("http://app.example.com"), None, false);
+        assert_eq!(release_insecure.url, None);
+        assert!(release_insecure.rejected.is_some());
+        let debug_insecure = resolve_app_url_from(Some("http://app.example.com"), None, true);
+        assert_eq!(host(&debug_insecure).as_deref(), Some("app.example.com"));
+        assert_eq!(debug_insecure.rejected, None);
+
+        // A refused runtime value falls back to the compile-time value and keeps the reason.
+        let fallback = resolve_app_url_from(
+            Some("http://app.example.com"),
+            Some("https://compiled.example.com"),
+            false,
+        );
+        assert_eq!(host(&fallback).as_deref(), Some("compiled.example.com"));
+        assert!(fallback.rejected.is_some());
+
+        // The first refusal is the one reported.
+        let both_refused = resolve_app_url_from(Some("not-a-url"), Some("ftp://example.com"), true);
+        assert_eq!(
+            both_refused.url.as_ref().map(Url::as_str),
+            Some("http://localhost:5173/")
+        );
+        assert!(matches!(
+            both_refused.rejected,
+            Some(AppUrlError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn window_target_prefers_an_accepted_url_over_the_setup_page() {
+        let app = Url::parse("https://app.example.com/").unwrap();
+
+        let accepted = AppUrlResolution {
+            url: Some(app.clone()),
+            rejected: None,
+        };
+        assert_eq!(accepted.window_target(), WindowTarget::App(app.clone()));
+
+        // A refused runtime value does not hide an accepted compile-time value.
+        let fallback = AppUrlResolution {
+            url: Some(app.clone()),
+            rejected: Some(AppUrlError::InsecureHttp),
+        };
+        assert_eq!(fallback.window_target(), WindowTarget::App(app));
+
+        assert_eq!(
+            AppUrlResolution::default().window_target(),
+            WindowTarget::SetupPage("index.html".to_string())
+        );
+
+        for (reason, page) in [
+            (AppUrlError::InsecureHttp, "index.html#app-url-insecure"),
+            (
+                AppUrlError::UnsupportedScheme("ftp".to_string()),
+                "index.html#app-url-scheme",
+            ),
+            (
+                AppUrlError::Invalid(url::ParseError::EmptyHost),
+                "index.html#app-url-invalid",
+            ),
+            (AppUrlError::MissingHost, "index.html#app-url-invalid"),
+            (AppUrlError::Empty, "index.html#app-url-invalid"),
+        ] {
+            let refused = AppUrlResolution {
+                url: None,
+                rejected: Some(reason),
+            };
+            assert_eq!(
+                refused.window_target(),
+                WindowTarget::SetupPage(page.to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn setup_page_has_a_notice_for_every_kind_of_refusal() {
+        let page = include_str!("../../public/index.html");
+        let styles = include_str!("../../public/setup.css").replace("\r\n", "\n");
+
+        for reason in [
+            AppUrlError::Empty,
+            AppUrlError::Invalid(url::ParseError::EmptyHost),
+            AppUrlError::UnsupportedScheme("ftp".to_string()),
+            AppUrlError::MissingHost,
+            AppUrlError::InsecureHttp,
+        ] {
+            let notice = format!("id=\"{}\" class=\"notice\"", reason.notice_fragment());
+            assert!(page.contains(&notice), "missing notice: {notice}");
+        }
+
+        // Notices stay hidden unless the page is opened with their fragment, without scripts.
+        assert!(styles.contains(".notice {\n\tdisplay: none;"));
+        assert!(styles.contains(".notice:target {\n\tdisplay: block;"));
+
+        // A shown notice replaces the "not configured" line. The rule selects a later sibling,
+        // so that line has to come after every notice.
+        assert!(styles.contains(".notice:target ~ .unset {\n\tdisplay: none;"));
+        let last_notice = page.rfind("class=\"notice\"").expect("a notice");
+        let unset_lines: Vec<usize> = page
+            .match_indices("class=\"unset\"")
+            .map(|(at, _)| at)
+            .collect();
+        assert_eq!(unset_lines.len(), 1, "one \"not configured\" line");
+        assert!(
+            unset_lines[0] > last_notice,
+            "the \"not configured\" line must follow the notices"
+        );
+
+        assert!(!page.contains("<script"));
+        assert!(!page.contains("<style"));
+        assert!(!page.contains("style=\""));
+    }
+
+    #[test]
+    fn extra_in_window_origins_follow_the_app_url_rules() {
+        for origin in EXTRA_IN_WINDOW_ORIGINS {
+            let parsed = parse_app_url(origin, false).expect(origin);
+            assert!(
+                parsed.path() == "/" && parsed.query().is_none() && parsed.fragment().is_none(),
+                "list origins only, without a path: {origin}"
+            );
+        }
     }
 
     #[test]
@@ -489,43 +874,5 @@ mod tests {
             parse_microsoft_authority_host("https://contoso.ciamlogin.com/"),
             Some("contoso.ciamlogin.com".to_string())
         );
-    }
-
-    #[test]
-    fn validates_external_oauth_launch_urls() {
-        let better_auth = Url::parse("https://agent-ready-app.a.run.app/api/auth/sign-in/social")
-            .expect("Better Auth URL should parse");
-        let cognito =
-            Url::parse("https://my-app.auth.ap-northeast-1.amazoncognito.com/oauth2/authorize")
-                .unwrap();
-        let custom_cognito = Url::parse("https://auth.example.com/oauth2/authorize").unwrap();
-        let microsoft =
-            Url::parse("https://login.microsoftonline.com/tenant/oauth2/v2.0/authorize").unwrap();
-        let custom_microsoft =
-            Url::parse("https://contoso.ciamlogin.com/tenant/oauth2/v2.0/authorize").unwrap();
-        let arbitrary = Url::parse("https://example.com/evil").unwrap();
-
-        assert!(is_allowed_external_oauth_url(&better_auth));
-        assert!(is_allowed_external_oauth_url(&cognito));
-        assert!(is_allowed_external_oauth_url(&microsoft));
-        assert!(is_allowed_external_oauth_url_with_domain(
-            &custom_cognito,
-            Some("auth.example.com")
-        ));
-        assert!(!is_allowed_external_oauth_url_with_domain(
-            &custom_cognito,
-            None
-        ));
-        assert!(is_allowed_external_oauth_url_with_domains(
-            &custom_microsoft,
-            None,
-            Some("https://contoso.ciamlogin.com")
-        ));
-        assert!(!is_allowed_external_oauth_url_with_domains(
-            &custom_microsoft,
-            None,
-            None
-        ));
-        assert!(!is_allowed_external_oauth_url(&arbitrary));
     }
 }
