@@ -57,7 +57,7 @@ function parseJwtExpMs(token: string, nowMs: number): number {
  * Fetches a Google Cloud OIDC ID token from the Compute / Cloud Run metadata server
  * for authenticating service-to-service requests to an internal Cloud Run API.
  *
- * Returns null in local development (e.g. http://localhost:8081 without K_SERVICE).
+ * Returns null in local development (e.g. http://localhost:8080 without K_SERVICE).
  */
 export async function getGcpIdToken(
 	audience: string,

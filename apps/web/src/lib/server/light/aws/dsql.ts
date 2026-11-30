@@ -208,7 +208,7 @@ export function formatDsqlError(
 	const detail = err instanceof Error ? err.message : String(err);
 	const status = getDsqlStatus(env);
 	if (status.mode === 'emulator') {
-		return `Could not reach the local PostgreSQL database. Start it with "docker compose --profile aws-light up -d postgres" (or "--profile standard"). (${detail})`;
+		return `Could not reach the local PostgreSQL database. Start it with "docker compose --profile aws-light up -d postgres-dsql". (${detail})`;
 	}
 	console.error('[dsql] request failed:', err);
 	return 'Aurora DSQL request failed. Please try again later.';

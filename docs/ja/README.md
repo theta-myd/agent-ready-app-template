@@ -53,7 +53,7 @@ bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard
 - **`infra/` 直下へ必要構成のみ展開:** 選択したクラウド・構成（例: `gcp/light`、`aws/standard`、`azure/light`）だけが `infra/` 直下に配置され、不要な `aws/`・`azure/`・`gcp/` ディレクトリは展開されません。
 - **アプリごとの `.gitignore`:** `apps/web/`・`apps/api/`・`apps/desktop/`・`infra/` はそれぞれ専用の `.gitignore`（依存パッケージ・ビルド成果物・生成コード・`.env*`）を持つため、既存のルート `.gitignore` は変更されません。
 - **安全な衝突ハンドリング:** `compose.yaml` などの既存ファイルがある場合はデフォルトで上書きせずスキップし一覧表示します（上書きしたい場合のみ `--force` を指定）。
-- **上流フィードバック用スキルを必須配置:** `arat-feedback` Agent Skill（`.agents/skills/arat-feedback/SKILL.md`）を配置し、`AGENTS.md` にマネージドエリアを追記・更新します（既存の `AGENTS.md` 内容は保持）。テンプレート由来の不具合・表記ミス発見時に、ユーザー承認のもと機密除外して上流 Issue を報告できます。
+- **上流フィードバック用スキルを必須配置:** `arat-feedback` Agent Skill（`.agents/skills/arat-feedback/SKILL.md`）を配置し、Claude Code 用に `.claude/skills/arat-feedback` からリンクします（web を含むターゲットでは、同梱の web スキルへの `apps/web/.claude/skills/<name>` のリンクも作成。シンボリックリンクを作成できない環境ではディレクトリをコピー）。あわせて `AGENTS.md` にマネージドエリアを追記・更新します（既存の `AGENTS.md` 内容は保持）。テンプレート由来の不具合・表記ミス発見時に、ユーザー承認のもと機密除外して上流 Issue を報告できます。
 - **ルート周辺ファイルはオプトイン:** `.github/workflows/*`・`.github/dependabot.yml`・`.gitleaks.toml`（`--with-ci`）やフル版の `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/`（`--with-docs`）は明示指定したときだけコピーされます。
 - **タグ / ブランチ固定:** `github:theta-mynd/agent-ready-app-template#vX.Y.Z`（または `#<branch>`）のようにバージョン指定も可能です。
 
@@ -100,7 +100,7 @@ bun run init -- --variant=light --cloud=gcp --keep-api --yes
 | **ローカル Compose (`compose.yaml`)** | Firestore Emulator | PostgreSQL 18（`auth`/`app` RLS 初期化付き） | PostgreSQL 18（`postgres` DB・ローカル DSQL 代替） | PostgreSQL 18（`auth`/`app` RLS 初期化付き） | Cosmos DB Linux vNext Emulator | PostgreSQL 18（`auth`/`app` RLS 初期化付き） |
 | **IaC (`infra/`)** | `gcp/light/` → `infra/`（Terraform） | `gcp/standard/` → `infra/`（Terraform） | `aws/light/` → `infra/`（AWS CDK） | `aws/standard/` → `infra/`（AWS CDK） | `azure/light/` → `infra/`（Azure Bicep + AVM） | `azure/standard/` → `infra/`（Azure Bicep + AVM） |
 | **CI/CD (`.github/workflows/`)** | `terraform-validate.yml` + `deploy-gcp.yml` | `terraform-validate.yml` + `deploy-gcp-standard.yml` | `aws-cdk-ci.yml` + `deploy-aws-light.yml` | `aws-cdk-ci.yml` + `deploy-aws-standard.yml` | `azure-bicep-ci.yml` + `deploy-azure-light.yml` | `azure-bicep-ci.yml` + `deploy-azure-standard.yml` |
-| **リネーム (`--name=<slug>`)** | パッケージ名・Tauri 設定・Terraform `service_name`・デプロイ既定値 | 左記 + `apps/api/Cargo.toml` | パッケージ名・Tauri 設定・CDK `prefix`/`stackPrefix` & テスト | 左記 + `apps/api/Cargo.toml` | パッケージ名・Tauri 設定・Bicep `projectName`（`main.bicep` / `*.bicepparam`） | 左記（`appName`）+ `apps/api/Cargo.toml` |
+| **リネーム (`--name=<slug>`)** | パッケージ名・Tauri 設定・Terraform `service_name`・デプロイ既定値 | 左記 + `apps/api/Cargo.toml`・crate の import | パッケージ名・Tauri 設定・CDK `prefix`/`stackPrefix` & テスト | 左記 + `apps/api/Cargo.toml`・crate の import | パッケージ名・Tauri 設定・Bicep `projectName`（`main.bicep` / `*.bicepparam`） | 左記（`appName`）+ `apps/api/Cargo.toml`・crate の import |
 
 > **マルチプロバイダー認証:** GCP / AWS / Azure 共通の Better Auth 設定により、`/login` は環境変数（`GOOGLE_CLIENT_*`, `COGNITO_*`, `MICROSOFT_*`）で設定されているプロバイダーに応じて **Google OAuth 2.0**・**Amazon Cognito Managed Login**・**Microsoft Entra ID（Workforce）** のボタンを動的に表示・非表示します。どのクラウドでも任意の組み合わせで併用可能です。
 

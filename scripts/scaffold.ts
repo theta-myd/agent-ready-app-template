@@ -2,13 +2,16 @@
 import {
 	cpSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	readlinkSync,
 	realpathSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,7 +26,11 @@ import {
 	validateCloud,
 	validateVariant
 } from './init.ts';
-import { UPSTREAM_FEEDBACK_SKILL_PATH, upsertManagedAgentsSection } from './upstream-feedback.ts';
+import {
+	UPSTREAM_FEEDBACK_SKILL_NAME,
+	UPSTREAM_FEEDBACK_SKILL_PATH,
+	upsertManagedAgentsSection
+} from './upstream-feedback.ts';
 
 export type ScaffoldTarget = 'web' | 'desktop' | 'both';
 
@@ -61,9 +68,23 @@ export interface PlannedCopyAction {
 	kind: 'create' | 'overwrite' | 'update' | 'skip';
 	relPath: string;
 	srcPath?: string;
+	symlinkTarget?: string;
 	content?: string;
 	detail?: string;
 	destPath: string;
+}
+
+export interface SymlinkOrCopyOptions {
+	/** Directory (or file) to copy when symlink creation fails with a permission/support error. */
+	fallbackSrcPath?: string;
+	/** Remove an existing destination entry before creating the symlink or fallback copy. */
+	force?: boolean;
+	/** Injectable symlink creator for testing fallback behavior. */
+	symlinkFn?: typeof symlinkSync;
+}
+
+export interface SymlinkOrCopyResult {
+	mode: 'symlink' | 'copy';
 }
 
 export interface ScaffoldResult {
@@ -73,6 +94,13 @@ export interface ScaffoldResult {
 	overwritten: number;
 	skipped: number;
 }
+
+export const CLAUDE_FEEDBACK_SKILL_PATH = `.claude/skills/${UPSTREAM_FEEDBACK_SKILL_NAME}`;
+export const CLAUDE_FEEDBACK_SKILL_TARGET = `../../.agents/skills/${UPSTREAM_FEEDBACK_SKILL_NAME}`;
+export const WEB_AGENT_SKILLS_DIR = 'apps/web/.agents/skills';
+export const WEB_CLAUDE_SKILLS_DIR = 'apps/web/.claude/skills';
+
+const SYMLINK_FALLBACK_ERROR_CODES = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'EINVAL', 'ENOSYS']);
 
 const VALID_TARGETS: readonly ScaffoldTarget[] = ['web', 'desktop', 'both'];
 
@@ -98,8 +126,9 @@ const HELP_TEXT = `Usage: bunx github:theta-mynd/agent-ready-app-template [optio
 
 Scaffold selected components (web, desktop, or both) from agent-ready-app-template
 into an existing or empty repository without overwriting existing files by default.
-Always places .agents/skills/arat-feedback/SKILL.md and upserts a managed feedback
-section in AGENTS.md (preserving existing AGENTS.md content).
+Always places .agents/skills/arat-feedback/SKILL.md (plus .claude/skills/arat-feedback
+for Claude Code) and upserts a managed feedback section in AGENTS.md (preserving
+existing AGENTS.md content).
 
 Options:
   --target <web|desktop|both>      Components to scaffold (prompted interactively if omitted)
@@ -337,12 +366,69 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 	return [...entries];
 }
 
+export function pathExistsOnDisk(targetPath: string): boolean {
+	try {
+		lstatSync(targetPath);
+		return true;
+	} catch (err) {
+		const code = (err as NodeJS.ErrnoException)?.code;
+		if (code === 'ENOENT' || code === 'ENOTDIR') {
+			return false;
+		}
+		throw err;
+	}
+}
+
+export function createRelativeSymlinkOrCopy(
+	symlinkTarget: string,
+	destPath: string,
+	options: SymlinkOrCopyOptions = {}
+): SymlinkOrCopyResult {
+	mkdirSync(dirname(destPath), { recursive: true });
+	if (options.force && pathExistsOnDisk(destPath)) {
+		rmSync(destPath, { recursive: true, force: true });
+	}
+
+	const fallbackCandidate =
+		options.fallbackSrcPath && existsSync(options.fallbackSrcPath)
+			? options.fallbackSrcPath
+			: resolve(dirname(destPath), symlinkTarget);
+	const symlinkType: 'dir' | 'file' =
+		existsSync(fallbackCandidate) && !statSync(fallbackCandidate).isDirectory() ? 'file' : 'dir';
+
+	const createSymlink = options.symlinkFn ?? symlinkSync;
+	try {
+		createSymlink(symlinkTarget, destPath, symlinkType);
+		return { mode: 'symlink' };
+	} catch (err) {
+		const code = (err as NodeJS.ErrnoException)?.code;
+		if (!code || !SYMLINK_FALLBACK_ERROR_CODES.has(code)) {
+			throw err;
+		}
+		if (existsSync(fallbackCandidate)) {
+			cpSync(fallbackCandidate, destPath, {
+				recursive: true,
+				force: true,
+				dereference: true
+			});
+			return { mode: 'copy' };
+		}
+		throw err;
+	}
+}
+
 function collectFilesRecursively(baseDir: string, entryRelPath: string): string[] {
 	const fullPath = join(baseDir, entryRelPath);
-	if (!existsSync(fullPath)) return [];
+	let st: ReturnType<typeof lstatSync>;
+	try {
+		st = lstatSync(fullPath);
+	} catch (err) {
+		const code = (err as NodeJS.ErrnoException)?.code;
+		if (code === 'ENOENT' || code === 'ENOTDIR') return [];
+		throw err;
+	}
 
-	const st = statSync(fullPath);
-	if (!st.isDirectory()) {
+	if (st.isSymbolicLink() || !st.isDirectory()) {
 		return [entryRelPath.replace(/\\/g, '/')];
 	}
 
@@ -727,10 +813,24 @@ function createPreparedStagingTree(options: ScaffoldOptions): string {
 			if (!existsSync(src)) continue;
 			const dest = join(stagingDir, rel);
 			mkdirSync(dirname(dest), { recursive: true });
-			cpSync(src, dest, {
-				recursive: true,
-				filter: (p) => shouldIncludeTemplatePath(templateRoot, p)
-			});
+			try {
+				cpSync(src, dest, {
+					recursive: true,
+					verbatimSymlinks: true,
+					filter: (p) => shouldIncludeTemplatePath(templateRoot, p)
+				});
+			} catch (err) {
+				const code = (err as NodeJS.ErrnoException)?.code;
+				if (!code || !SYMLINK_FALLBACK_ERROR_CODES.has(code)) {
+					throw err;
+				}
+				rmSync(dest, { recursive: true, force: true });
+				cpSync(src, dest, {
+					recursive: true,
+					dereference: true,
+					filter: (p) => shouldIncludeTemplatePath(templateRoot, p)
+				});
+			}
 		}
 
 		runInit({
@@ -882,6 +982,78 @@ function planDependabotAction(
 	};
 }
 
+function planClaudeFeedbackSkillAction(
+	stagingDir: string,
+	destRoot: string,
+	options: ScaffoldOptions
+): PlannedCopyAction | null {
+	const stagedSkillDir = dirname(join(stagingDir, UPSTREAM_FEEDBACK_SKILL_PATH));
+	if (!existsSync(stagedSkillDir)) {
+		return null;
+	}
+
+	const relPath = CLAUDE_FEEDBACK_SKILL_PATH;
+	const destPath = join(destRoot, relPath);
+	const alreadyExists = pathExistsOnDisk(destPath);
+	const kind: PlannedCopyAction['kind'] = !alreadyExists
+		? 'create'
+		: options.force
+			? 'overwrite'
+			: 'skip';
+
+	return {
+		kind,
+		relPath,
+		srcPath: stagedSkillDir,
+		symlinkTarget: CLAUDE_FEEDBACK_SKILL_TARGET,
+		destPath
+	};
+}
+
+/**
+ * Plans `apps/web/.claude/skills/<name>` -> `../../.agents/skills/<name>` for every bundled web skill.
+ *
+ * The links are planned from the canonical skill directories instead of from the template's committed
+ * symlinks, because those symlinks do not reach the CLI on every path: a package-manager extraction of
+ * the GitHub tarball (`bunx github:...`) leaves `apps/web/.claude/skills/` empty, and a checkout with
+ * `core.symlinks=false` turns each link into a small text file.
+ */
+export function planWebClaudeSkillActions(
+	stagingDir: string,
+	destRoot: string,
+	options: Pick<ScaffoldOptions, 'target' | 'force'>
+): PlannedCopyAction[] {
+	if (options.target !== 'web' && options.target !== 'both') {
+		return [];
+	}
+	const stagedSkillsDir = join(stagingDir, WEB_AGENT_SKILLS_DIR);
+	if (!existsSync(stagedSkillsDir)) {
+		return [];
+	}
+
+	const actions: PlannedCopyAction[] = [];
+	for (const name of readdirSync(stagedSkillsDir).sort()) {
+		const stagedSkillDir = join(stagedSkillsDir, name);
+		if (!statSync(stagedSkillDir).isDirectory()) continue;
+
+		const relPath = `${WEB_CLAUDE_SKILLS_DIR}/${name}`;
+		const destPath = join(destRoot, relPath);
+		const kind: PlannedCopyAction['kind'] = !pathExistsOnDisk(destPath)
+			? 'create'
+			: options.force
+				? 'overwrite'
+				: 'skip';
+		actions.push({
+			kind,
+			relPath,
+			srcPath: stagedSkillDir,
+			symlinkTarget: `../../.agents/skills/${name}`,
+			destPath
+		});
+	}
+	return actions;
+}
+
 function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): PlannedCopyAction[] {
 	const destRoot = resolve(options.destDir);
 	const selectedEntries = getSelectedOutputEntries(options);
@@ -894,17 +1066,44 @@ function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): 
 		}
 	}
 
+	// Web skill links are planned from the canonical directories below, so whatever the staged
+	// template holds at those paths (a symlink, a text stub, or a dereferenced copy) is not copied.
+	const webClaudeSkillActions = planWebClaudeSkillActions(stagingDir, destRoot, options);
+	const webClaudeSkillPaths = webClaudeSkillActions.map((action) => action.relPath);
+
 	const actions: PlannedCopyAction[] = [];
 	for (const relPath of [...relFiles].sort()) {
+		if (webClaudeSkillPaths.some((p) => relPath === p || relPath.startsWith(`${p}/`))) {
+			continue;
+		}
 		const srcPath = join(stagingDir, relPath);
 		const destPath = join(destRoot, relPath);
-		const alreadyExists = existsSync(destPath);
+		const alreadyExists = pathExistsOnDisk(destPath);
 		const kind: PlannedCopyAction['kind'] = !alreadyExists
 			? 'create'
 			: options.force
 				? 'overwrite'
 				: 'skip';
-		actions.push({ kind, relPath, srcPath, destPath });
+		if (lstatSync(srcPath).isSymbolicLink()) {
+			const symlinkTarget = readlinkSync(srcPath);
+			const resolvedTarget = resolve(dirname(srcPath), symlinkTarget);
+			actions.push({
+				kind,
+				relPath,
+				srcPath: existsSync(resolvedTarget) ? resolvedTarget : undefined,
+				symlinkTarget,
+				destPath
+			});
+		} else {
+			actions.push({ kind, relPath, srcPath, destPath });
+		}
+	}
+
+	actions.push(...webClaudeSkillActions);
+
+	const claudeFeedbackAction = planClaudeFeedbackSkillAction(stagingDir, destRoot, options);
+	if (claudeFeedbackAction) {
+		actions.push(claudeFeedbackAction);
 	}
 
 	const dependabotAction = planDependabotAction(stagingDir, destRoot, options);
@@ -932,7 +1131,12 @@ function applyCopyActions(actions: PlannedCopyAction[]): ScaffoldResult {
 			continue;
 		}
 		mkdirSync(dirname(action.destPath), { recursive: true });
-		if (action.content !== undefined) {
+		if (action.symlinkTarget !== undefined) {
+			createRelativeSymlinkOrCopy(action.symlinkTarget, action.destPath, {
+				fallbackSrcPath: action.srcPath,
+				force: action.kind === 'overwrite'
+			});
+		} else if (action.content !== undefined) {
 			writeFileSync(action.destPath, action.content, 'utf8');
 		} else if (action.srcPath !== undefined) {
 			cpSync(action.srcPath, action.destPath, { force: true });

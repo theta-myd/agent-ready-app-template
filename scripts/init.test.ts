@@ -71,6 +71,45 @@ function collectSourceFiles(dir: string): string[] {
 	return out;
 }
 
+function collectRustFiles(dir: string): string[] {
+	const out: string[] = [];
+	if (!existsSync(dir)) return out;
+	for (const entry of readdirSync(dir)) {
+		const full = join(dir, entry);
+		if (statSync(full).isDirectory()) {
+			out.push(...collectRustFiles(full));
+		} else if (entry.endsWith('.rs')) {
+			out.push(full);
+		}
+	}
+	return out;
+}
+
+/** Standard hints and READMEs must match the generated profile-less `compose.yaml`. */
+function expectStandardComposeHints(root: string): void {
+	const stdIndex = readFileSync(join(root, 'apps/web/src/lib/server/standard/index.ts'), 'utf8');
+	expect(stdIndex).toContain('Start PostgreSQL with "docker compose up -d"');
+	expect(readFileSync(join(root, 'apps/web/README.md'), 'utf8')).toContain('docker compose up -d');
+	expect(readFileSync(join(root, 'apps/api/.env.example'), 'utf8')).toContain(
+		'docker compose up -d'
+	);
+	expect(readFileSync(join(root, 'apps/api/README.md'), 'utf8')).toContain(
+		'docker compose up -d --wait'
+	);
+	expect(readFileSync(join(root, 'apps/api/tests/rls_integration.rs'), 'utf8')).toContain(
+		'docker compose up -d --wait'
+	);
+	for (const rel of [
+		'apps/web/src/lib/server/standard/index.ts',
+		'apps/web/README.md',
+		'apps/api/.env.example',
+		'apps/api/README.md',
+		'apps/api/tests/rls_integration.rs'
+	]) {
+		expect(readFileSync(join(root, rel), 'utf8')).not.toContain('--profile standard');
+	}
+}
+
 /** The rewritten `vite.config.ts` must keep the Paraglide plugin: `src/lib/paraglide/` is gitignored and only the plugin regenerates it for a plain `vite build` / `vite dev`. */
 function expectParaglideVitePlugin(root: string): void {
 	const viteConfig = readFileSync(join(root, 'apps/web/vite.config.ts'), 'utf8');
@@ -97,6 +136,35 @@ function expectUnitTestReport(appDir: string): void {
 	const report = JSON.parse(readFileSync(reportPath, 'utf8'));
 	expect(report.numTotalTests).toBeGreaterThan(0);
 	expect(report.numFailedTests).toBe(0);
+}
+
+/** The generated Standard `.env.example` must match `apps/api` and local PostgreSQL defaults. */
+function expectApiBaseUrlMatchesApiPort(root: string): void {
+	const webEnv = readFileSync(join(root, 'apps/web/.env.example'), 'utf8');
+	const apiEnv = readFileSync(join(root, 'apps/api/.env.example'), 'utf8');
+	const apiConfig = readFileSync(join(root, 'apps/api/src/config.rs'), 'utf8');
+	const initSql = readFileSync(join(root, 'docker/postgres/initdb.d/01-init.sql'), 'utf8');
+
+	const apiPort = apiEnv.match(/^PORT=(\d+)$/m)?.[1];
+	expect(apiPort).toBeDefined();
+	expect(apiConfig).toContain(`DEFAULT_PORT: u16 = ${apiPort};`);
+	expect(webEnv.match(/^API_BASE_URL=(.*)$/m)?.[1]).toBe(`http://localhost:${apiPort}`);
+
+	// AUTH_DATABASE_URL must match `auth_user`'s password in 01-init.sql without triggering CHANGE_ME.
+	const authUserPassword = initSql.match(
+		/CREATE ROLE auth_user[\s\S]*?PASSWORD '([^']+)'/
+	)?.[1];
+	expect(authUserPassword).toBeDefined();
+	const rawAuthDbUrl = webEnv.match(/^AUTH_DATABASE_URL=(.*)$/m)?.[1] ?? '';
+	expect(rawAuthDbUrl).not.toContain('CHANGE_ME');
+	expect(decodeURIComponent(new URL(rawAuthDbUrl).password)).toBe(authUserPassword);
+
+	// INTERNAL_API_JWT_SECRET must match apps/api/.env.example while keeping the CHANGE_ME prod guard.
+	const webJwtSecret = webEnv.match(/^INTERNAL_API_JWT_SECRET=(.*)$/m)?.[1] ?? '';
+	const apiJwtSecret = apiEnv.match(/^INTERNAL_API_JWT_SECRET=(.*)$/m)?.[1] ?? '';
+	expect(webJwtSecret).toBe(apiJwtSecret);
+	expect(webJwtSecret.startsWith('CHANGE_ME')).toBe(true);
+	expect(webJwtSecret.length).toBeGreaterThanOrEqual(32);
 }
 
 function runCmd(cmd: string[], cwd: string): { exitCode: number; stdout: string; stderr: string } {
@@ -189,6 +257,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8')).toContain(
 				'ENABLE_MOCK_SCREENS=false'
 			);
+			expectApiBaseUrlMatchesApiPort(tempRoot);
 
 			for (const file of [
 				...collectSourceFiles(join(tempRoot, 'apps/web/src')),
@@ -236,6 +305,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(compose).toContain('"${POSTGRES_PORT:-5432}:5432"');
 			expect(compose).not.toContain('firestore-emulator');
 			expect(compose).not.toContain('profiles:');
+			expectStandardComposeHints(tempRoot);
 
 			// Infra promoted directly under infra/ & renamed
 			expect(existsSync(join(tempRoot, 'infra/cloud_sql.tf'))).toBe(true);
@@ -283,6 +353,19 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(readFileSync(join(tempRoot, 'apps/api/Cargo.lock'), 'utf8')).toContain(
 				'name = "demo-std-app-api"'
 			);
+			// The renamed package's library crate is `demo_std_app_api`; Rust sources must import it by that name.
+			expect(readFileSync(join(tempRoot, 'apps/api/src/main.rs'), 'utf8')).toContain(
+				'use demo_std_app_api::'
+			);
+			expect(readFileSync(join(tempRoot, 'apps/api/tests/rls_integration.rs'), 'utf8')).toContain(
+				'use demo_std_app_api::'
+			);
+			for (const file of collectRustFiles(join(tempRoot, 'apps/api'))) {
+				expect(readFileSync(file, 'utf8')).not.toContain('agent_ready_app_api');
+			}
+			const apiEnvExample = readFileSync(join(tempRoot, 'apps/api/.env.example'), 'utf8');
+			expect(apiEnvExample).toContain('demo_std_app_api=debug');
+			expect(apiEnvExample).not.toContain('agent_ready_app_api');
 			expect(readFileSync(join(tempRoot, 'apps/api/Dockerfile'), 'utf8')).toContain(
 				'/app/demo-std-app-api'
 			);
@@ -296,6 +379,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 			const installRes = runCmd(['bun', 'install'], appDir);
 			if (installRes.exitCode !== 0) {
 				throw new Error(`GCP Standard install failed:\n${installRes.stdout}\n${installRes.stderr}`);
+			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`GCP Standard lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
 			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
@@ -399,6 +486,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 			if (installRes.exitCode !== 0) {
 				throw new Error(`GCP Light install failed:\n${installRes.stdout}\n${installRes.stderr}`);
 			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`GCP Light lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
+			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
 				throw new Error(`GCP Light check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
@@ -481,9 +572,39 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(compose).not.toContain('initdb.d');
 			expect(compose).not.toContain('profiles:');
 
+			// Local PostgreSQL hints match the generated compose.yaml (single `postgres` service, no profiles)
+			const dsqlSrc = readFileSync(
+				join(tempRoot, 'apps/web/src/lib/server/light/aws/dsql.ts'),
+				'utf8'
+			);
+			expect(dsqlSrc).toContain('Start it with "docker compose up -d"');
+			for (const rel of ['apps/web/messages/en.json', 'apps/web/messages/ja.json']) {
+				const messages: Record<string, string> = JSON.parse(
+					readFileSync(join(tempRoot, rel), 'utf8')
+				);
+				expect(messages.todos_unconfigured_dsql_desc).toContain('docker compose up -d');
+			}
+			for (const rel of [
+				'apps/web/src/lib/server/light/aws/dsql.ts',
+				'apps/web/tests/server/light/dsql.test.ts',
+				'apps/web/messages/en.json',
+				'apps/web/messages/ja.json',
+				'apps/web/README.md'
+			]) {
+				expect(readFileSync(join(tempRoot, rel), 'utf8')).not.toContain('--profile aws-light');
+			}
+			const webReadme = readFileSync(join(tempRoot, 'apps/web/README.md'), 'utf8');
+			expect(webReadme).toContain('# 1. Start local PostgreSQL 18 (local Aurora DSQL substitute)');
+			expect(webReadme).not.toContain('# 1. Start the local Firestore Emulator');
+
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
 			expect(envExample).toContain('LIGHT_DATASTORE=dsql');
 			expect(envExample).toContain('DATABASE_AUTH=local');
+			// The local DATABASE_URL must use the password of the generated compose service.
+			const composePassword = compose.match(/^\s+POSTGRES_PASSWORD: (.+)$/m)?.[1];
+			expect(composePassword).toBeDefined();
+			const databaseUrl = new URL(envExample.match(/^DATABASE_URL=(.*)$/m)?.[1] ?? '');
+			expect(decodeURIComponent(databaseUrl.password)).toBe(composePassword);
 			expect(envExample).toContain('ENABLE_MOCK_SCREENS=false');
 			expect(envExample).toContain('COGNITO_CLIENT_ID=');
 
@@ -527,6 +648,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 					`AWS Light web install failed:\n${installRes.stdout}\n${installRes.stderr}`
 				);
 			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`AWS Light web lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
+			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
 				throw new Error(`AWS Light web check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
@@ -553,6 +678,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 					`AWS Light CDK install failed:\n${cdkInstall.stdout}\n${cdkInstall.stderr}`
 				);
 			}
+			const cdkLint = runCmd(['bun', 'run', 'lint'], infraDir);
+			if (cdkLint.exitCode !== 0) {
+				throw new Error(`AWS Light CDK lint failed:\n${cdkLint.stdout}\n${cdkLint.stderr}`);
+			}
 			const cdkCheck = runCmd(['bun', 'run', 'check'], infraDir);
 			if (cdkCheck.exitCode !== 0) {
 				throw new Error(`AWS Light CDK check failed:\n${cdkCheck.stdout}\n${cdkCheck.stderr}`);
@@ -565,6 +694,36 @@ describe('scripts/init end-to-end repository transformations', () => {
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
 	}, 180_000);
+
+	it('keeps the renamed AWS Light CDK tests Biome-formatted for a short --name', () => {
+		const tempRoot = createTempRepoCopy();
+		try {
+			runInit({
+				variant: 'light',
+				cloud: 'aws',
+				name: 'abc',
+				keepApi: false,
+				dryRun: false,
+				yes: true,
+				rootDir: tempRoot
+			});
+
+			// A shorter stack prefix must not make Biome reflow the renamed assertions in test/light.test.ts.
+			const infraDir = join(tempRoot, 'infra');
+			const cdkInstall = runCmd(['bun', 'install', '--frozen-lockfile'], infraDir);
+			if (cdkInstall.exitCode !== 0) {
+				throw new Error(
+					`AWS Light CDK install failed:\n${cdkInstall.stdout}\n${cdkInstall.stderr}`
+				);
+			}
+			const cdkLint = runCmd(['bun', 'run', 'lint'], infraDir);
+			if (cdkLint.exitCode !== 0) {
+				throw new Error(`AWS Light CDK lint failed:\n${cdkLint.stdout}\n${cdkLint.stderr}`);
+			}
+		} finally {
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
+	}, 120_000);
 
 	it('scaffolds a clean AWS Standard project that passes web check/unit/build and promoted CDK check/test', () => {
 		const tempRoot = createTempRepoCopy();
@@ -611,11 +770,13 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(compose).toContain('postgres:18-alpine');
 			expect(compose).toContain('./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro');
 			expect(compose).not.toContain('profiles:');
+			expectStandardComposeHints(tempRoot);
 
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
 			expect(envExample).toContain('ARCHITECTURE_VARIANT=standard');
 			expect(envExample).toContain('COGNITO_CLIENT_ID=');
 			expect(envExample).toContain('AUTH_DATABASE_URL=');
+			expectApiBaseUrlMatchesApiPort(tempRoot);
 			expect(envExample).toContain('ENABLE_MOCK_SCREENS=false');
 
 			// Promoted AWS Standard CDK under infra/ & renamed
@@ -661,6 +822,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 					`AWS Standard web install failed:\n${installRes.stdout}\n${installRes.stderr}`
 				);
 			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`AWS Standard web lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
+			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
 				throw new Error(`AWS Standard web check failed:\n${checkRes.stdout}\n${checkRes.stderr}`);
@@ -679,6 +844,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 				throw new Error(
 					`AWS Standard CDK install failed:\n${cdkInstall.stdout}\n${cdkInstall.stderr}`
 				);
+			}
+			const cdkLint = runCmd(['bun', 'run', 'lint'], infraDir);
+			if (cdkLint.exitCode !== 0) {
+				throw new Error(`AWS Standard CDK lint failed:\n${cdkLint.stdout}\n${cdkLint.stderr}`);
 			}
 			const cdkCheck = runCmd(['bun', 'run', 'check'], infraDir);
 			if (cdkCheck.exitCode !== 0) {
@@ -769,6 +938,31 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(compose).not.toContain('postgres');
 			expect(compose).not.toContain('profiles:');
 
+			// Local Cosmos DB Emulator hints match the generated compose.yaml (single service, no profiles)
+			const cosmosCfg = readFileSync(
+				join(tempRoot, 'apps/web/src/lib/server/light/azure/config.ts'),
+				'utf8'
+			);
+			expect(cosmosCfg).toContain('Start it with "docker compose up -d"');
+			for (const rel of ['apps/web/messages/en.json', 'apps/web/messages/ja.json']) {
+				const messages: Record<string, string> = JSON.parse(
+					readFileSync(join(tempRoot, rel), 'utf8')
+				);
+				expect(messages.todos_unconfigured_cosmos_desc).toContain('docker compose up -d');
+			}
+			for (const rel of [
+				'apps/web/src/lib/server/light/azure/config.ts',
+				'apps/web/tests/server/light/cosmos.test.ts',
+				'apps/web/messages/en.json',
+				'apps/web/messages/ja.json',
+				'apps/web/README.md'
+			]) {
+				expect(readFileSync(join(tempRoot, rel), 'utf8')).not.toContain('--profile azure-light');
+			}
+			const webReadme = readFileSync(join(tempRoot, 'apps/web/README.md'), 'utf8');
+			expect(webReadme).toContain('# 1. Start the local Azure Cosmos DB Emulator from repo root');
+			expect(webReadme).not.toContain('# 1. Start the local Firestore Emulator');
+
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
 			expect(envExample).toContain('LIGHT_DATASTORE=cosmos');
 			expect(envExample).toContain('AZURE_COSMOS_EMULATOR_ENDPOINT=http://localhost:8081');
@@ -818,6 +1012,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 				throw new Error(
 					`Azure Light web install failed:\n${installRes.stdout}\n${installRes.stderr}`
 				);
+			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`Azure Light web lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
 			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {
@@ -894,11 +1092,13 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(compose).toContain('./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro');
 			expect(compose).not.toContain('cosmos-emulator');
 			expect(compose).not.toContain('profiles:');
+			expectStandardComposeHints(tempRoot);
 
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
 			expect(envExample).toContain('ARCHITECTURE_VARIANT=standard');
 			expect(envExample).toContain('MICROSOFT_CLIENT_ID=');
 			expect(envExample).toContain('AUTH_DATABASE_URL=');
+			expectApiBaseUrlMatchesApiPort(tempRoot);
 			expect(envExample).toContain('ENABLE_MOCK_SCREENS=false');
 
 			// Promoted Azure Standard Bicep under infra/ & renamed
@@ -952,6 +1152,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 				throw new Error(
 					`Azure Standard web install failed:\n${installRes.stdout}\n${installRes.stderr}`
 				);
+			}
+			const lintRes = runCmd(['bun', 'run', 'lint'], appDir);
+			if (lintRes.exitCode !== 0) {
+				throw new Error(`Azure Standard web lint failed:\n${lintRes.stdout}\n${lintRes.stderr}`);
 			}
 			const checkRes = runCmd(['bun', '--bun', 'run', 'check'], appDir);
 			if (checkRes.exitCode !== 0) {

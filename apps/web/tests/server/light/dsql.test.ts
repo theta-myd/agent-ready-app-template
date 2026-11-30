@@ -510,7 +510,7 @@ describe('Aurora DSQL Todo CRUD & lightBackend dispatch', () => {
 			DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:5432/postgres',
 			DATABASE_AUTH: 'local'
 		});
-		expect(localErr).toContain('docker compose --profile aws-light up -d postgres');
+		expect(localErr).toContain('docker compose --profile aws-light up -d postgres-dsql');
 		expect(localErr).toContain('ECONNREFUSED');
 	});
 });
