@@ -798,14 +798,17 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			const mainRs = readFileSync(join(destDir, 'apps/desktop/src-tauri/src/main.rs'), 'utf8');
 			expect(mainRs).toContain('my_desk_desktop_lib::run()');
 
-			const configRs = readFileSync(join(destDir, 'apps/desktop/src-tauri/src/config.rs'), 'utf8');
-			expect(configRs).toContain('pub const DEEP_LINK_SCHEME: &str = "mydesk";');
+			const identityRs = readFileSync(
+				join(destDir, 'apps/desktop/src-tauri/src/identity.rs'),
+				'utf8'
+			);
+			expect(identityRs).toContain('pub const DEEP_LINK_SCHEME: &str = "mydesk";');
 
 			const deepLinkRs = readFileSync(
 				join(destDir, 'apps/desktop/src-tauri/src/deep_link.rs'),
 				'utf8'
 			);
-			expect(deepLinkRs).toContain('mydesk://auth/callback');
+			expect(deepLinkRs).toContain('DEEP_LINK_SCHEME');
 			expect(deepLinkRs).not.toContain('agentreadyapp://');
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });

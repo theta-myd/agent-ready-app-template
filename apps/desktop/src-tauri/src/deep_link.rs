@@ -2,7 +2,7 @@ use url::Url;
 
 use crate::config::DEEP_LINK_SCHEME;
 
-/// Maps an incoming `agentreadyapp://` deep link to a validated destination under `app_origin`.
+/// Maps an incoming `DEEP_LINK_SCHEME` deep link to a validated destination under `app_origin`.
 pub fn resolve_deep_link_navigation(deep_link: &Url, app_origin: &Url) -> Result<Url, String> {
     if !deep_link.scheme().eq_ignore_ascii_case(DEEP_LINK_SCHEME) {
         return Err(format!(
@@ -87,41 +87,42 @@ mod tests {
         Url::parse("https://agent-ready-app-xyz.a.run.app").unwrap()
     }
 
+    /// Builds a deep link on the configured scheme, so the tests follow `DEEP_LINK_SCHEME`.
+    fn deep_link(rest: &str) -> Url {
+        Url::parse(&format!("{DEEP_LINK_SCHEME}://{rest}")).unwrap()
+    }
+
     #[test]
     fn maps_auth_callback_deep_link_preserving_query() {
-        let link =
-            Url::parse("agentreadyapp://auth/callback?code=abc123&state=xyz789#ignored").unwrap();
+        let link = deep_link("auth/callback?code=abc123&state=xyz789#ignored");
         let resolved = resolve_deep_link_navigation(&link, &app_origin()).unwrap();
         assert_eq!(
             resolved.as_str(),
             "https://agent-ready-app-xyz.a.run.app/api/auth/callback/google?code=abc123&state=xyz789"
         );
 
-        let google = Url::parse("agentreadyapp://auth/callback/google?code=g1&state=s1").unwrap();
+        let google = deep_link("auth/callback/google?code=g1&state=s1");
         let resolved_google = resolve_deep_link_navigation(&google, &app_origin()).unwrap();
         assert_eq!(
             resolved_google.as_str(),
             "https://agent-ready-app-xyz.a.run.app/api/auth/callback/google?code=g1&state=s1"
         );
 
-        let cognito =
-            Url::parse("agentreadyapp://auth/callback/cognito?code=c1&state=s2#frag").unwrap();
+        let cognito = deep_link("auth/callback/cognito?code=c1&state=s2#frag");
         let resolved_cognito = resolve_deep_link_navigation(&cognito, &app_origin()).unwrap();
         assert_eq!(
             resolved_cognito.as_str(),
             "https://agent-ready-app-xyz.a.run.app/api/auth/callback/cognito?code=c1&state=s2"
         );
 
-        let microsoft =
-            Url::parse("agentreadyapp://auth/callback/microsoft?code=m1&state=s3#frag").unwrap();
+        let microsoft = deep_link("auth/callback/microsoft?code=m1&state=s3#frag");
         let resolved_microsoft = resolve_deep_link_navigation(&microsoft, &app_origin()).unwrap();
         assert_eq!(
             resolved_microsoft.as_str(),
             "https://agent-ready-app-xyz.a.run.app/api/auth/callback/microsoft?code=m1&state=s3"
         );
 
-        let microsoft_trailing =
-            Url::parse("agentreadyapp://auth/callback/microsoft/?code=m2&state=s4").unwrap();
+        let microsoft_trailing = deep_link("auth/callback/microsoft/?code=m2&state=s4");
         let resolved_microsoft_trailing =
             resolve_deep_link_navigation(&microsoft_trailing, &app_origin()).unwrap();
         assert_eq!(
@@ -129,20 +130,20 @@ mod tests {
             "https://agent-ready-app-xyz.a.run.app/api/auth/callback/microsoft?code=m2&state=s4"
         );
 
-        let unknown_provider = Url::parse("agentreadyapp://auth/callback/other?code=x").unwrap();
+        let unknown_provider = deep_link("auth/callback/other?code=x");
         assert!(resolve_deep_link_navigation(&unknown_provider, &app_origin()).is_err());
     }
 
     #[test]
     fn maps_open_route_deep_link_preserving_origin() {
-        let todos = Url::parse("agentreadyapp://open/todos?filter=active").unwrap();
+        let todos = deep_link("open/todos?filter=active");
         let resolved = resolve_deep_link_navigation(&todos, &app_origin()).unwrap();
         assert_eq!(
             resolved.as_str(),
             "https://agent-ready-app-xyz.a.run.app/todos?filter=active"
         );
 
-        let root = Url::parse("agentreadyapp://open/").unwrap();
+        let root = deep_link("open/");
         let resolved_root = resolve_deep_link_navigation(&root, &app_origin()).unwrap();
         assert_eq!(
             resolved_root.as_str(),
@@ -158,25 +159,9 @@ mod tests {
             &origin
         )
         .is_err());
-        assert!(resolve_deep_link_navigation(
-            &Url::parse("agentreadyapp://unknown/path").unwrap(),
-            &origin
-        )
-        .is_err());
-        assert!(resolve_deep_link_navigation(
-            &Url::parse("agentreadyapp://open/%2e%2e%2fsecret").unwrap(),
-            &origin
-        )
-        .is_err());
-        assert!(resolve_deep_link_navigation(
-            &Url::parse("agentreadyapp://open/todos//nested").unwrap(),
-            &origin
-        )
-        .is_err());
-        assert!(resolve_deep_link_navigation(
-            &Url::parse("agentreadyapp://open//evil.example").unwrap(),
-            &origin
-        )
-        .is_err());
+        assert!(resolve_deep_link_navigation(&deep_link("unknown/path"), &origin).is_err());
+        assert!(resolve_deep_link_navigation(&deep_link("open/%2e%2e%2fsecret"), &origin).is_err());
+        assert!(resolve_deep_link_navigation(&deep_link("open/todos//nested"), &origin).is_err());
+        assert!(resolve_deep_link_navigation(&deep_link("open//evil.example"), &origin).is_err());
     }
 }

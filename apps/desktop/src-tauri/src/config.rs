@@ -1,10 +1,15 @@
 use url::Url;
 
+pub use crate::identity::{
+    extract_deep_link_schemes, format_release_identity_errors, is_placeholder_bundle_identifier,
+    validate_release_identity, ReleaseIdentityError, DEEP_LINK_SCHEME,
+    TEMPLATE_BUNDLE_IDENTIFIER_PREFIX, TEMPLATE_BUNDLE_IDENTIFIER_ROOT, TEMPLATE_DEEP_LINK_SCHEME,
+};
+
 pub const DEFAULT_DEV_URL: &str = "http://localhost:5173";
 pub const APP_URL_ENV: &str = "APP_URL";
 pub const COGNITO_DOMAIN_ENV: &str = "COGNITO_DOMAIN";
 pub const MICROSOFT_AUTHORITY_ENV: &str = "MICROSOFT_AUTHORITY";
-pub const DEEP_LINK_SCHEME: &str = "agentreadyapp";
 
 const GOOGLE_OAUTH_HOSTS: &[&str] = &["accounts.google.com", "oauth2.googleapis.com"];
 const MICROSOFT_OAUTH_HOSTS: &[&str] = &[

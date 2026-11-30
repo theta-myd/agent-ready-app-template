@@ -2453,35 +2453,19 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			);
 		}
 
-		const desktopConfigPath = join(root, 'apps/desktop/src-tauri/src/config.rs');
-		if (existsSync(desktopConfigPath)) {
+		const desktopIdentityPath = join(root, 'apps/desktop/src-tauri/src/identity.rs');
+		if (existsSync(desktopIdentityPath)) {
 			addWrite(
-				'apps/desktop/src-tauri/src/config.rs',
+				'apps/desktop/src-tauri/src/identity.rs',
 				`Set DEEP_LINK_SCHEME to "${scheme}"`,
 				() => {
-					const src = readFileSync(desktopConfigPath, 'utf8');
+					const src = readFileSync(desktopIdentityPath, 'utf8');
 					writeFileSync(
-						desktopConfigPath,
+						desktopIdentityPath,
 						src.replace(
 							/pub const DEEP_LINK_SCHEME: &str = "agentreadyapp";/,
 							`pub const DEEP_LINK_SCHEME: &str = "${scheme}";`
 						),
-						'utf8'
-					);
-				}
-			);
-		}
-
-		const desktopDeepLinkPath = join(root, 'apps/desktop/src-tauri/src/deep_link.rs');
-		if (existsSync(desktopDeepLinkPath)) {
-			addWrite(
-				'apps/desktop/src-tauri/src/deep_link.rs',
-				`Update deep-link scheme references to "${scheme}://"`,
-				() => {
-					const src = readFileSync(desktopDeepLinkPath, 'utf8');
-					writeFileSync(
-						desktopDeepLinkPath,
-						src.replaceAll('agentreadyapp://', `${scheme}://`),
 						'utf8'
 					);
 				}

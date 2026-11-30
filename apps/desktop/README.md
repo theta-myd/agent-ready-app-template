@@ -69,6 +69,22 @@ Extending the boundary in a derived project:
 - **`mailto:` / `tel:` links:** these are not opened. To open them, widen `NavigationPolicy::decide` in [`src-tauri/src/navigation.rs`](./src-tauri/src/navigation.rs) and, before the URL is handed to the OS, percent-encode its path and query; for `mailto:`, keep only the `to`, `cc`, `bcc`, `subject` and `body` query fields.
 - **IPC from the web app:** declare the command with `tauri_build::AppManifest::commands` in `build.rs`, then add a capability whose `remote.urls` lists only your exact origin (for example `https://app.example.com/*`) and only the permissions you need, and update the `capability_files_grant_no_remote_access` test in `src-tauri/src/lib.rs` to match. Do not use wildcard hosts such as `https://*.run.app/*`; they also match services you do not own.
 
+## Release Identity Checklist
+
+Before building a release installer (`bun run build` / `cargo build --release`), customize **both** the bundle identifier and the deep-link URI scheme so separate apps derived from this template do not collide on user machines:
+
+1. **Bundle identifier (`identifier` in [`src-tauri/tauri.conf.json`](./src-tauri/tauri.conf.json)):** Replace the template placeholder `com.example.agent-ready-app` (or any `com.example.*` value) with a reverse-DNS identifier under a domain you own (for example, `com.yourcompany.yourapp`). Sharing a bundle identifier causes different apps to share OS WebView data directories, local storage, and single-instance locks.
+2. **Deep-link URI scheme (`plugins.deep-link.desktop.schemes` in [`src-tauri/tauri.conf.json`](./src-tauri/tauri.conf.json) and `DEEP_LINK_SCHEME` in [`src-tauri/src/identity.rs`](./src-tauri/src/identity.rs)):** Replace the template placeholder `agentreadyapp` in **both** files with the same application-specific scheme (for example, `yourapp`). Sharing a URL scheme causes OS deep-link registration collisions so OAuth callbacks can be routed to another application.
+
+> **Note on `bun run init` / scaffold CLI:** `bun run init` and the scaffold CLI only rewrite `identifier` and the deep-link scheme when `--name <slug>` is passed. Even with `--name`, the rewritten `identifier` still keeps the RFC 2606 `com.example.` prefix (`com.example.<slug>`), so you must still replace `com.example.` with your own reverse-DNS domain before building a release.
+
+**Debug vs. release behavior:**
+
+- **Debug builds** (`bun run dev`, `cargo check`, `cargo test`) continue to work with the template defaults for local development.
+- **Release builds** (`bun run build`, `cargo check --release`, `cargo build --release`) fail fast at compile time in [`src-tauri/build.rs`](./src-tauri/build.rs) — and also refuse to start at runtime in [`src-tauri/src/lib.rs`](./src-tauri/src/lib.rs) — until `identifier` is outside `com.example.*` and the deep-link scheme is customized and matches across `tauri.conf.json` and `src/identity.rs`.
+- **Not covered:** `bun run build -- --debug` (`tauri build --debug`) bundles an installer from the debug profile, so neither check runs. Do not distribute such an installer.
+- **Configuration overrides:** the compile-time check reads `src-tauri/tauri.conf.json` only. An identity supplied through `tauri build --config <file>` or a platform file (`tauri.<platform>.conf.json`) is checked at startup, after Tauri has merged it; keep the real identity in `tauri.conf.json` so the compile-time check sees it.
+
 ## Verification & Build
 
 Run formatting, lint, and unit tests from `apps/desktop/` (or directly with `cargo`):
@@ -93,10 +109,10 @@ The unit tests cover the URL decisions and the configuration files only. After c
 3. Clicking several external links quickly opens at most one browser tab per second, and a sign-in started right after an external link still opens.
 4. A `mailto:` link does nothing and the window stays on the app.
 5. On Linux or macOS, a cross-origin `<iframe>` loads only after its origin is added to `EXTRA_IN_WINDOW_ORIGINS`.
-6. A release build made without a compile-time `APP_URL`, started without `APP_URL`, shows the styled setup page, and reloading keeps it; started with `APP_URL=http://<non-loopback-host>`, `APP_URL=ftp://example.com` or `APP_URL=not-a-url` it shows the same page with the matching "not accepted" notice instead of the "No target application URL" line. (A release built with an accepted compile-time `APP_URL` falls back to that URL instead.)
+6. A release build (the template's own identity is refused, so first set a non-placeholder `identifier` and deep-link scheme per the [Release Identity Checklist](#release-identity-checklist), and revert afterwards) made without a compile-time `APP_URL`, started without `APP_URL`, shows the styled setup page, and reloading keeps it; started with `APP_URL=http://<non-loopback-host>`, `APP_URL=ftp://example.com` or `APP_URL=not-a-url` it shows the same page with the matching "not accepted" notice instead of the "No target application URL" line. (A release built with an accepted compile-time `APP_URL` falls back to that URL instead.)
 7. With `APP_URL=https://<deployed-app> bun run dev`, a Tauri IPC call made from the page in the devtools console (for example the `plugin:opener|open_url` command) is rejected.
 
-To build a release installer pointing to Cloud Run:
+To build a release installer pointing to Cloud Run (after completing the [Release Identity Checklist](#release-identity-checklist)):
 
 ```bash
 APP_URL=https://<service>-<hash>.a.run.app bun run build
