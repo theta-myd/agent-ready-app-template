@@ -7,6 +7,8 @@ on:
       - "apps/api/**"
       - "proto/**"
       - "buf.yaml"
+      - "buf.gen.yaml"
+      - "apps/web/src/lib/gen/**"
       - "docker/postgres/initdb.d/**"
       - ".github/workflows/rust-api-ci.yml"
   pull_request:
@@ -14,6 +16,8 @@ on:
       - "apps/api/**"
       - "proto/**"
       - "buf.yaml"
+      - "buf.gen.yaml"
+      - "apps/web/src/lib/gen/**"
       - "docker/postgres/initdb.d/**"
       - ".github/workflows/rust-api-ci.yml"
   workflow_dispatch:
@@ -27,7 +31,7 @@ concurrency:
 
 jobs:
   proto-lint:
-    name: Proto Lint (Buf)
+    name: Proto Lint & TypeScript Stub Sync (Buf)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -38,6 +42,34 @@ jobs:
 
       - name: Lint Protobuf Contracts
         run: bunx @bufbuild/buf lint
+
+      - name: Check TypeScript Stub Generation Config
+        id: check-ts-gen
+        run: |
+          if [ -f "buf.gen.yaml" ] && [ -f "apps/web/package.json" ] && grep -q '"@bufbuild/protoc-gen-es"' apps/web/package.json; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::buf.gen.yaml or @bufbuild/protoc-gen-es in apps/web/package.json not found; skipping TypeScript stub drift check."
+          fi
+
+      - name: Install Web Dependencies (protoc-gen-es)
+        if: steps.check-ts-gen.outputs.enabled == 'true'
+        working-directory: apps/web
+        run: bun install --frozen-lockfile
+
+      - name: Verify TypeScript Connect Stubs Match proto/
+        if: steps.check-ts-gen.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          PATH="$PWD/apps/web/node_modules/.bin:$PATH" bunx @bufbuild/buf generate
+          status="$(git status --porcelain -- apps/web/src/lib/gen)"
+          if [ -n "$status" ]; then
+            echo '::error::Committed TypeScript Connect stubs under apps/web/src/lib/gen are out of sync with proto/. Regenerate with: PATH="$PWD/apps/web/node_modules/.bin:$PATH" bunx @bufbuild/buf generate (after running bun install in apps/web) and commit the result.'
+            git status --short -- apps/web/src/lib/gen
+            git diff -- apps/web/src/lib/gen
+            exit 1
+          fi
 
   lint-and-test:
     name: Format, Clippy, Migrate & RLS Tests
