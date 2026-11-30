@@ -317,6 +317,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(true);
+			expect(existsSync(join(tempRoot, '.github/workflows/rust-api-ci.yml'))).toBe(true);
+			expect(existsSync(join(tempRoot, '.github/workflows/proto-stubs-ci.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
@@ -437,6 +439,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, 'proto'))).toBe(false);
 			expect(existsSync(join(tempRoot, 'docker'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/rust-api-ci.yml'))).toBe(false);
+			expect(existsSync(join(tempRoot, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
@@ -626,6 +629,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
+			expect(existsSync(join(tempRoot, '.github/workflows/rust-api-ci.yml'))).toBe(false);
+			expect(existsSync(join(tempRoot, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
@@ -800,6 +805,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
+			expect(existsSync(join(tempRoot, '.github/workflows/rust-api-ci.yml'))).toBe(true);
+			expect(existsSync(join(tempRoot, '.github/workflows/proto-stubs-ci.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
@@ -990,6 +997,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/azure-bicep-ci.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-light.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-standard.yml'))).toBe(false);
+			expect(existsSync(join(tempRoot, '.github/workflows/rust-api-ci.yml'))).toBe(false);
+			expect(existsSync(join(tempRoot, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
@@ -1127,6 +1136,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/azure-bicep-ci.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-standard.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-light.yml'))).toBe(false);
+			expect(existsSync(join(tempRoot, '.github/workflows/rust-api-ci.yml'))).toBe(true);
+			expect(existsSync(join(tempRoot, '.github/workflows/proto-stubs-ci.yml'))).toBe(true);
 			expect(existsSync(join(tempRoot, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
@@ -1189,9 +1200,11 @@ describe('scripts/init end-to-end repository transformations', () => {
 			// BFF is still Light-only
 			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(true);
 			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
-			// Rust API & proto kept as reference
+			// Rust API & proto kept as reference, while TS stub sync workflow is still pruned in Light
 			expect(existsSync(join(tempRoot, 'apps/api/Cargo.toml'))).toBe(true);
 			expect(existsSync(join(tempRoot, 'proto/todo/v1/todo.proto'))).toBe(true);
+			expect(existsSync(join(tempRoot, '.github/workflows/rust-api-ci.yml'))).toBe(true);
+			expect(existsSync(join(tempRoot, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
