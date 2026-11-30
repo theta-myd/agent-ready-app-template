@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
+import { E2E_BETTER_AUTH_SECRET, E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './e2e/test-account';
 
 const ENV_FILE_PATH = fileURLToPath(new URL('./.env', import.meta.url));
 
@@ -33,25 +34,40 @@ function envFileValue(name: string): string | undefined {
 		.replace(/^(["'])(.*)\1$/, '$2');
 }
 
-// Set E2E_PORT (in the shell, or in apps/web/.env) when 4173 is taken, e.g. by another checkout or
-// worktree running the E2E suite. The shell value wins. A value that is not a port fails the run.
-const PORT =
-	parsePort(process.env.E2E_PORT, 'E2E_PORT') ??
-	parsePort(envFileValue('E2E_PORT'), 'E2E_PORT in apps/web/.env') ??
-	4173;
+// `bun run test:mock` sets E2E_MOCK_SCREENS=true: it starts a separate server with ENABLE_MOCK_SCREENS=true
+// and runs only e2e/mock-screens.spec.ts. The regular run keeps the flag off, whatever `.env` says.
+const MOCK_SCREENS = process.env.E2E_MOCK_SCREENS === 'true';
+
+// Set E2E_PORT (or E2E_MOCK_PORT for `test:mock`), in the shell or in apps/web/.env, when the default
+// port is taken, e.g. by another checkout or worktree running the E2E suite. The shell value wins.
+// A value that is not a port fails the run.
+const PORT = MOCK_SCREENS
+	? (parsePort(process.env.E2E_MOCK_PORT, 'E2E_MOCK_PORT') ??
+		parsePort(envFileValue('E2E_MOCK_PORT'), 'E2E_MOCK_PORT in apps/web/.env') ??
+		4174)
+	: (parsePort(process.env.E2E_PORT, 'E2E_PORT') ??
+		parsePort(envFileValue('E2E_PORT'), 'E2E_PORT in apps/web/.env') ??
+		4173);
 const BASE_URL = `http://localhost:${PORT}`;
+// Separate report files so the two runs do not overwrite each other.
+const REPORT = `test-reports/${MOCK_SCREENS ? 'mock' : 'e2e'}.json`;
 
 export default defineConfig({
 	testDir: './e2e',
-	outputDir: '.svelte-kit/test-results',
+	// Separate output dirs, so a run started next to the other one does not wipe its traces.
+	outputDir: MOCK_SCREENS ? '.svelte-kit/test-results-mock' : '.svelte-kit/test-results',
+	// The mock run signs in once in its global setup and reuses the session for screens that need one.
+	...(MOCK_SCREENS
+		? { testMatch: '**/mock-screens.spec.ts', globalSetup: './e2e/mock-screens.setup.ts' }
+		: {}),
 	fullyParallel: false,
 	forbidOnly: Boolean(process.env.CI),
 	retries: process.env.CI ? 1 : 0,
 	workers: 1,
 	// The JSON report goes to test-reports/ because outputDir is wiped on every run.
 	reporter: process.env.CI
-		? [['github'], ['list'], ['json', { outputFile: 'test-reports/e2e.json' }]]
-		: [['list'], ['json', { outputFile: 'test-reports/e2e.json' }]],
+		? [['github'], ['list'], ['json', { outputFile: REPORT }]]
+		: [['list'], ['json', { outputFile: REPORT }]],
 	use: {
 		baseURL: BASE_URL,
 		trace: 'on-first-retry'
@@ -74,13 +90,16 @@ export default defineConfig({
 			ORIGIN: BASE_URL,
 			PUBLIC_APP_URL: BASE_URL,
 			BETTER_AUTH_URL: BASE_URL,
-			// Fixed test-only values. Nothing is passed through from the shell or `.env`, because the JSON
-			// report records `webServer.env` and must never contain a real secret or password.
-			BETTER_AUTH_SECRET: 'e2e-test-only-better-auth-secret-0000',
+			// Fixed test-only values (e2e/test-account.ts). Nothing is passed through from the shell or `.env`,
+			// because the JSON report records `webServer.env` and must never contain a real secret or password.
+			BETTER_AUTH_SECRET: E2E_BETTER_AUTH_SECRET,
 			AUTH_ACCESS_MODE: 'allowlist',
 			ENABLE_E2E_PASSWORD_AUTH: 'true',
-			E2E_TEST_EMAIL: 'e2e@example.com',
-			E2E_TEST_PASSWORD: 'e2e-local-password-1234'
+			E2E_TEST_EMAIL,
+			E2E_TEST_PASSWORD,
+			ENABLE_MOCK_SCREENS: MOCK_SCREENS ? 'true' : 'false',
+			// The app refuses to start with the flag on unless APP_STAGE is local, dev or test.
+			...(MOCK_SCREENS ? { APP_STAGE: 'test' } : {})
 		}
 	}
 });

@@ -90,7 +90,7 @@ jobs:
           service: ${{ env.GCP_SERVICE_NAME }}
           region: ${{ env.GCP_REGION }}
           image: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.GCP_AR_REPOSITORY }}/${{ env.GCP_SERVICE_NAME }}@${{ steps.build-push.outputs.digest }}
-          env_vars: ENABLE_E2E_PASSWORD_AUTH=false
+          env_vars: ENABLE_E2E_PASSWORD_AUTH=false,ENABLE_MOCK_SCREENS=false
           flags: --min-instances=0 --cpu-throttling
 
       - name: Write Deployment Summary

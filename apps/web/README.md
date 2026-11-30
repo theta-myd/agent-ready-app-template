@@ -70,16 +70,17 @@ bun run --bun dev
 
 The default ports collide when two checkouts (for example two Git worktrees) run at the same time. Every port can be changed without editing tracked files:
 
-| What                                    | Default         | How to change                                                                                                                                                     |
-| :-------------------------------------- | :-------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Firestore Emulator (host port)          | `8080`          | `FIRESTORE_EMULATOR_PORT` for `docker compose`, and `FIRESTORE_EMULATOR_HOST` in `apps/web/.env`                                                                  |
-| Cosmos DB Emulator (Gateway / Explorer) | `8081` / `1234` | `COSMOS_EMULATOR_PORT` / `COSMOS_EXPLORER_PORT` for `docker compose`, and `AZURE_COSMOS_EMULATOR_ENDPOINT` in `apps/web/.env`                                     |
-| PostgreSQL (host port)                  | `5432`          | `POSTGRES_PORT` for `docker compose` and for `cargo test` in `apps/api`, and the port in `AUTH_DATABASE_URL` (`apps/web/.env`) / `DATABASE_URL` (`apps/api/.env`) |
-| Rust API                                | `8080`          | `PORT` in `apps/api/.env`, and `API_BASE_URL` in `apps/web/.env`                                                                                                  |
-| Dev server                              | `5173`          | `bun run --bun dev -- --port <port>`, and `PUBLIC_APP_URL` / `BETTER_AUTH_URL` in `apps/web/.env`                                                                 |
-| E2E server (`bun run test:e2e`)         | `4173`          | `E2E_PORT` (shell, or `apps/web/.env`)                                                                                                                            |
+| What                                         | Default         | How to change                                                                                                                                                     |
+| :------------------------------------------- | :-------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Firestore Emulator (host port)               | `8080`          | `FIRESTORE_EMULATOR_PORT` for `docker compose`, and `FIRESTORE_EMULATOR_HOST` in `apps/web/.env`                                                                  |
+| Cosmos DB Emulator (Gateway / Explorer)      | `8081` / `1234` | `COSMOS_EMULATOR_PORT` / `COSMOS_EXPLORER_PORT` for `docker compose`, and `AZURE_COSMOS_EMULATOR_ENDPOINT` in `apps/web/.env`                                     |
+| PostgreSQL (host port)                       | `5432`          | `POSTGRES_PORT` for `docker compose` and for `cargo test` in `apps/api`, and the port in `AUTH_DATABASE_URL` (`apps/web/.env`) / `DATABASE_URL` (`apps/api/.env`) |
+| Rust API                                     | `8080`          | `PORT` in `apps/api/.env`, and `API_BASE_URL` in `apps/web/.env`                                                                                                  |
+| Dev server                                   | `5173`          | `bun run --bun dev -- --port <port>`, and `PUBLIC_APP_URL` / `BETTER_AUTH_URL` in `apps/web/.env`                                                                 |
+| E2E server (`bun run test:e2e`)              | `4173`          | `E2E_PORT` (shell, or `apps/web/.env`)                                                                                                                            |
+| Mock-screen E2E server (`bun run test:mock`) | `4174`          | `E2E_MOCK_PORT` (shell, or `apps/web/.env`)                                                                                                                       |
 
-`docker compose` reads the host-port variables from the shell or from a root `.env` file, and names the project after the repository directory, so each checkout gets its own containers and volumes (set `COMPOSE_PROJECT_NAME` when two checkouts share a directory name). Set `E2E_PORT` whenever another checkout may be running the E2E suite: outside CI, Playwright reuses a server that is already listening on the port, which would be the other checkout's build.
+`docker compose` reads the host-port variables from the shell or from a root `.env` file, and names the project after the repository directory, so each checkout gets its own containers and volumes (set `COMPOSE_PROJECT_NAME` when two checkouts share a directory name). Set `E2E_PORT` (and `E2E_MOCK_PORT`) whenever another checkout may be running the E2E suite: outside CI, Playwright reuses a server that is already listening on the port, which would be the other checkout's build.
 
 For quick local UI preview without setting up Google OAuth credentials, set `ENABLE_E2E_PASSWORD_AUTH=true`, `E2E_TEST_EMAIL`, and `E2E_TEST_PASSWORD` in `.env` (keep `ENABLE_E2E_PASSWORD_AUTH=false` in production).
 
@@ -91,4 +92,46 @@ bun run --bun test:unit
 bun run --bun build
 ```
 
-Test runs also write machine-readable reports under `test-reports/` (git-ignored), so coding agents and CI can read results without parsing console output: `test:unit` writes the Vitest JSON report to `test-reports/unit.json`, and `test:e2e` writes the Playwright JSON report to `test-reports/e2e.json`.
+Test runs also write machine-readable reports under `test-reports/` (git-ignored), so coding agents and CI can read results without parsing console output: `test:unit` writes the Vitest JSON report to `test-reports/unit.json`, `test:e2e` writes the Playwright JSON report to `test-reports/e2e.json`, and `test:mock` writes `test-reports/mock.json` plus the screenshots under `test-reports/mock/`.
+
+## Mock Screens (Screen-State Previews)
+
+Behind the development-only flag `ENABLE_MOCK_SCREENS=true`, every screen can be opened in each of its UI states (empty, filled, validation error, …) from fixture data, listed on one index page, and captured as screenshots. The same page later serves real data without being rewritten.
+
+| Where                                  | What                                                                                                                                                           |
+| :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/server/mock.ts`               | `mockState(states, event)`: the fixture state named by `?state=<id>` (the first state when absent, 404 for an unknown id), or `undefined` when the flag is off |
+| `src/lib/mock/screens.json`            | The screens and their states (hand-written, or generated by a tool). The template ships none                                                                   |
+| `src/lib/mock/<screen>.ts` (suggested) | A screen's fixtures: `export const states: Record<string, Data> = { … }`, in the same order as in `screens.json`                                               |
+| `src/routes/(app)/mock/`               | Index page `/mock`: links to every screen × state                                                                                                              |
+| `e2e/mock-screens.spec.ts`             | `bun run test:mock` captures every screen × state; `bun run test:e2e` checks that mock screens are off                                                         |
+| `src/lib/nav.ts`                       | Sidebar items. Add a screen with one line in `workspaceItems`                                                                                                  |
+
+A page load is written once and keeps working after the backend exists:
+
+```ts
+// src/routes/(app)/orders/+page.server.ts
+import { states } from '#lib/mock/orders.js';
+import { mockState } from '#lib/server/mock.js';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async (event) =>
+	mockState(states, event) ?? (await loadOrders(event));
+```
+
+`screens.json` lists each screen with `id`, `name`, `path` (the URL to open, with route parameters filled in) and `states` (`id`, `title`; optional `group` shown before the title on the index page, `items` = `data-testid`s that must be visible, `texts` = texts that must be visible). Optional screen fields: `auth` (default `true`: open it signed in), `scaffolded` (default `true`: the load uses `mockState`; `false` only takes screenshots), `items` (`id`, `name`, `kind`, `required`: a required field must carry `required` or `aria-required="true"`, and a required `<select>` needs an empty first option) and `missing` (for screens with route parameters: a URL whose ID does not exist, which must return 404 with the flag off). Unknown fields are ignored. A state is something the page renders with status 200 (a page that ends in `error(404)` is not a state; use `missing` for that). State ids end up in URLs and file names, so stick to letters, digits, `-` and `_`. The UI components that form and list screens typically need are included: `checkbox`, `native-select`, `table`, `textarea`.
+
+```bash
+# Browse: set ENABLE_MOCK_SCREENS=true and APP_STAGE=local in .env (sign in, e.g. with
+# ENABLE_E2E_PASSWORD_AUTH=true), run the dev server, and open http://localhost:5173/mock.
+# Both are read at startup, not at build time.
+bun run --bun dev
+
+# Screenshots: test-reports/mock/<state>--<screen>-<width>.png at widths 375 and 1280
+bun run --bun build
+bun run test:mock
+```
+
+`bun run test:mock` starts its own server with the flag on (port `E2E_MOCK_PORT`, default `4174`), signs in once with the E2E test account, clears `test-reports/mock/`, and for every screen × state checks the `x-mock-state` response header, the state's `items` and `texts`, and required fields before taking the screenshots. With no `screens.json` it only checks that the index page shows its empty message. `bun run test:e2e` runs with the flag off, as in production: `/mock` is 404, `?state=` is ignored, and each `missing` URL is 404.
+
+**Production guard.** With the flag off (the default, and in every deployment), `?state=` is ignored and `/mock` is 404, so fixtures are unreachable from the real-data path. The flag cannot be turned on in production: at startup (`init` in `src/hooks.server.ts`; the dev server answers 500 instead), the app refuses to start when `ENABLE_MOCK_SCREENS=true` and `APP_STAGE` is not exactly `local`, `dev` or `test` (an unset or empty `APP_STAGE` included). So a local development server that turns the flag on also sets `APP_STAGE=local` (the `.env.example` line is commented out; `dev` and `test` also pass the check), and production deployments leave the flag off. `bun run test:mock` passes `APP_STAGE=test` to its server; `bun run test:e2e` does not set it. `NODE_ENV` is not used, because the E2E server also runs with `NODE_ENV=production`. `APP_STAGE` also decides the database TLS rule of the AWS Light variant (`DATABASE_AUTH` other than `dsql`): `dev` and other stages refuse plaintext connections, even to localhost, so a plaintext local database needs `local`. This loosens the rule: with `APP_STAGE=local` (and `test`, which the `test:mock` server uses), plaintext is allowed whatever the host, while without `APP_STAGE` only loopback hosts are. When `DATABASE_URL` points at a database that is not on your machine, add `?sslmode=verify-full`. On the infra side, the CDK `PasswordLoginGuard` aspects (AWS Light and Standard) fail synthesis when the flag is set outside a `dev` stack with a matching `APP_STAGE`, and the Terraform (GCP) and Bicep (Azure) variants set it to `"false"`.

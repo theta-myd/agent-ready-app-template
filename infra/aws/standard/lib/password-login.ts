@@ -10,7 +10,14 @@
 /** Environment variable controlling E2E email/password login in apps/web. */
 export const E2E_PASSWORD_AUTH_FLAG = 'ENABLE_E2E_PASSWORD_AUTH';
 
-/** Environments permitted to opt into ENABLE_E2E_PASSWORD_AUTH=true. */
+/**
+ * Environment variable that makes apps/web serve fixture data per UI state (mock screens). The stacks do
+ * not set it; PasswordLoginGuard applies the same rule as ENABLE_E2E_PASSWORD_AUTH, and the app also
+ * refuses to start with it in production.
+ */
+export const MOCK_SCREENS_FLAG = 'ENABLE_MOCK_SCREENS';
+
+/** Environments permitted to opt into ENABLE_E2E_PASSWORD_AUTH=true (and ENABLE_MOCK_SCREENS=true). */
 export const E2E_PASSWORD_AUTH_ALLOWED_ENVS: readonly string[] = ['dev'];
 
 /**

@@ -145,5 +145,9 @@
 	"licenses_search_placeholder": "パッケージ名・SPDX ライセンス・作者名で絞り込み...",
 	"licenses_repository": "リポジトリ",
 	"licenses_author": "作者: {author}",
-	"licenses_view_notice": "ライセンス本文を表示"
+	"licenses_view_notice": "ライセンス本文を表示",
+	"mock_page_title": "モック画面 — {appName}",
+	"mock_title": "モック画面",
+	"mock_description": "各画面を UI の状態ごとに fixture のデータで表示します。ENABLE_MOCK_SCREENS=true のときだけ表示されます。",
+	"mock_empty": "モック画面はまだありません。画面と状態を src/lib/mock/screens.json に書いてください。"
 }

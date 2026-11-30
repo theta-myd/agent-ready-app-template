@@ -186,6 +186,9 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, 'apps/web/lambda'))).toBe(false);
 			expect(existsSync(join(tempRoot, 'apps/web/scripts/bundle-lambda.ts'))).toBe(false);
 			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(true);
+			expect(readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8')).toContain(
+				'ENABLE_MOCK_SCREENS=false'
+			);
 
 			for (const file of [
 				...collectSourceFiles(join(tempRoot, 'apps/web/src')),
@@ -335,6 +338,9 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/dsql.test.ts'))).toBe(false);
 			expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/cosmos.test.ts'))).toBe(false);
 			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
+			expect(readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8')).toContain(
+				'ENABLE_MOCK_SCREENS=false'
+			);
 			expect(existsSync(join(tempRoot, 'apps/web/src/lib/gen'))).toBe(false);
 			expect(readFileSync(join(tempRoot, 'compose.yaml'), 'utf8')).toContain(
 				'"${FIRESTORE_EMULATOR_PORT:-8080}:8080"'
@@ -478,6 +484,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
 			expect(envExample).toContain('LIGHT_DATASTORE=dsql');
 			expect(envExample).toContain('DATABASE_AUTH=local');
+			expect(envExample).toContain('ENABLE_MOCK_SCREENS=false');
 			expect(envExample).toContain('COGNITO_CLIENT_ID=');
 
 			// Promoted AWS Light CDK under infra/ & renamed
@@ -609,6 +616,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(envExample).toContain('ARCHITECTURE_VARIANT=standard');
 			expect(envExample).toContain('COGNITO_CLIENT_ID=');
 			expect(envExample).toContain('AUTH_DATABASE_URL=');
+			expect(envExample).toContain('ENABLE_MOCK_SCREENS=false');
 
 			// Promoted AWS Standard CDK under infra/ & renamed
 			expect(existsSync(join(tempRoot, 'infra/bin/app.ts'))).toBe(true);
@@ -765,6 +773,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(envExample).toContain('LIGHT_DATASTORE=cosmos');
 			expect(envExample).toContain('AZURE_COSMOS_EMULATOR_ENDPOINT=http://localhost:8081');
 			expect(envExample).toContain('MICROSOFT_CLIENT_ID=');
+			expect(envExample).toContain('ENABLE_MOCK_SCREENS=false');
 
 			// Promoted Azure Light Bicep under infra/ & renamed
 			expect(existsSync(join(tempRoot, 'infra/main.bicep'))).toBe(true);
@@ -890,6 +899,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(envExample).toContain('ARCHITECTURE_VARIANT=standard');
 			expect(envExample).toContain('MICROSOFT_CLIENT_ID=');
 			expect(envExample).toContain('AUTH_DATABASE_URL=');
+			expect(envExample).toContain('ENABLE_MOCK_SCREENS=false');
 
 			// Promoted Azure Standard Bicep under infra/ & renamed
 			expect(existsSync(join(tempRoot, 'infra/main.bicep'))).toBe(true);

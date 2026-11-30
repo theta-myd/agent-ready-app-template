@@ -22,7 +22,8 @@
 		"format": "biome check --write .",
 		"test:unit": "bun scripts/compile-i18n.ts && vitest run",
 		"test:unit:watch": "bun scripts/compile-i18n.ts && vitest",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"test:mock": "E2E_MOCK_SCREENS=true playwright test"
 	},
 	"devDependencies": {
 		"@aws-sdk/client-secrets-manager": "^3.1179.0",

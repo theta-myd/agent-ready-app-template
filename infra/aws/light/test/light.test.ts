@@ -369,6 +369,58 @@ describe('custom domain, prod hardening, PasswordLoginGuard, and GitHub OIDC', (
     annotations.hasError('/ProdGuardTest/BadJob', Match.stringLikeRegexp('JOB_ALLOW_SEED'));
   });
 
+  it('rejects ENABLE_MOCK_SCREENS outside dev stacks with a matching APP_STAGE via PasswordLoginGuard Aspect', () => {
+    const app = new App();
+    const revision = (stack: Stack, id: string, environmentVariables: Record<string, string>) =>
+      new CfnWebFunctionRevision(stack, id, {
+        functionName: 'fn',
+        buildConfig: {
+          codeConfig: { s3Object: { bucket: 'b', key: 'app/a.zip' } },
+          runtimeConfig: { runtime: 'nodejs24.x' },
+        },
+        serviceConfig: {
+          executionRoleArn: 'arn:aws:iam::123456789012:role/r',
+          environmentVariables: { ENABLE_E2E_PASSWORD_AUTH: 'false', ...environmentVariables },
+        },
+      });
+
+    const prod = new Stack(app, 'ProdMockTest');
+    markStackEnvironment(prod, 'prod');
+    revision(prod, 'MockOn', { ENABLE_MOCK_SCREENS: 'true', APP_STAGE: 'prod' });
+    revision(prod, 'MockAnyValue', { ENABLE_MOCK_SCREENS: '1', APP_STAGE: 'prod' });
+    revision(prod, 'MockOff', { ENABLE_MOCK_SCREENS: 'false', APP_STAGE: 'prod' });
+    new CfnFunction(prod, 'MockJob', {
+      role: 'arn:aws:iam::123456789012:role/r',
+      runtime: 'nodejs24.x',
+      handler: 'job.handler',
+      code: { s3Bucket: 'b', s3Key: 'app/a.zip' },
+      environment: { variables: { ENABLE_MOCK_SCREENS: 'true', APP_STAGE: 'prod' } },
+    });
+
+    const dev = new Stack(app, 'DevMockTest');
+    markStackEnvironment(dev, 'dev');
+    revision(dev, 'MockOn', { ENABLE_MOCK_SCREENS: 'true', APP_STAGE: 'dev' });
+    revision(dev, 'MockStageMismatch', { ENABLE_MOCK_SCREENS: 'true', APP_STAGE: 'prod' });
+
+    const unmarked = new Stack(app, 'UnmarkedMockTest');
+    revision(unmarked, 'MockOn', { ENABLE_MOCK_SCREENS: 'true', APP_STAGE: 'dev' });
+
+    Aspects.of(app).add(new PasswordLoginGuard(), { priority: AspectPriority.READONLY });
+
+    const mockError = Match.stringLikeRegexp('ENABLE_MOCK_SCREENS');
+    const prodAnnotations = Annotations.fromStack(prod);
+    prodAnnotations.hasError('/ProdMockTest/MockOn', mockError);
+    prodAnnotations.hasError('/ProdMockTest/MockAnyValue', mockError);
+    prodAnnotations.hasNoError('/ProdMockTest/MockOff', Match.anyValue());
+    prodAnnotations.hasError('/ProdMockTest/MockJob', mockError);
+
+    const devAnnotations = Annotations.fromStack(dev);
+    devAnnotations.hasNoError('/DevMockTest/MockOn', Match.anyValue());
+    devAnnotations.hasError('/DevMockTest/MockStageMismatch', mockError);
+
+    Annotations.fromStack(unmarked).hasError('/UnmarkedMockTest/MockOn', mockError);
+  });
+
   it('skips GithubOidcStack on placeholder, rejects explicit synth of OIDC stack with placeholder, and supports repositoryId', () => {
     expect(synth().stacks).not.toHaveProperty('AgentReadyLightDevGithubOidc');
     expect(() =>

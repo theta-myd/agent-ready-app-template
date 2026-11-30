@@ -946,6 +946,12 @@ module webApp 'br/public:avm/res/app/container-app:0.23.1' = {
               value: string(effectiveEnableE2ePasswordAuth)
             }
             {
+              // Mock screens serve fixture data instead of real data. Development only: apps/web
+              // refuses to start with it on unless APP_STAGE is local, dev, or test.
+              name: 'ENABLE_MOCK_SCREENS'
+              value: 'false'
+            }
+            {
               name: 'AZURE_CLIENT_ID'
               value: idWeb.outputs.clientId
             }

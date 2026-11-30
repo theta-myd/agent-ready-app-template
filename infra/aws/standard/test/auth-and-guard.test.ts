@@ -110,4 +110,30 @@ describe('Cognito auth hardening, custom domain ordering, and PasswordLoginGuard
     Aspects.of(app).add(new PasswordLoginGuard(), { priority: AspectPriority.READONLY });
     expect(() => app.synth()).toThrow(/ENABLE_E2E_PASSWORD_AUTH="true" is permitted only in dev/);
   });
+
+  it('PasswordLoginGuard Aspect fails synthesis if ENABLE_MOCK_SCREENS is enabled outside dev', () => {
+    const synthWith = (envName: string, environment: Record<string, string>) => {
+      const app = new App({ context: cdkJsonContext });
+      const stack = new Stack(app, 'MockScreensTest');
+      markStackEnvironment(stack, envName);
+      new FargateTaskDefinition(stack, 'Task').addContainer('app', {
+        image: ContainerImage.fromRegistry('public.ecr.aws/docker/library/busybox:latest'),
+        environment: { ENABLE_E2E_PASSWORD_AUTH: 'false', ...environment },
+      });
+      Aspects.of(app).add(new PasswordLoginGuard(), { priority: AspectPriority.READONLY });
+      return () => app.synth();
+    };
+
+    expect(synthWith('prod', { APP_STAGE: 'prod', ENABLE_MOCK_SCREENS: 'true' })).toThrow(
+      /ENABLE_MOCK_SCREENS="true" is permitted only in dev/,
+    );
+    expect(synthWith('prod', { APP_STAGE: 'dev', ENABLE_MOCK_SCREENS: '1' })).toThrow(
+      /ENABLE_MOCK_SCREENS="1" is permitted only in dev/,
+    );
+    expect(synthWith('dev', { APP_STAGE: 'prod', ENABLE_MOCK_SCREENS: 'true' })).toThrow(
+      /ENABLE_MOCK_SCREENS="true" is permitted only in dev/,
+    );
+    expect(synthWith('prod', { APP_STAGE: 'prod', ENABLE_MOCK_SCREENS: 'false' })).not.toThrow();
+    expect(synthWith('dev', { APP_STAGE: 'dev', ENABLE_MOCK_SCREENS: 'true' })).not.toThrow();
+  });
 });

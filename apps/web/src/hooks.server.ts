@@ -1,13 +1,19 @@
 import { redirect } from '@sveltejs/kit';
-import type { Handle } from '@sveltejs/kit/hooks';
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isEmailAllowed } from '#lib/server/allowlist.js';
 import { getAuth } from '#lib/server/auth.js';
 import { getBackendAuthMode } from '#lib/server/backend.js';
-import { getServerConfig } from '#lib/server/env.js';
+import { assertMockScreensAllowed, getServerConfig } from '#lib/server/env.js';
 import { applySecurityHeaders } from '#lib/server/security-headers.js';
 import { building } from '$app/env';
+
+// Refuse to start when ENABLE_MOCK_SCREENS=true reaches a production deployment, so fixtures can never
+// replace real data (see assertMockScreensAllowed). The build has no runtime environment, so skip it there.
+export const init: ServerInit = () => {
+	if (!building) assertMockScreensAllowed(getServerConfig());
+};
 
 const PUBLIC_PATHS = ['/login', '/unauthorized', '/api/health'];
 

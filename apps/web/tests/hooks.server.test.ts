@@ -2,14 +2,19 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerConfig } from '#lib/server/env.js';
 
-const { getServerConfigMock, getSessionMock, svelteKitHandlerMock } = vi.hoisted(() => ({
-	getServerConfigMock: vi.fn<() => ServerConfig>(),
-	getSessionMock: vi.fn(),
-	svelteKitHandlerMock: vi.fn()
-}));
+const { assertMockScreensAllowedMock, getServerConfigMock, getSessionMock, svelteKitHandlerMock } =
+	vi.hoisted(() => ({
+		assertMockScreensAllowedMock: vi.fn(),
+		getServerConfigMock: vi.fn<() => ServerConfig>(),
+		getSessionMock: vi.fn(),
+		svelteKitHandlerMock: vi.fn()
+	}));
 
 vi.mock('$app/env', () => ({ building: false }));
-vi.mock('#lib/server/env.js', () => ({ getServerConfig: getServerConfigMock }));
+vi.mock('#lib/server/env.js', () => ({
+	assertMockScreensAllowed: assertMockScreensAllowedMock,
+	getServerConfig: getServerConfigMock
+}));
 vi.mock('#lib/server/backend.js', () => ({
 	getBackendAuthMode: (config: ServerConfig) =>
 		config.architectureVariant === 'standard' ? 'postgres-db' : 'stateless'
@@ -25,7 +30,7 @@ vi.mock('better-auth/svelte-kit', () => ({
 	svelteKitHandler: svelteKitHandlerMock
 }));
 
-import { handle } from '../src/hooks.server.js';
+import { handle, init } from '../src/hooks.server.js';
 
 function makeConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
 	return {
@@ -276,5 +281,19 @@ describe('hooks.server handle', () => {
 			resolve: htmlResolve as unknown as Parameters<Handle>[0]['resolve']
 		});
 		expect(await cookieJaRes.text()).toContain('<html lang="ja">');
+	});
+
+	it('checks at startup that mock screens are allowed, and stops when the check throws', async () => {
+		const config = makeConfig({ enableMockScreens: true, appStage: 'prod' });
+		getServerConfigMock.mockReturnValue(config);
+		await init();
+		expect(assertMockScreensAllowedMock).toHaveBeenCalledWith(config);
+
+		assertMockScreensAllowedMock.mockImplementationOnce(() => {
+			throw new Error(
+				'ENABLE_MOCK_SCREENS=true is allowed only when APP_STAGE is one of local, dev, test'
+			);
+		});
+		expect(() => init()).toThrow(/ENABLE_MOCK_SCREENS/);
 	});
 });

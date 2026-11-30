@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { AppShellPage } from './pages/app-shell-page';
 import { LoginPage } from './pages/login-page';
+import { E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './test-account';
 
 // Same fixed test-only credentials as the E2E server in playwright.config.ts.
-const E2E_EMAIL = 'e2e@example.com';
-const E2E_PASSWORD = 'e2e-local-password-1234';
+const E2E_EMAIL = E2E_TEST_EMAIL;
+const E2E_PASSWORD = E2E_TEST_PASSWORD;
 
 test.describe('Light architecture smoke tests', () => {
 	test('GET /api/health returns 200 with light architecture status', async ({ request }) => {

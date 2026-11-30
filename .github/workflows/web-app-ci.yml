@@ -57,6 +57,10 @@ jobs:
       - name: Run Playwright E2E Smoke Tests
         run: bun run test:e2e
 
+      # A second server with ENABLE_MOCK_SCREENS=true, reusing the build above.
+      - name: Run Playwright Mock Screens
+        run: bun run test:mock
+
   docker-build:
     name: Docker Distroless Build
     runs-on: ubuntu-latest

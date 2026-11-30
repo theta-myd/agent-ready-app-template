@@ -6,6 +6,9 @@ import { E2E_AUTH_ALLOWED_ENVS, type EnvName } from './config.ts';
 /** Environment variable controlling E2E email/password login in apps/web. */
 export const E2E_PASSWORD_AUTH_ENV = 'ENABLE_E2E_PASSWORD_AUTH';
 
+/** Environment variable that makes apps/web serve fixture data per UI state (mock screens). */
+export const MOCK_SCREENS_ENV = 'ENABLE_MOCK_SCREENS';
+
 /** Environment variable controlling test user seeding in the DB bootstrap job. */
 export const JOB_ALLOW_SEED_ENV = 'JOB_ALLOW_SEED';
 
@@ -17,14 +20,16 @@ export function markStackEnvironment(stack: Stack, envName: EnvName): void {
 }
 
 /**
- * CDK Aspect that fails synthesis if production (or unmarked) stacks enable E2E password auth
- * or test-user seeding.
+ * CDK Aspect that fails synthesis if production (or unmarked) stacks enable E2E password auth,
+ * mock screens, or test-user seeding.
  *
  * Enforced invariants:
  * - On `CfnWebFunctionRevision` in non-dev (or unmarked) stacks:
  *   `ENABLE_E2E_PASSWORD_AUTH` MUST be explicitly `"false"` and `APP_STAGE` must match the stack environment.
  * - On `CfnFunction` in non-dev (or unmarked) stacks:
  *   `ENABLE_E2E_PASSWORD_AUTH` (if present) MUST be `"false"`, and `JOB_ALLOW_SEED` (if present) MUST be `"false"`.
+ * - On both: `ENABLE_MOCK_SCREENS` (if present and not `"false"`) is allowed only in dev stacks with a
+ *   matching `APP_STAGE`. The stacks do not set it; the app also refuses to start with it in production.
  */
 export class PasswordLoginGuard implements IAspect {
   visit(node: IConstruct): void {
@@ -41,6 +46,7 @@ export class PasswordLoginGuard implements IAspect {
         | { environmentVariables?: Record<string, unknown> }
         | undefined;
       const vars = serviceConfig?.environmentVariables ?? {};
+      checkMockScreens(node, `Web function revision ${node.node.path}`, vars, envName, isE2eAllowed);
       const flagValue = vars[E2E_PASSWORD_AUTH_ENV];
 
       if (!isE2eAllowed && flagValue !== 'false') {
@@ -62,6 +68,7 @@ export class PasswordLoginGuard implements IAspect {
     if (node instanceof CfnFunction) {
       const environment = stack.resolve(node.environment) as { variables?: Record<string, unknown> } | undefined;
       const vars = environment?.variables ?? {};
+      checkMockScreens(node, `Lambda function ${node.node.path}`, vars, envName, isE2eAllowed);
 
       if (E2E_PASSWORD_AUTH_ENV in vars && vars[E2E_PASSWORD_AUTH_ENV] !== 'false' && !isE2eAllowed) {
         Annotations.of(node).addError(
@@ -77,5 +84,22 @@ export class PasswordLoginGuard implements IAspect {
         );
       }
     }
+  }
+}
+
+function checkMockScreens(
+  node: IConstruct,
+  where: string,
+  vars: Record<string, unknown>,
+  envName: EnvName | undefined,
+  isAllowedEnv: boolean,
+): void {
+  if (!(MOCK_SCREENS_ENV in vars) || vars[MOCK_SCREENS_ENV] === 'false') return;
+  if (!isAllowedEnv || vars.APP_STAGE !== envName) {
+    Annotations.of(node).addError(
+      `${where}: ${MOCK_SCREENS_ENV}=${JSON.stringify(vars[MOCK_SCREENS_ENV])} is permitted only in ` +
+        `${E2E_AUTH_ALLOWED_ENVS.join(', ')} with matching APP_STAGE ` +
+        `(stack env '${String(envName)}', APP_STAGE ${JSON.stringify(vars.APP_STAGE)}). Mock screens are blocked in production.`,
+    );
   }
 }
