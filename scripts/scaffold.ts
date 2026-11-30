@@ -24,7 +24,8 @@ import {
 	runInit,
 	validateAppName,
 	validateCloud,
-	validateVariant
+	validateVariant,
+	type WebLockfileCommandRunner
 } from './init.ts';
 import {
 	UPSTREAM_FEEDBACK_SKILL_NAME,
@@ -47,6 +48,8 @@ export interface ScaffoldOptions {
 	yes: boolean;
 	destDir: string;
 	templateRoot: string;
+	/** Injectable command runner for `apps/web/bun.lock` refresh (primarily for testing). */
+	lockfileRunner?: WebLockfileCommandRunner;
 }
 
 export interface ParsedScaffoldArgs {
@@ -93,6 +96,7 @@ export interface ScaffoldResult {
 	updated: number;
 	overwritten: number;
 	skipped: number;
+	warnings: string[];
 }
 
 export const CLAUDE_FEEDBACK_SKILL_PATH = `.claude/skills/${UPSTREAM_FEEDBACK_SKILL_NAME}`;
@@ -438,6 +442,7 @@ function collectFilesRecursively(baseDir: string, entryRelPath: string): string[
 	const files: string[] = [];
 	const children = readdirSync(fullPath).sort();
 	for (const child of children) {
+		if (child === 'node_modules') continue;
 		const childRel = join(entryRelPath, child);
 		files.push(...collectFilesRecursively(baseDir, childRel));
 	}
@@ -806,9 +811,15 @@ export function mergeDependabotConfigs(existing: string, incoming: string): stri
 	return planDependabotMerge(existing, incoming).content;
 }
 
-function createPreparedStagingTree(options: ScaffoldOptions): string {
+interface PreparedStagingTree {
+	stagingDir: string;
+	warnings: string[];
+}
+
+function createPreparedStagingTree(options: ScaffoldOptions): PreparedStagingTree {
 	const templateRoot = realpathSync(resolve(options.templateRoot));
 	const stagingDir = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-scaffold-')));
+	const warnings: string[] = [];
 
 	try {
 		for (const rel of getStagingRootEntries(options)) {
@@ -843,7 +854,10 @@ function createPreparedStagingTree(options: ScaffoldOptions): string {
 			keepApi: options.variant === 'light' ? options.keepApi : false,
 			dryRun: false,
 			yes: true,
-			rootDir: stagingDir
+			rootDir: stagingDir,
+			skipLockfileSync: options.dryRun,
+			onWarning: (warning) => warnings.push(warning),
+			lockfileRunner: options.lockfileRunner
 		});
 
 		if (options.withCi) {
@@ -859,7 +873,7 @@ function createPreparedStagingTree(options: ScaffoldOptions): string {
 			}
 		}
 
-		return stagingDir;
+		return { stagingDir, warnings };
 	} catch (err) {
 		rmSync(stagingDir, { recursive: true, force: true });
 		throw err;
@@ -1122,7 +1136,7 @@ function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): 
 	return actions;
 }
 
-function applyCopyActions(actions: PlannedCopyAction[]): ScaffoldResult {
+function applyCopyActions(actions: PlannedCopyAction[], warnings: string[] = []): ScaffoldResult {
 	let created = 0;
 	let updated = 0;
 	let overwritten = 0;
@@ -1154,10 +1168,10 @@ function applyCopyActions(actions: PlannedCopyAction[]): ScaffoldResult {
 		}
 	}
 
-	return { actions, created, updated, overwritten, skipped };
+	return { actions, created, updated, overwritten, skipped, warnings };
 }
 
-function summarizeActions(actions: PlannedCopyAction[]): ScaffoldResult {
+function summarizeActions(actions: PlannedCopyAction[], warnings: string[] = []): ScaffoldResult {
 	let created = 0;
 	let updated = 0;
 	let overwritten = 0;
@@ -1168,19 +1182,19 @@ function summarizeActions(actions: PlannedCopyAction[]): ScaffoldResult {
 		else if (action.kind === 'overwrite') overwritten += 1;
 		else skipped += 1;
 	}
-	return { actions, created, updated, overwritten, skipped };
+	return { actions, created, updated, overwritten, skipped, warnings };
 }
 
 export function runScaffold(options: ScaffoldOptions): ScaffoldResult {
 	assertSafeDestination(options.templateRoot, options.destDir);
-	const stagingDir = createPreparedStagingTree(options);
+	const { stagingDir, warnings } = createPreparedStagingTree(options);
 
 	try {
 		const actions = planScaffoldFromStaging(stagingDir, options);
 		if (options.dryRun) {
-			return summarizeActions(actions);
+			return summarizeActions(actions, warnings);
 		}
-		return applyCopyActions(actions);
+		return applyCopyActions(actions, warnings);
 	} finally {
 		rmSync(stagingDir, { recursive: true, force: true });
 	}
@@ -1401,10 +1415,10 @@ async function main(): Promise<void> {
 	const options = await promptMissingScaffoldOptions(parsed, templateRoot);
 	assertSafeDestination(options.templateRoot, options.destDir);
 
-	const stagingDir = createPreparedStagingTree(options);
+	const { stagingDir, warnings } = createPreparedStagingTree(options);
 	try {
 		const actions = planScaffoldFromStaging(stagingDir, options);
-		const summary = summarizeActions(actions);
+		const summary = summarizeActions(actions, warnings);
 
 		const variantLabel = options.target === 'desktop' ? '' : `, variant="${options.variant}"`;
 		const nameLabel = options.name ? `, name="${options.name}"` : '';
@@ -1461,7 +1475,14 @@ async function main(): Promise<void> {
 			}
 		}
 
-		const result = applyCopyActions(actions);
+		const result = applyCopyActions(actions, warnings);
+
+		if (result.warnings.length > 0) {
+			console.warn('');
+			for (const warning of result.warnings) {
+				console.warn(`Warning: ${warning}`);
+			}
+		}
 
 		console.log(
 			`\nScaffold complete! (${result.created} created, ${result.updated} updated, ${result.overwritten} overwritten, ${result.skipped} skipped)\n`
@@ -1477,10 +1498,19 @@ async function main(): Promise<void> {
 						: options.cloud === 'azure'
 							? 'Azure Cosmos DB Linux vNext Emulator'
 							: 'Firestore Emulator';
-			console.log(`  ${step++}. Install & verify apps/web:`);
-			console.log(
-				'       cd apps/web && bun install && bun --bun run check && bun --bun run test:unit'
-			);
+			if (result.warnings.length > 0) {
+				console.log(
+					`  ${step++}. Sync apps/web/bun.lock (and commit it before pushing to CI), then verify apps/web:`
+				);
+				console.log(
+					'       cd apps/web && bun install && bun --bun run check && bun --bun run test:unit'
+				);
+			} else {
+				console.log(`  ${step++}. Install & verify apps/web:`);
+				console.log(
+					'       cd apps/web && bun install --frozen-lockfile && bun --bun run check && bun --bun run test:unit'
+				);
+			}
 			console.log(`  ${step++}. Start local ${localDatastoreLabel}:`);
 			console.log('       docker compose up -d');
 			console.log(

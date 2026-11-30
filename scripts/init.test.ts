@@ -2,16 +2,25 @@ import { describe, expect, it } from 'bun:test';
 import {
 	cpSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
-	statSync
+	statSync,
+	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { parseCliArgs, runInit, validateAppName, validateCloud, validateVariant } from './init.ts';
+import { dirname, join, resolve } from 'node:path';
+import {
+	parseCliArgs,
+	runInit,
+	syncWebLockfile,
+	validateAppName,
+	validateCloud,
+	validateVariant
+} from './init.ts';
 
 const REPO_ROOT = resolve(import.meta.dir, '..');
 
@@ -216,6 +225,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 		const tempRoot = createTempRepoCopy();
 		try {
 			const beforeCompose = readFileSync(join(tempRoot, 'compose.yaml'), 'utf8');
+			const beforeWebLock = readFileSync(join(tempRoot, 'apps/web/bun.lock'), 'utf8');
+			let lockfileRunnerCalled = false;
 			const actions = runInit({
 				variant: 'standard',
 				cloud: 'gcp',
@@ -223,17 +234,29 @@ describe('scripts/init end-to-end repository transformations', () => {
 				keepApi: false,
 				dryRun: true,
 				yes: true,
-				rootDir: tempRoot
+				rootDir: tempRoot,
+				lockfileRunner: () => {
+					lockfileRunnerCalled = true;
+					return { exitCode: 0 };
+				}
 			});
 
 			expect(actions.length).toBeGreaterThan(0);
+			expect(
+				actions.some(
+					(action) => action.path === 'apps/web/bun.lock' && action.detail.includes('--lockfile-only')
+				)
+			).toBe(true);
+			expect(lockfileRunnerCalled).toBe(false);
 			expect(readFileSync(join(tempRoot, 'compose.yaml'), 'utf8')).toBe(beforeCompose);
+			expect(readFileSync(join(tempRoot, 'apps/web/bun.lock'), 'utf8')).toBe(beforeWebLock);
+			expect(existsSync(join(tempRoot, 'apps/web/node_modules'))).toBe(false);
 			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(true);
 			expect(existsSync(join(tempRoot, 'infra/gcp/light'))).toBe(true);
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
-	});
+	}, 30_000);
 
 	it('scaffolds a clean GCP Standard project that installs without Firestore/AWS SDK and passes check, unit tests, and build', () => {
 		const tempRoot = createTempRepoCopy();
@@ -375,10 +398,12 @@ describe('scripts/init end-to-end repository transformations', () => {
 				'name = "demo-std-app-desktop"'
 			);
 
-			// Real bun install + check + unit tests + build
+			// Real bun install (--frozen-lockfile) + check + unit tests + build
 			const appDir = join(tempRoot, 'apps/web');
+			expect(existsSync(join(appDir, 'node_modules'))).toBe(false);
+			expect(readFileSync(join(appDir, 'bun.lock'), 'utf8')).toContain('"name": "demo-std-app"');
 			expectParaglideVitePlugin(tempRoot);
-			const installRes = runCmd(['bun', 'install'], appDir);
+			const installRes = runCmd(['bun', 'install', '--frozen-lockfile'], appDir);
 			if (installRes.exitCode !== 0) {
 				throw new Error(`GCP Standard install failed:\n${installRes.stdout}\n${installRes.stderr}`);
 			}
@@ -399,7 +424,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
-	}, 90_000);
+	}, 120_000);
 
 	it('scaffolds a clean GCP Light project that installs without pg/ConnectRPC/AWS SDK and passes check, unit tests, and build', () => {
 		const tempRoot = createTempRepoCopy();
@@ -482,10 +507,12 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
 			expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
 
-			// Real bun install + check + unit tests + build
+			// Real bun install (--frozen-lockfile) + check + unit tests + build
 			const appDir = join(tempRoot, 'apps/web');
+			expect(existsSync(join(appDir, 'node_modules'))).toBe(false);
+			expect(readFileSync(join(appDir, 'bun.lock'), 'utf8')).toContain('"name": "demo-light"');
 			expectParaglideVitePlugin(tempRoot);
-			const installRes = runCmd(['bun', 'install'], appDir);
+			const installRes = runCmd(['bun', 'install', '--frozen-lockfile'], appDir);
 			if (installRes.exitCode !== 0) {
 				throw new Error(`GCP Light install failed:\n${installRes.stdout}\n${installRes.stderr}`);
 			}
@@ -506,7 +533,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
-	}, 90_000);
+	}, 120_000);
 
 	it('scaffolds a clean AWS Light project that passes web check/unit/build/bundle:lambda and promoted CDK check/test', () => {
 		const tempRoot = createTempRepoCopy();
@@ -644,10 +671,12 @@ describe('scripts/init end-to-end repository transformations', () => {
 				'package-ecosystem: "npm"\n    directory: "/infra"'
 			);
 
-			// Real web install + check + unit tests + build + bundle:lambda
+			// Real web install (--frozen-lockfile) + check + unit tests + build + bundle:lambda
 			const appDir = join(tempRoot, 'apps/web');
+			expect(existsSync(join(appDir, 'node_modules'))).toBe(false);
+			expect(readFileSync(join(appDir, 'bun.lock'), 'utf8')).toContain('"name": "demo-aws-lt"');
 			expectParaglideVitePlugin(tempRoot);
-			const installRes = runCmd(['bun', 'install'], appDir);
+			const installRes = runCmd(['bun', 'install', '--frozen-lockfile'], appDir);
 			if (installRes.exitCode !== 0) {
 				throw new Error(
 					`AWS Light web install failed:\n${installRes.stdout}\n${installRes.stderr}`
@@ -820,10 +849,12 @@ describe('scripts/init end-to-end repository transformations', () => {
 				'package-ecosystem: "npm"\n    directory: "/infra"'
 			);
 
-			// Real web install + check + unit tests + build
+			// Real web install (--frozen-lockfile) + check + unit tests + build
 			const appDir = join(tempRoot, 'apps/web');
+			expect(existsSync(join(appDir, 'node_modules'))).toBe(false);
+			expect(readFileSync(join(appDir, 'bun.lock'), 'utf8')).toContain('"name": "demo-aws-std"');
 			expectParaglideVitePlugin(tempRoot);
-			const installRes = runCmd(['bun', 'install'], appDir);
+			const installRes = runCmd(['bun', 'install', '--frozen-lockfile'], appDir);
 			if (installRes.exitCode !== 0) {
 				throw new Error(
 					`AWS Standard web install failed:\n${installRes.stdout}\n${installRes.stderr}`
@@ -1013,10 +1044,12 @@ describe('scripts/init end-to-end repository transformations', () => {
 				'directory: "/infra"'
 			);
 
-			// Real web install + check + unit tests + clean build
+			// Real web install (--frozen-lockfile) + check + unit tests + clean build
 			const appDir = join(tempRoot, 'apps/web');
+			expect(existsSync(join(appDir, 'node_modules'))).toBe(false);
+			expect(readFileSync(join(appDir, 'bun.lock'), 'utf8')).toContain('"name": "demo-azure-lt"');
 			expectParaglideVitePlugin(tempRoot);
-			const installRes = runCmd(['bun', 'install'], appDir);
+			const installRes = runCmd(['bun', 'install', '--frozen-lockfile'], appDir);
 			if (installRes.exitCode !== 0) {
 				throw new Error(
 					`Azure Light web install failed:\n${installRes.stdout}\n${installRes.stderr}`
@@ -1155,10 +1188,12 @@ describe('scripts/init end-to-end repository transformations', () => {
 				'directory: "/infra"'
 			);
 
-			// Real web install + check + unit tests + clean build
+			// Real web install (--frozen-lockfile) + check + unit tests + clean build
 			const appDir = join(tempRoot, 'apps/web');
+			expect(existsSync(join(appDir, 'node_modules'))).toBe(false);
+			expect(readFileSync(join(appDir, 'bun.lock'), 'utf8')).toContain('"name": "demo-azure-std"');
 			expectParaglideVitePlugin(tempRoot);
-			const installRes = runCmd(['bun', 'install'], appDir);
+			const installRes = runCmd(['bun', 'install', '--frozen-lockfile'], appDir);
 			if (installRes.exitCode !== 0) {
 				throw new Error(
 					`Azure Standard web install failed:\n${installRes.stdout}\n${installRes.stderr}`
@@ -1207,6 +1242,167 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
+		}
+	}, 30_000);
+
+	it('does not crash runInit when lockfile refresh fails and surfaces a clear warning', () => {
+		const tempRoot = createTempRepoCopy();
+		try {
+			const warnings: string[] = [];
+			runInit({
+				variant: 'standard',
+				cloud: 'aws',
+				name: 'offline-app',
+				keepApi: false,
+				dryRun: false,
+				yes: true,
+				rootDir: tempRoot,
+				onWarning: (warning) => warnings.push(warning),
+				lockfileRunner: () => ({
+					exitCode: 1,
+					stderr: 'error: failed to resolve package metadata (offline)'
+				})
+			});
+
+			expect(warnings).toHaveLength(1);
+			expect(warnings[0]).toContain('apps/web/bun.lock');
+			expect(warnings[0]).toContain('cd apps/web && bun install');
+			expect(warnings[0]).toContain('offline');
+			// All other init transformations still succeeded
+			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/light'))).toBe(false);
+			expect(existsSync(join(tempRoot, 'apps/web/node_modules'))).toBe(false);
+			expect(existsSync(join(tempRoot, 'infra/bin/app.ts'))).toBe(true);
+		} finally {
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
+	}, 30_000);
+});
+
+describe('syncWebLockfile', () => {
+	it('skips when package.json or bun.lock is missing', () => {
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-lock-skip-')));
+		try {
+			let called = false;
+			const res = syncWebLockfile(dir, {
+				runCommand: () => {
+					called = true;
+					return { exitCode: 0 };
+				}
+			});
+			expect(res).toEqual({ status: 'skipped' });
+			expect(called).toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('invokes bun install --lockfile-only --ignore-scripts and removes any newly created node_modules', () => {
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-lock-ok-')));
+		try {
+			writeFileSync(join(dir, 'package.json'), '{"name":"demo"}\n', 'utf8');
+			writeFileSync(join(dir, 'bun.lock'), '{}\n', 'utf8');
+
+			const calls: Array<{ cmd: string[]; cwd: string }> = [];
+			const res = syncWebLockfile(dir, {
+				bunExecutable: '/fake/bun',
+				runCommand: (cmd, cwd) => {
+					calls.push({ cmd, cwd });
+					mkdirSync(join(cwd, 'node_modules'), { recursive: true });
+					return { exitCode: 0, stdout: 'Saved bun.lock\n' };
+				}
+			});
+
+			expect(res).toEqual({ status: 'synced' });
+			expect(calls).toEqual([
+				{
+					cmd: ['/fake/bun', 'install', '--lockfile-only', '--ignore-scripts'],
+					cwd: dir
+				}
+			]);
+			expect(existsSync(join(dir, 'node_modules'))).toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('keeps a node_modules directory that existed before the lockfile refresh', () => {
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-lock-keep-')));
+		try {
+			writeFileSync(join(dir, 'package.json'), '{"name":"demo"}\n', 'utf8');
+			writeFileSync(join(dir, 'bun.lock'), '{}\n', 'utf8');
+			const marker = join(dir, 'node_modules', 'installed-package', 'index.js');
+			mkdirSync(dirname(marker), { recursive: true });
+			writeFileSync(marker, 'export {};\n', 'utf8');
+
+			const ok = syncWebLockfile(dir, {
+				runCommand: (_cmd, cwd) => {
+					mkdirSync(join(cwd, 'node_modules', '.cache'), { recursive: true });
+					return { exitCode: 0 };
+				}
+			});
+			expect(ok).toEqual({ status: 'synced' });
+			expect(existsSync(marker)).toBe(true);
+
+			const failed = syncWebLockfile(dir, {
+				runCommand: () => ({ exitCode: 1, stderr: 'error: x' })
+			});
+			expect(failed.status).toBe('failed');
+			expect(existsSync(marker)).toBe(true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('returns a warning without throwing when the lockfile command fails or throws', () => {
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-lock-fail-')));
+		try {
+			writeFileSync(join(dir, 'package.json'), '{"name":"demo"}\n', 'utf8');
+			writeFileSync(join(dir, 'bun.lock'), '{}\n', 'utf8');
+
+			const nonZero = syncWebLockfile(dir, {
+				runCommand: () => ({
+					exitCode: 1,
+					stderr: 'error: registry unreachable\nsecond line'
+				})
+			});
+			expect(nonZero.status).toBe('failed');
+			expect(nonZero.warning).toContain('apps/web/bun.lock');
+			expect(nonZero.warning).toContain('error: registry unreachable');
+			expect(nonZero.warning).toContain('cd apps/web && bun install');
+
+			// Real `bun install` output: progress lines first, the cause on a later `error:` line.
+			const withProgress = syncWebLockfile(dir, {
+				runCommand: () => ({
+					exitCode: 1,
+					stdout: 'bun install v1.3.0 (abcdef12)\n',
+					stderr:
+						'Resolving dependencies\nResolved, downloaded and extracted [6]\nerror: ConnectionRefused downloading package manifest left-pad\nerror: left-pad@^1.3.0 failed to resolve\n'
+				})
+			});
+			expect(withProgress.status).toBe('failed');
+			expect(withProgress.warning).toContain(
+				'(error: ConnectionRefused downloading package manifest left-pad)'
+			);
+			expect(withProgress.warning).not.toContain('Resolving dependencies');
+
+			const noErrorLine = syncWebLockfile(dir, {
+				runCommand: () => ({
+					exitCode: 1,
+					stderr: 'Resolving dependencies\nlockfile is corrupt\n'
+				})
+			});
+			expect(noErrorLine.warning).toContain('(lockfile is corrupt)');
+
+			const thrown = syncWebLockfile(dir, {
+				runCommand: () => {
+					throw new Error('spawn ENOENT');
+				}
+			});
+			expect(thrown.status).toBe('failed');
+			expect(thrown.warning).toContain('spawn ENOENT');
+			expect(thrown.warning).toContain('cd apps/web && bun install');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 });

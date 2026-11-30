@@ -51,6 +51,19 @@ function runCmd(cmd: string[], cwd: string): { exitCode: number; stdout: string;
 	};
 }
 
+function expectSyncedWebLockfile(destDir: string, label: string): void {
+	const webDir = join(destDir, 'apps/web');
+	expect(existsSync(join(webDir, 'bun.lock'))).toBe(true);
+	expect(existsSync(join(webDir, 'node_modules'))).toBe(false);
+	const res = runCmd(['bun', 'install', '--frozen-lockfile', '--lockfile-only'], webDir);
+	if (res.exitCode !== 0) {
+		throw new Error(
+			`${label} apps/web/bun.lock is out of sync:\n${res.stdout}\n${res.stderr}`
+		);
+	}
+	expect(existsSync(join(webDir, 'node_modules'))).toBe(false);
+}
+
 describe('scripts/scaffold CLI parsing & validation', () => {
 	it('parses target, variant, cloud, flags, and validates target values', () => {
 		const parsed = parseScaffoldArgs([
@@ -505,6 +518,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				readFileSync(join(destDir, 'apps/web/package.json'), 'utf8')
 			) as { name: string };
 			expect(appPkg.name).toBe('demo-web');
+			expect(result.warnings).toEqual([]);
+			expectSyncedWebLockfile(destDir, 'GCP Light web');
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}
@@ -564,6 +579,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				'working-directory: infra'
 			);
 			expect(readFileSync(join(destDir, 'compose.yaml'), 'utf8')).toContain('POSTGRES_DB: postgres');
+			expect(result.warnings).toEqual([]);
+			expectSyncedWebLockfile(destDir, 'AWS Light web');
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}
@@ -621,6 +638,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
+			expect(result.warnings).toEqual([]);
+			expectSyncedWebLockfile(destDir, 'AWS Standard both');
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}
@@ -679,6 +698,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(readFileSync(join(destDir, 'compose.yaml'), 'utf8')).toContain(
 				'azure-cosmos-emulator:vnext-latest'
 			);
+			expect(result.warnings).toEqual([]);
+			expectSyncedWebLockfile(destDir, 'Azure Light web');
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}
@@ -735,6 +756,8 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(destDir, '.github/workflows/terraform-validate.yml'))).toBe(false);
+			expect(result.warnings).toEqual([]);
+			expectSyncedWebLockfile(destDir, 'Azure Standard both');
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}
@@ -901,10 +924,12 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(gcpStdInfraIgnore).toContain('*.tfstate');
 			expect(gcpStdInfraIgnore).toContain('*-sa-key.json');
 			expect(gcpStdInfraIgnore).toContain('.DS_Store');
+			expect(result.warnings).toEqual([]);
+			expectSyncedWebLockfile(destDir, 'GCP Standard both');
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}
-	});
+	}, 30_000);
 
 	it('skips conflicting files by default and overwrites only with --force', () => {
 		const destDir = createEmptyTargetDir();
@@ -971,7 +996,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}
-	});
+	}, 30_000);
 
 	it('refuses to scaffold directly into the template repository itself', () => {
 		expect(() =>
@@ -1100,7 +1125,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			rmSync(gcpWebKeepApiDir, { recursive: true, force: true });
 			rmSync(desktopDir, { recursive: true, force: true });
 		}
-	});
+	}, 30_000);
 
 	it('merges missing .github/dependabot.yml entries cleanly when scaffolding web then desktop with --with-ci', () => {
 		const destDir = createEmptyTargetDir();
@@ -1383,7 +1408,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			rmSync(templateCopy, { recursive: true, force: true });
 			rmSync(destDir, { recursive: true, force: true });
 		}
-	});
+	}, 30_000);
 
 	it('plans web skill links from the canonical directories and only for web targets', () => {
 		const stagingDir = createEmptyTargetDir();
@@ -1454,4 +1479,120 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			rmSync(destDir, { recursive: true, force: true });
 		}
 	});
+
+	it('produces a synchronized apps/web/bun.lock that passes real bun install --frozen-lockfile without leaving node_modules behind', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			const result = runScaffold({
+				target: 'web',
+				variant: 'standard',
+				cloud: 'aws',
+				name: 'demo-app',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+
+			expect(result.warnings).toEqual([]);
+			const webDir = join(destDir, 'apps/web');
+			expect(existsSync(join(webDir, 'bun.lock'))).toBe(true);
+			expect(existsSync(join(webDir, 'node_modules'))).toBe(false);
+			expect(readFileSync(join(webDir, 'bun.lock'), 'utf8')).toContain('"name": "demo-app"');
+
+			const installRes = runCmd(['bun', 'install', '--frozen-lockfile'], webDir);
+			if (installRes.exitCode !== 0) {
+				throw new Error(
+					`Scaffolded AWS Standard bun install --frozen-lockfile failed:\n${installRes.stdout}\n${installRes.stderr}`
+				);
+			}
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	}, 90_000);
+
+	it('skips web lockfile sync for --target=desktop and --dry-run, and surfaces warnings cleanly when lockfile sync fails', () => {
+		const desktopDest = createEmptyTargetDir();
+		const dryRunDest = createEmptyTargetDir();
+		const offlineDest = createEmptyTargetDir();
+		try {
+			let desktopRunnerCalled = false;
+			const desktopRes = runScaffold({
+				target: 'desktop',
+				variant: 'light',
+				cloud: 'gcp',
+				name: 'desk-only',
+				keepApi: false,
+				withCi: false,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir: desktopDest,
+				templateRoot: REPO_ROOT,
+				lockfileRunner: () => {
+					desktopRunnerCalled = true;
+					return { exitCode: 0 };
+				}
+			});
+			expect(desktopRunnerCalled).toBe(false);
+			expect(desktopRes.warnings).toEqual([]);
+
+			let dryRunRunnerCalled = false;
+			const dryRunRes = runScaffold({
+				target: 'web',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: false,
+				withDocs: false,
+				force: false,
+				dryRun: true,
+				yes: true,
+				destDir: dryRunDest,
+				templateRoot: REPO_ROOT,
+				lockfileRunner: () => {
+					dryRunRunnerCalled = true;
+					return { exitCode: 0 };
+				}
+			});
+			expect(dryRunRunnerCalled).toBe(false);
+			expect(dryRunRes.warnings).toEqual([]);
+			expect(existsSync(join(dryRunDest, 'apps/web'))).toBe(false);
+
+			const offlineRes = runScaffold({
+				target: 'web',
+				variant: 'light',
+				cloud: 'aws',
+				name: 'offline-web',
+				keepApi: false,
+				withCi: false,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir: offlineDest,
+				templateRoot: REPO_ROOT,
+				lockfileRunner: () => ({
+					exitCode: 1,
+					stderr: 'error: failed to connect to registry (offline)'
+				})
+			});
+			expect(offlineRes.created).toBeGreaterThan(0);
+			expect(offlineRes.warnings).toHaveLength(1);
+			expect(offlineRes.warnings[0]).toContain('apps/web/bun.lock');
+			expect(offlineRes.warnings[0]).toContain('cd apps/web && bun install');
+			expect(offlineRes.warnings[0]).toContain('offline');
+			expect(existsSync(join(offlineDest, 'apps/web/bun.lock'))).toBe(true);
+			expect(existsSync(join(offlineDest, 'apps/web/node_modules'))).toBe(false);
+		} finally {
+			rmSync(desktopDest, { recursive: true, force: true });
+			rmSync(dryRunDest, { recursive: true, force: true });
+			rmSync(offlineDest, { recursive: true, force: true });
+		}
+	}, 30_000);
 });

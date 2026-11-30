@@ -22,6 +22,27 @@ import {
 export type ArchitectureVariant = 'light' | 'standard';
 export type CloudProvider = 'gcp' | 'aws' | 'azure';
 
+export interface WebLockfileCommandResult {
+	exitCode: number | null;
+	stdout?: string;
+	stderr?: string;
+	error?: unknown;
+}
+
+export type WebLockfileCommandRunner = (cmd: string[], cwd: string) => WebLockfileCommandResult;
+
+export interface SyncWebLockfileOptions {
+	/** Injectable command runner for testing (defaults to `Bun.spawnSync`). */
+	runCommand?: WebLockfileCommandRunner;
+	/** Bun executable to invoke (defaults to `process.execPath` under Bun, else `"bun"`). */
+	bunExecutable?: string;
+}
+
+export interface SyncWebLockfileResult {
+	status: 'synced' | 'skipped' | 'failed';
+	warning?: string;
+}
+
 export interface InitOptions {
 	variant: ArchitectureVariant;
 	cloud: CloudProvider;
@@ -30,6 +51,12 @@ export interface InitOptions {
 	dryRun: boolean;
 	yes: boolean;
 	rootDir: string;
+	/** Skip refreshing `apps/web/bun.lock` (e.g. during scaffold `--dry-run` staging). */
+	skipLockfileSync?: boolean;
+	/** Optional callback invoked when a non-fatal warning occurs (defaults to `console.warn`). */
+	onWarning?: (message: string) => void;
+	/** Injectable command runner for `apps/web/bun.lock` refresh (primarily for testing). */
+	lockfileRunner?: WebLockfileCommandRunner;
 }
 
 export interface ParsedCliArgs {
@@ -1434,6 +1461,81 @@ function updateJsonFile(filePath: string, mutator: (data: Record<string, unknown
 	writeFileSync(filePath, `${JSON.stringify(parsed, null, indent)}\n`, 'utf8');
 }
 
+function defaultWebLockfileRunner(cmd: string[], cwd: string): WebLockfileCommandResult {
+	try {
+		const proc = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' });
+		return {
+			exitCode: proc.exitCode,
+			stdout: new TextDecoder().decode(proc.stdout),
+			stderr: new TextDecoder().decode(proc.stderr)
+		};
+	} catch (error) {
+		return {
+			exitCode: null,
+			error
+		};
+	}
+}
+
+/**
+ * Refreshes `apps/web/bun.lock` after pruning dependencies from `apps/web/package.json` using
+ * `bun install --lockfile-only --ignore-scripts`, without creating or leaving behind
+ * `apps/web/node_modules`. Returns a non-fatal warning result on error instead of throwing.
+ */
+export function syncWebLockfile(
+	webDir: string,
+	options: SyncWebLockfileOptions = {}
+): SyncWebLockfileResult {
+	const pkgPath = join(webDir, 'package.json');
+	const lockPath = join(webDir, 'bun.lock');
+	if (!existsSync(pkgPath) || !existsSync(lockPath)) {
+		return { status: 'skipped' };
+	}
+
+	const nodeModulesPath = join(webDir, 'node_modules');
+	const hadNodeModules = existsSync(nodeModulesPath);
+	const bunExecutable =
+		options.bunExecutable ?? (typeof Bun !== 'undefined' ? process.execPath : 'bun');
+	const runCommand = options.runCommand ?? defaultWebLockfileRunner;
+
+	let result: WebLockfileCommandResult;
+	try {
+		result = runCommand([bunExecutable, 'install', '--lockfile-only', '--ignore-scripts'], webDir);
+	} catch (error) {
+		result = { exitCode: null, error };
+	} finally {
+		if (!hadNodeModules && existsSync(nodeModulesPath)) {
+			rmSync(nodeModulesPath, { recursive: true, force: true });
+		}
+	}
+
+	if (result.exitCode === 0 && result.error === undefined) {
+		return { status: 'synced' };
+	}
+
+	const rawDetail =
+		result.error instanceof Error
+			? result.error.message
+			: result.error !== undefined
+				? String(result.error)
+				: result.stderr?.trim() ||
+					result.stdout?.trim() ||
+					`exit code ${result.exitCode ?? 'unknown'}`;
+	// `bun install` prints progress lines ("Resolving dependencies", ...) before the failure, so the
+	// first line rarely says what went wrong. Prefer the first `error:` line, then the last line.
+	const detailLines = rawDetail
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter((line) => line.length > 0);
+	const detail =
+		detailLines.find((line) => /^error\b/i.test(line)) ?? detailLines.at(-1) ?? rawDetail;
+
+	return {
+		status: 'failed',
+		warning: `Could not automatically refresh apps/web/bun.lock (${detail}). Run "cd apps/web && bun install" and commit the updated apps/web/bun.lock before pushing to CI.`
+	};
+}
+
 function collectRustFiles(dir: string): string[] {
 	if (!existsSync(dir)) return [];
 	const out: string[] = [];
@@ -1538,6 +1640,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 	};
 
 	const appPkgPath = join(root, 'apps/web/package.json');
+	const appLockPath = join(root, 'apps/web/bun.lock');
 	const backendPath = join(root, 'apps/web/src/lib/server/backend.ts');
 	const lightIndexPath = join(root, 'apps/web/src/lib/server/light/index.ts');
 	const viteConfigPath = join(root, 'apps/web/vite.config.ts');
@@ -2321,6 +2424,17 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			});
 		}
 
+		if (existsSync(appLockPath)) {
+			addWrite('apps/web/bun.lock', `Sync web lockfile package name to "${slug}"`, () => {
+				const src = readFileSync(appLockPath, 'utf8');
+				writeFileSync(
+					appLockPath,
+					src.replace('"name": "agent-ready-app"', `"name": "${slug}"`),
+					'utf8'
+				);
+			});
+		}
+
 		const apiCargoPath = join(root, 'apps/api/Cargo.toml');
 		const willKeepApi = options.variant === 'standard' || options.keepApi;
 		if (willKeepApi && existsSync(apiCargoPath)) {
@@ -2656,6 +2770,26 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		}
 	}
 
+	if (!options.skipLockfileSync && existsSync(appPkgPath) && existsSync(appLockPath)) {
+		const webDir = join(root, 'apps/web');
+		addWrite(
+			'apps/web/bun.lock',
+			'Refresh Bun lockfile to match pruned apps/web/package.json (bun install --lockfile-only --ignore-scripts)',
+			() => {
+				const syncResult = syncWebLockfile(webDir, {
+					runCommand: options.lockfileRunner
+				});
+				if (syncResult.status === 'failed' && syncResult.warning) {
+					if (options.onWarning) {
+						options.onWarning(syncResult.warning);
+					} else {
+						console.warn(`Warning: ${syncResult.warning}`);
+					}
+				}
+			}
+		);
+	}
+
 	return actions;
 }
 
@@ -2788,7 +2922,11 @@ async function main(): Promise<void> {
 
 	const defaultRoot = resolve(import.meta.dir, '..');
 	const options = await promptMissingOptions(parsed, defaultRoot);
-	const plan = buildInitPlan(options);
+	const warnings: string[] = [];
+	const plan = buildInitPlan({
+		...options,
+		onWarning: (warning) => warnings.push(warning)
+	});
 
 	console.log(
 		`\nPlan for variant="${options.variant}", cloud="${options.cloud}"${options.name ? `, name="${options.name}"` : ''}${options.keepApi ? ' (--keep-api)' : ''}${options.dryRun ? ' [DRY RUN]' : ''}:`
@@ -2832,12 +2970,28 @@ async function main(): Promise<void> {
 		action.execute();
 	}
 
+	if (warnings.length > 0) {
+		console.warn('');
+		for (const warning of warnings) {
+			console.warn(`Warning: ${warning}`);
+		}
+	}
+
 	console.log('\nInitialization complete!\n');
 	console.log('Next steps:');
-	console.log('  1. Sync lockfile & verify apps/web:');
-	console.log(
-		'       cd apps/web && bun install && bun --bun run check && bun --bun run test:unit'
-	);
+	if (warnings.length > 0) {
+		console.log(
+			'  1. Sync apps/web/bun.lock (and commit it before pushing to CI), then verify apps/web:'
+		);
+		console.log(
+			'       cd apps/web && bun install && bun --bun run check && bun --bun run test:unit'
+		);
+	} else {
+		console.log('  1. Install & verify apps/web:');
+		console.log(
+			'       cd apps/web && bun install --frozen-lockfile && bun --bun run check && bun --bun run test:unit'
+		);
+	}
 	if (options.variant === 'standard') {
 		console.log('  2. Start local PostgreSQL 18:');
 		console.log('       docker compose up -d');
