@@ -34,6 +34,10 @@ export interface ServerConfig {
 	enableE2ePasswordAuth: boolean;
 	e2eTestEmail: string;
 	e2eTestPassword: string;
+	/** `ENABLE_MOCK_SCREENS=true`: serve fixture states (`?state=`, `/mock`); see `assertMockScreensAllowed`. */
+	enableMockScreens?: boolean;
+	/** Deployment stage (`APP_STAGE`, e.g. `dev` / `prod`); empty when unset. */
+	appStage?: string;
 	googleCloudProject: string;
 	firestoreEmulatorHost: string;
 	authDatabaseUrl: string;
@@ -59,6 +63,8 @@ export interface ResolvedServerConfig extends ServerConfig {
 	microsoftConfigured: boolean;
 	addressHeader: string;
 	ipAddressHeaders: string[];
+	enableMockScreens: boolean;
+	appStage: string;
 }
 
 const MIN_AUTH_SECRET_LENGTH = 32;
@@ -194,6 +200,8 @@ export function getServerConfig(): ResolvedServerConfig {
 		enableE2ePasswordAuth: readEnv('ENABLE_E2E_PASSWORD_AUTH').toLowerCase() === 'true',
 		e2eTestEmail: readEnv('E2E_TEST_EMAIL').toLowerCase() || 'e2e@example.com',
 		e2eTestPassword: readEnv('E2E_TEST_PASSWORD'),
+		enableMockScreens: readEnv('ENABLE_MOCK_SCREENS').toLowerCase() === 'true',
+		appStage: readEnv('APP_STAGE'),
 		googleCloudProject: readEnv('GOOGLE_CLOUD_PROJECT'),
 		firestoreEmulatorHost: readEnv('FIRESTORE_EMULATOR_HOST'),
 		authDatabaseUrl,
@@ -235,4 +243,33 @@ export function assertProductionAuthSecret(
 			);
 		}
 	}
+}
+
+/** `APP_STAGE` values that may serve mock screens. Any other value counts as a possible production stage. */
+export const MOCK_SCREENS_STAGES: readonly string[] = ['local', 'dev', 'test'];
+
+/**
+ * Refuses `ENABLE_MOCK_SCREENS=true` outside development, so fixtures can never replace real data in a
+ * production deployment. `hooks.server.ts` calls this at startup; a thrown error stops the server.
+ *
+ * `NODE_ENV` cannot tell production apart (the E2E server also runs with `NODE_ENV=production`), so the
+ * flag is accepted only when `APP_STAGE` is one of `MOCK_SCREENS_STAGES` (exact spelling). An unset or
+ * empty `APP_STAGE`, or any other value (`prod`, `staging`, `Dev`, …), stops the server.
+ */
+export function assertMockScreensAllowed(
+	config: Pick<ServerConfig, 'enableMockScreens' | 'appStage'>
+): void {
+	if (!config.enableMockScreens) {
+		return;
+	}
+
+	const stage = config.appStage ?? '';
+	if (MOCK_SCREENS_STAGES.includes(stage)) {
+		return;
+	}
+	throw new Error(
+		`ENABLE_MOCK_SCREENS=true is allowed only when APP_STAGE is one of ${MOCK_SCREENS_STAGES.join(', ')} ` +
+			`(${stage ? `got "${stage}"` : 'APP_STAGE is not set'}). Set APP_STAGE=local for a local ` +
+			'development server, or remove the flag from production deployments.'
+	);
 }

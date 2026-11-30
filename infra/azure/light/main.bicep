@@ -405,6 +405,12 @@ var baseEnvVars = [
     name: 'ENABLE_E2E_PASSWORD_AUTH'
     value: string(effectiveEnableE2ePasswordAuth)
   }
+  {
+    // Mock screens serve fixture data instead of real data. Development only: apps/web refuses to
+    // start with it on unless APP_STAGE is local, dev, or test.
+    name: 'ENABLE_MOCK_SCREENS'
+    value: 'false'
+  }
 ]
 
 var appUrlEnvVars = !empty(appUrl)

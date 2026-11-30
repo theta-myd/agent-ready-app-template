@@ -14,6 +14,8 @@ export const variables = defineEnvVars({
 	ENABLE_E2E_PASSWORD_AUTH: { schema: optionalString },
 	E2E_TEST_EMAIL: { schema: optionalString },
 	E2E_TEST_PASSWORD: { schema: optionalString },
+	ENABLE_MOCK_SCREENS: { schema: optionalString },
+	APP_STAGE: { schema: optionalString },
 	GOOGLE_CLOUD_PROJECT: { schema: optionalString },
 	FIRESTORE_EMULATOR_HOST: { schema: optionalString },
 	ARCHITECTURE_VARIANT: { schema: optionalString },

@@ -145,5 +145,9 @@
 	"licenses_search_placeholder": "Filter packages by name, SPDX license, or author...",
 	"licenses_repository": "Repository",
 	"licenses_author": "Author: {author}",
-	"licenses_view_notice": "View license notice"
+	"licenses_view_notice": "View license notice",
+	"mock_page_title": "Mock Screens — {appName}",
+	"mock_title": "Mock screens",
+	"mock_description": "Every screen in each of its UI states, served from fixture data. Shown only while ENABLE_MOCK_SCREENS=true.",
+	"mock_empty": "No mock screens yet. List screens and their states in src/lib/mock/screens.json."
 }

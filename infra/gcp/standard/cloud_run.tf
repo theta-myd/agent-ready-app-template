@@ -176,6 +176,13 @@ resource "google_cloud_run_v2_service" "app" {
         value = "false"
       }
 
+      # Mock screens serve fixture data instead of real data. Development only: apps/web refuses to
+      # start with it on Cloud Run unless APP_STAGE is local, dev, or test.
+      env {
+        name  = "ENABLE_MOCK_SCREENS"
+        value = "false"
+      }
+
       dynamic "env" {
         for_each = var.app_url != "" ? {
           PUBLIC_APP_URL  = var.app_url

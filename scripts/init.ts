@@ -827,6 +827,12 @@ ENABLE_E2E_PASSWORD_AUTH=false
 E2E_TEST_EMAIL=
 E2E_TEST_PASSWORD=
 
+# Mock screens: serve fixture data per UI state (?state= and /mock). Development only. Turning the
+# flag on locally also needs APP_STAGE=local (dev and test also pass); without APP_STAGE, or with any
+# other value, the app refuses to start (see "Mock Screens" in apps/web/README.md).
+ENABLE_MOCK_SCREENS=false
+# APP_STAGE=local
+
 # Architecture Variant
 ARCHITECTURE_VARIANT=light
 
@@ -868,6 +874,12 @@ ALLOWED_DOMAINS=
 ENABLE_E2E_PASSWORD_AUTH=false
 E2E_TEST_EMAIL=
 E2E_TEST_PASSWORD=
+
+# Mock screens: serve fixture data per UI state (?state= and /mock). Development only. Turning the
+# flag on locally also needs APP_STAGE=local (dev and test also pass); without APP_STAGE, or with any
+# other value, the app refuses to start (see "Mock Screens" in apps/web/README.md).
+ENABLE_MOCK_SCREENS=false
+# APP_STAGE=local
 
 # Architecture Variant
 ARCHITECTURE_VARIANT=standard
@@ -914,6 +926,12 @@ ENABLE_E2E_PASSWORD_AUTH=false
 E2E_TEST_EMAIL=
 E2E_TEST_PASSWORD=
 
+# Mock screens: serve fixture data per UI state (?state= and /mock). Development only. Turning the
+# flag on locally also needs APP_STAGE=local (dev and test also pass); without APP_STAGE, or with any
+# other value, the app refuses to start (see "Mock Screens" in apps/web/README.md).
+ENABLE_MOCK_SCREENS=false
+# APP_STAGE=local
+
 # Architecture Variant
 ARCHITECTURE_VARIANT=light
 
@@ -959,6 +977,12 @@ ENABLE_E2E_PASSWORD_AUTH=false
 E2E_TEST_EMAIL=
 E2E_TEST_PASSWORD=
 
+# Mock screens: serve fixture data per UI state (?state= and /mock). Development only. Turning the
+# flag on locally also needs APP_STAGE=local (dev and test also pass); without APP_STAGE, or with any
+# other value, the app refuses to start (see "Mock Screens" in apps/web/README.md).
+ENABLE_MOCK_SCREENS=false
+# APP_STAGE=local
+
 # Architecture Variant
 ARCHITECTURE_VARIANT=standard
 
@@ -999,6 +1023,12 @@ ENABLE_E2E_PASSWORD_AUTH=false
 E2E_TEST_EMAIL=
 E2E_TEST_PASSWORD=
 
+# Mock screens: serve fixture data per UI state (?state= and /mock). Development only. Turning the
+# flag on locally also needs APP_STAGE=local (dev and test also pass); without APP_STAGE, or with any
+# other value, the app refuses to start (see "Mock Screens" in apps/web/README.md).
+ENABLE_MOCK_SCREENS=false
+# APP_STAGE=local
+
 # Architecture Variant
 ARCHITECTURE_VARIANT=standard
 
@@ -1038,6 +1068,12 @@ ALLOWED_DOMAINS=
 ENABLE_E2E_PASSWORD_AUTH=false
 E2E_TEST_EMAIL=
 E2E_TEST_PASSWORD=
+
+# Mock screens: serve fixture data per UI state (?state= and /mock). Development only. Turning the
+# flag on locally also needs APP_STAGE=local (dev and test also pass); without APP_STAGE, or with any
+# other value, the app refuses to start (see "Mock Screens" in apps/web/README.md).
+ENABLE_MOCK_SCREENS=false
+# APP_STAGE=local
 
 # Architecture Variant
 ARCHITECTURE_VARIANT=light
