@@ -792,7 +792,46 @@ export default defineConfig({
 `;
 }
 
-function envExampleFor(cloud: CloudProvider, variant: ArchitectureVariant): string {
+interface EnvExampleOptions {
+	includeDesktop?: boolean;
+	desktopScheme?: string;
+}
+
+function desktopBridgeEnvSection(options: EnvExampleOptions): string {
+	if (!options.includeDesktop) {
+		return '';
+	}
+	const schemeHint = options.desktopScheme
+		? `\`${options.desktopScheme}\``
+		: 'the scheme `apps/desktop` registers (`agentreadyapp` until `init --name` renames it)';
+	const exampleValue = options.desktopScheme ?? 'your-app-scheme';
+	return `
+# Tauri Desktop OAuth Deep-Link Bridge (optional)
+# Defaults to ${schemeHint} in development and is disabled in production unless set to the
+# derived app's custom URI scheme matching \`apps/desktop/src-tauri/src/identity.rs\`.
+# Leave it unset on deployments without a desktop app.
+# DESKTOP_DEEP_LINK_SCHEME=${exampleValue}
+`;
+}
+
+function envExampleFor(
+	cloud: CloudProvider,
+	variant: ArchitectureVariant,
+	options: EnvExampleOptions = {}
+): string {
+	const base = baseEnvExampleFor(cloud, variant);
+	const desktopSection = desktopBridgeEnvSection(options);
+	if (!desktopSection) {
+		return base;
+	}
+	const anchor = 'BETTER_AUTH_SECRET=CHANGE_ME_GENERATE_32_BYTE_RANDOM_SECRET\n';
+	if (!base.includes(anchor)) {
+		throw new Error(`envExampleFor(${cloud}, ${variant}) is missing BETTER_AUTH_SECRET anchor`);
+	}
+	return base.replace(anchor, `${anchor}${desktopSection}`);
+}
+
+function baseEnvExampleFor(cloud: CloudProvider, variant: ArchitectureVariant): string {
 	if (cloud === 'azure' && variant === 'light') {
 		return `# Public / App URLs
 PUBLIC_APP_URL=http://localhost:5173
@@ -1543,6 +1582,8 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 	const viteConfigPath = join(root, 'apps/web/vite.config.ts');
 	const envPath = join(root, 'apps/web/src/lib/server/env.ts');
 	const envExamplePath = join(root, 'apps/web/.env.example');
+	const hasDesktop = existsSync(join(root, 'apps/desktop'));
+	const desktopScheme = options.name ? toScheme(options.name) : undefined;
 	const composePath = join(root, 'compose.yaml');
 	const tfValidatePath = join(root, '.github/workflows/terraform-validate.yml');
 	const awsCdkCiPath = join(root, '.github/workflows/aws-cdk-ci.yml');
@@ -1684,7 +1725,11 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		addWrite(
 			'apps/web/.env.example',
 			`Write ${options.cloud.toUpperCase()} Standard environment variable template`,
-			() => writeTextFile(envExamplePath, envExampleFor(options.cloud, 'standard'))
+			() =>
+				writeTextFile(
+					envExamplePath,
+					envExampleFor(options.cloud, 'standard', { includeDesktop: hasDesktop, desktopScheme })
+				)
 		);
 
 		addWrite('compose.yaml', 'Switch default Compose stack to PostgreSQL 18 (Standard)', () =>
@@ -2069,7 +2114,11 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		addWrite(
 			'apps/web/.env.example',
 			`Write ${options.cloud.toUpperCase()} Light environment variable template`,
-			() => writeTextFile(envExamplePath, envExampleFor(options.cloud, 'light'))
+			() =>
+				writeTextFile(
+					envExamplePath,
+					envExampleFor(options.cloud, 'light', { includeDesktop: hasDesktop, desktopScheme })
+				)
 		);
 
 		addWrite(

@@ -254,9 +254,9 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, 'apps/web/lambda'))).toBe(false);
 			expect(existsSync(join(tempRoot, 'apps/web/scripts/bundle-lambda.ts'))).toBe(false);
 			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(true);
-			expect(readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8')).toContain(
-				'ENABLE_MOCK_SCREENS=false'
-			);
+			const stdEnvExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
+			expect(stdEnvExample).toContain('ENABLE_MOCK_SCREENS=false');
+			expect(stdEnvExample).toContain('# DESKTOP_DEEP_LINK_SCHEME=demostdapp');
 			expectApiBaseUrlMatchesApiPort(tempRoot);
 
 			for (const file of [
@@ -361,6 +361,9 @@ describe('scripts/init end-to-end repository transformations', () => {
 				"export const DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME = 'demostdapp';"
 			);
 			expect(webDesktopAuth).not.toContain("= 'agentreadyapp'");
+			const webEnvExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
+			expect(webEnvExample).toContain('# DESKTOP_DEEP_LINK_SCHEME=demostdapp');
+			expect(webEnvExample).toContain('Defaults to `demostdapp` in development');
 			expect(readFileSync(join(tempRoot, 'apps/api/Cargo.toml'), 'utf8')).toContain(
 				'name = "demo-std-app-api"'
 			);
@@ -439,9 +442,9 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/dsql.test.ts'))).toBe(false);
 			expect(existsSync(join(tempRoot, 'apps/web/tests/server/light/cosmos.test.ts'))).toBe(false);
 			expect(existsSync(join(tempRoot, 'apps/web/src/lib/server/standard'))).toBe(false);
-			expect(readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8')).toContain(
-				'ENABLE_MOCK_SCREENS=false'
-			);
+			const lightEnvExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');
+			expect(lightEnvExample).toContain('ENABLE_MOCK_SCREENS=false');
+			expect(lightEnvExample).toContain('# DESKTOP_DEEP_LINK_SCHEME=demolight');
 			expect(existsSync(join(tempRoot, 'apps/web/src/lib/gen'))).toBe(false);
 			expect(readFileSync(join(tempRoot, 'compose.yaml'), 'utf8')).toContain(
 				'"${FIRESTORE_EMULATOR_PORT:-8080}:8080"'

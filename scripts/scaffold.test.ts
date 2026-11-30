@@ -412,6 +412,10 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			// apps/web (GCP Light) + compose.yaml placed; infra promoted directly to infra/
 			expect(existsSync(join(destDir, 'apps/web/package.json'))).toBe(true);
 			expect(existsSync(join(destDir, 'apps/web/.env.example'))).toBe(true);
+			// Web-only scaffolds omit desktop-only env hints.
+			expect(readFileSync(join(destDir, 'apps/web/.env.example'), 'utf8')).not.toContain(
+				'DESKTOP_DEEP_LINK_SCHEME'
+			);
 			expect(existsSync(join(destDir, 'apps/web/src/lib/server/light/gcp/firestore.ts'))).toBe(
 				true
 			);
@@ -594,6 +598,9 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, 'apps/api/Cargo.toml'))).toBe(true);
 			expect(existsSync(join(destDir, 'docker/postgres/initdb.d/01-init.sql'))).toBe(true);
 			expect(existsSync(join(destDir, 'apps/desktop/src-tauri/Cargo.toml'))).toBe(true);
+			expect(readFileSync(join(destDir, 'apps/web/.env.example'), 'utf8')).toContain(
+				'# DESKTOP_DEEP_LINK_SCHEME=demoawssaas'
+			);
 			expect(existsSync(join(destDir, 'infra/bin/app.ts'))).toBe(true);
 			expect(existsSync(join(destDir, 'infra/scripts/rds-ca-bundle.sh'))).toBe(true);
 			expect(existsSync(join(destDir, 'infra/aws'))).toBe(false);
