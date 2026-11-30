@@ -6,7 +6,7 @@ Frontend and BFF application supporting both **Light** and **Standard** architec
 - **UI & Theme:** `shadcn-svelte` (`sidebar-07` Home layout, `login-03` Login layout) with `mode-watcher` (`light` / `dark` / `system`), plus local agent skills in `.agents/skills/` (`shadcn-svelte`, `svelte-code-writer`, `svelte-core-bestpractices`)
 - **i18n:** Paraglide JS (`@inlang/paraglide-js`, `en` / `ja`) with cookie-first strategy (`['cookie', 'preferredLanguage', 'baseLocale']`), SSR-safe `paraglideMiddleware` in `src/hooks.server.ts`, message catalogs in `messages/{en,ja}.json`, and language switchers on `/login`, `/unauthorized`, and the user menu
 - **Data Loading & Mutations:** Prefer SvelteKit `load()` and form `actions` in `+page.server.ts`; reserve `+server.ts` API routes for health checks (`/api/health`), auth handlers (`/api/auth/*`), async jobs, or external webhooks
-- **Auth:** `better-auth` + Google OAuth 2.0 (Stateless encrypted JWE Cookie in Light GCP mode; PostgreSQL `auth` schema DB sessions in Standard mode; env-gated `bun:sqlite :memory:` email/password mode for local/E2E testing)
+- **Auth:** `better-auth` + Google OAuth 2.0 (Stateless encrypted JWE Cookie in Light GCP mode; PostgreSQL `auth` schema DB sessions in Standard mode; env-gated `bun:sqlite :memory:` email/password mode for local/E2E testing, switched to the PostgreSQL `auth` schema only by the opt-in Standard full-stack E2E run)
 - **Access Control:** `AUTH_ACCESS_MODE` (`allowlist` | `open`), `ALLOWED_EMAILS`, `ALLOWED_DOMAINS`
 - **Container:** Multi-stage `Dockerfile` targeting `oven/bun:distroless` (`USER nonroot`, `PORT=8080`)
 
@@ -146,6 +146,36 @@ bun run --bun build
 ```
 
 Test runs also write machine-readable reports under `test-reports/` (git-ignored), so coding agents and CI can read results without parsing console output: `test:unit` writes the Vitest JSON report to `test-reports/unit.json`, `test:e2e` writes the Playwright JSON report to `test-reports/e2e.json`, and `test:mock` writes `test-reports/mock.json` plus the screenshots under `test-reports/mock/`.
+
+### Standard Full-Stack E2E Tests (BFF + Rust API + PostgreSQL)
+
+By default, `bun run test:e2e` (and `bun run test:mock`) back E2E password auth with an in-memory SQLite database (no external services required) and skip `e2e/standard.spec.ts`, whatever `apps/web/.env` says: a Standard project whose `.env` sets `ARCHITECTURE_VARIANT=standard`, `AUTH_DATABASE_URL` and `API_BASE_URL` still runs the default suite without PostgreSQL or the Rust API. Only a run started with `STANDARD_E2E_REQUIRED=true` (CI's `standard-e2e` job, or the commands below) switches to the Standard stack. To run the full Standard suite — exercising browser sign-in against the PostgreSQL `auth` schema, internal HS256 JWT forwarding, Rust Connect RPC TODO CRUD, and cross-tenant PostgreSQL RLS isolation:
+
+```bash
+# 1. Start local PostgreSQL 18 (from repo root)
+docker compose --profile standard up -d postgres
+
+# 2. Run migrations & start the Rust API in another terminal (from apps/api/)
+DATABASE_URL=postgres://migrator:local-dev-migrator-password@127.0.0.1:5432/app \
+  cargo run -- --migrate-only
+DATABASE_URL=postgres://app_user:local-dev-app-password@127.0.0.1:5432/app \
+  INTERNAL_API_JWT_SECRET=local-e2e-internal-jwt-secret-minimum-32-bytes \
+  PORT=8080 \
+  cargo run
+
+# 3. Build and run the full Playwright E2E suite against the Standard stack (from apps/web/)
+bun run --bun build
+ARCHITECTURE_VARIANT=standard \
+  AUTH_DATABASE_URL=postgres://auth_user:local-dev-auth-password@127.0.0.1:5432/app \
+  API_BASE_URL=http://127.0.0.1:8080 \
+  INTERNAL_API_JWT_SECRET=local-e2e-internal-jwt-secret-minimum-32-bytes \
+  STANDARD_E2E_REQUIRED=true \
+  bun run test:e2e
+```
+
+With `STANDARD_E2E_REQUIRED=true`, `playwright.config.ts` passes `ARCHITECTURE_VARIANT=standard` and `E2E_AUTH_STORE=postgres` (plus the second E2E account) to the server it starts. Only with `E2E_AUTH_STORE=postgres`, `ENABLE_E2E_PASSWORD_AUTH=true`, `ARCHITECTURE_VARIANT=standard` and `AUTH_DATABASE_URL` together does `src/lib/server/auth.ts` connect Better Auth to the PostgreSQL `auth` schema (instead of `:memory:` SQLite), run Better Auth schema migrations there, and seed both fixed E2E test accounts (`e2e@example.com` and `e2e-2@example.com`, with the public passwords in `e2e/test-account.ts` and `playwright.config.ts`) so `e2e/standard.spec.ts` can verify tenant isolation across two distinct users. `E2E_AUTH_STORE=postgres` without `ARCHITECTURE_VARIANT=standard` and `AUTH_DATABASE_URL` stops the server with an error instead of falling back to SQLite.
+
+Point `AUTH_DATABASE_URL` for this run at a disposable local database (such as the `docker compose` one above), never at a shared or deployed one: the run changes its `auth` schema and leaves the fixed E2E accounts in it. Do not set `E2E_AUTH_STORE` in a deployed environment; it is meant to be passed only by the Playwright Standard run. Without it, `ENABLE_E2E_PASSWORD_AUTH=true` (for example on a dev Standard deployment) keeps the in-memory SQLite store and never touches the auth database.
 
 ## Mock Screens (Screen-State Previews)
 

@@ -2,6 +2,10 @@ import { defineConfig, devices } from '@playwright/test';
 import { envFileValue } from './e2e/env-file';
 import { E2E_BETTER_AUTH_SECRET, E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './e2e/test-account';
 
+// Fixed test-only credentials for the optional second E2E user used by Standard multi-tenant RLS tests.
+const E2E_TEST_EMAIL_2 = 'e2e-2@example.com';
+const E2E_TEST_PASSWORD_2 = 'e2e-local-password-5678';
+
 /**
  * A TCP port (1-65535) from `raw`, or undefined when it is unset or empty. Any other value throws:
  * falling back to the default port could run this checkout's tests against another checkout's server.
@@ -21,6 +25,11 @@ function parsePort(raw: string | undefined, source: string): number | undefined 
 // `bun run test:mock` sets E2E_MOCK_SCREENS=true: it starts a separate server with ENABLE_MOCK_SCREENS=true
 // and runs only e2e/mock-screens.spec.ts. The regular run keeps the flag off, whatever `.env` says.
 const MOCK_SCREENS = process.env.E2E_MOCK_SCREENS === 'true';
+// `STANDARD_E2E_REQUIRED=true` (set by CI's standard-e2e job, or by hand) is the only way into the
+// Standard full-stack run: the server then uses the PostgreSQL `auth` schema (`E2E_AUTH_STORE=postgres`),
+// runs Better Auth migrations there, and seeds the fixed E2E accounts. Neither `.env` nor the adapter
+// directories switch it on, so a plain run never touches the database `.env` points at.
+const STANDARD_E2E = !MOCK_SCREENS && process.env.STANDARD_E2E_REQUIRED === 'true';
 
 // Set E2E_PORT (or E2E_MOCK_PORT for `test:mock`), in the shell or in apps/web/.env, when the default
 // port is taken, e.g. by another checkout or worktree running the E2E suite. The shell value wins.
@@ -74,13 +83,24 @@ export default defineConfig({
 			ORIGIN: BASE_URL,
 			PUBLIC_APP_URL: BASE_URL,
 			BETTER_AUTH_URL: BASE_URL,
-			// Fixed test-only values (e2e/test-account.ts). Nothing is passed through from the shell or `.env`,
-			// because the JSON report records `webServer.env` and must never contain a real secret or password.
+			// Fixed test-only values (e2e/test-account.ts). Nothing sensitive is copied from the shell or
+			// `.env` into `webServer.env`, because the JSON report records `webServer.env` and must never
+			// contain a real secret or password. Standard backend vars (AUTH_DATABASE_URL, API_BASE_URL,
+			// INTERNAL_API_JWT_SECRET) are inherited directly by the spawned process from process.env / .env.
 			BETTER_AUTH_SECRET: E2E_BETTER_AUTH_SECRET,
 			AUTH_ACCESS_MODE: 'allowlist',
 			ENABLE_E2E_PASSWORD_AUTH: 'true',
 			E2E_TEST_EMAIL,
 			E2E_TEST_PASSWORD,
+			...(STANDARD_E2E
+				? {
+						ARCHITECTURE_VARIANT: 'standard',
+						E2E_AUTH_STORE: 'postgres',
+						E2E_TEST_EMAIL_2,
+						E2E_TEST_PASSWORD_2,
+						ALLOWED_EMAILS: E2E_TEST_EMAIL_2
+					}
+				: {}),
 			ENABLE_MOCK_SCREENS: MOCK_SCREENS ? 'true' : 'false',
 			// The app refuses to start with the flag on unless APP_STAGE is local, dev or test.
 			...(MOCK_SCREENS ? { APP_STAGE: 'test' } : {})

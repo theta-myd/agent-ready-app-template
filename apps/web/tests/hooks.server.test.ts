@@ -311,6 +311,29 @@ describe('hooks.server handle', () => {
 			resolve
 		});
 		expect(e2eEvent.locals.authMode).toBe('e2e-memory-sqlite');
+
+		// Standard + AUTH_DATABASE_URL + E2E auth still reports the in-memory store without the opt-in.
+		const standardDb = {
+			architectureVariant: 'standard' as const,
+			enableE2ePasswordAuth: true,
+			authDatabaseConfigured: true,
+			authDatabaseUrl: 'postgres://auth_user:pw@127.0.0.1:5432/app'
+		};
+		getServerConfigMock.mockReturnValue(makeConfig(standardDb));
+		const e2eWithoutOptInEvent = makeEvent('/');
+		await handle({
+			event: e2eWithoutOptInEvent as unknown as Parameters<Handle>[0]['event'],
+			resolve
+		});
+		expect(e2eWithoutOptInEvent.locals.authMode).toBe('e2e-memory-sqlite');
+
+		getServerConfigMock.mockReturnValue(makeConfig({ ...standardDb, e2eAuthStore: 'postgres' }));
+		const e2ePostgresEvent = makeEvent('/');
+		await handle({
+			event: e2ePostgresEvent as unknown as Parameters<Handle>[0]['event'],
+			resolve
+		});
+		expect(e2ePostgresEvent.locals.authMode).toBe('postgres-db');
 	});
 
 	it('applies security headers and no-store cache control on /api/* responses', async () => {

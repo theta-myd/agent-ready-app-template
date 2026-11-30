@@ -3,7 +3,12 @@ import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isEmailAllowed } from '#lib/server/allowlist.js';
-import { AUTH_BASE_PATH, getAuth, isAllowedAuthHttpPath } from '#lib/server/auth.js';
+import {
+	AUTH_BASE_PATH,
+	getAuth,
+	isAllowedAuthHttpPath,
+	shouldUseStandardE2eSessionStore
+} from '#lib/server/auth.js';
 import { getBackendAuthMode } from '#lib/server/backend.js';
 import { assertMockScreensAllowed, getServerConfig } from '#lib/server/env.js';
 import { applySecurityHeaders } from '#lib/server/security-headers.js';
@@ -56,9 +61,11 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 
 	event.locals.user = sessionResult?.user ?? null;
 	event.locals.session = sessionResult?.session ?? null;
-	event.locals.authMode = config.enableE2ePasswordAuth
-		? 'e2e-memory-sqlite'
-		: getBackendAuthMode(config);
+	event.locals.authMode = shouldUseStandardE2eSessionStore(config)
+		? 'postgres-db'
+		: config.enableE2ePasswordAuth
+			? 'e2e-memory-sqlite'
+			: getBackendAuthMode(config);
 	event.locals.isAuthorized = sessionResult?.user
 		? isEmailAllowed(sessionResult.user.email, sessionResult.user.emailVerified === true, config)
 		: false;

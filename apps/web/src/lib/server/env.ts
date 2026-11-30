@@ -2,6 +2,7 @@ import * as env from '$app/env/private';
 
 export type AccessMode = 'open' | 'allowlist';
 export type ArchitectureVariant = 'light' | 'standard';
+export type E2eAuthStore = 'memory' | 'postgres';
 
 export const DEFAULT_ARCHITECTURE_VARIANT: ArchitectureVariant = 'light';
 export const DEFAULT_MICROSOFT_AUTHORITY = 'https://login.microsoftonline.com';
@@ -34,6 +35,14 @@ export interface ServerConfig {
 	enableE2ePasswordAuth: boolean;
 	e2eTestEmail: string;
 	e2eTestPassword: string;
+	e2eTestEmail2?: string;
+	e2eTestPassword2?: string;
+	/**
+	 * `E2E_AUTH_STORE`: where E2E password auth keeps users and sessions. Only `postgres` (passed by the
+	 * Playwright Standard full-stack run) selects the Standard PostgreSQL `auth` schema; anything else,
+	 * including unset, keeps the in-memory SQLite database. Never set it in a deployed environment.
+	 */
+	e2eAuthStore?: E2eAuthStore;
 	/** `ENABLE_MOCK_SCREENS=true`: serve fixture states (`?state=`, `/mock`); see `assertMockScreensAllowed`. */
 	enableMockScreens?: boolean;
 	/** Deployment stage (`APP_STAGE`, e.g. `dev` / `prod`); empty when unset. */
@@ -200,6 +209,9 @@ export function getServerConfig(): ResolvedServerConfig {
 		enableE2ePasswordAuth: readEnv('ENABLE_E2E_PASSWORD_AUTH').toLowerCase() === 'true',
 		e2eTestEmail: readEnv('E2E_TEST_EMAIL').toLowerCase() || 'e2e@example.com',
 		e2eTestPassword: readEnv('E2E_TEST_PASSWORD'),
+		e2eTestEmail2: readEnv('E2E_TEST_EMAIL_2').toLowerCase(),
+		e2eTestPassword2: readEnv('E2E_TEST_PASSWORD_2'),
+		e2eAuthStore: readEnv('E2E_AUTH_STORE').toLowerCase() === 'postgres' ? 'postgres' : 'memory',
 		enableMockScreens: readEnv('ENABLE_MOCK_SCREENS').toLowerCase() === 'true',
 		appStage: readEnv('APP_STAGE'),
 		googleCloudProject: readEnv('GOOGLE_CLOUD_PROJECT'),

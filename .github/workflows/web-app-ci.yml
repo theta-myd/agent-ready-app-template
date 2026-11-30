@@ -5,10 +5,16 @@ on:
     branches: ["main"]
     paths:
       - "apps/web/**"
+      - "apps/api/**"
+      - "proto/**"
+      - "docker/postgres/initdb.d/**"
       - ".github/workflows/web-app-ci.yml"
   pull_request:
     paths:
       - "apps/web/**"
+      - "apps/api/**"
+      - "proto/**"
+      - "docker/postgres/initdb.d/**"
       - ".github/workflows/web-app-ci.yml"
   workflow_dispatch:
 
@@ -60,6 +66,143 @@ jobs:
       # A second server with ENABLE_MOCK_SCREENS=true, reusing the build above.
       - name: Run Playwright Mock Screens
         run: bun run test:mock
+
+  standard-e2e:
+    name: Standard E2E (BFF + Rust API + PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          # Local CI dummy credentials only — never use in production.
+          POSTGRES_DB: app
+          POSTGRES_USER: migrator
+          POSTGRES_PASSWORD: local-dev-migrator-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U migrator -d app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # A Light project initialized with --keep-api keeps apps/api but has no Standard web adapter
+      # (and no docker/postgres/initdb.d roles), so both must be present to run the Standard stack.
+      - name: Check Standard Stack Scaffold
+        id: check-api
+        run: |
+          if [ -f "apps/api/Cargo.toml" ] && [ -d "apps/web/src/lib/server/standard" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::apps/api/Cargo.toml or apps/web/src/lib/server/standard not found; skipping Standard E2E tests."
+          fi
+
+      - name: Install Protobuf Compiler & PostgreSQL Client
+        if: steps.check-api.outputs.exists == 'true'
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler postgresql-client
+
+      - name: Initialize PostgreSQL Schemas and Least-Privilege Roles
+        if: steps.check-api.outputs.exists == 'true'
+        env:
+          PGPASSWORD: local-dev-migrator-password
+        run: |
+          for f in docker/postgres/initdb.d/*.sql; do
+            [ -f "$f" ] || continue
+            psql -h 127.0.0.1 -p 5432 -U migrator -d app -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Install Rust Stable Toolchain
+        if: steps.check-api.outputs.exists == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo Dependencies
+        if: steps.check-api.outputs.exists == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "apps/api -> target"
+
+      - name: Build Rust API & Run Database Migrations
+        if: steps.check-api.outputs.exists == 'true'
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgres://migrator:local-dev-migrator-password@127.0.0.1:5432/app
+        run: |
+          cargo build
+          cargo run -- --migrate-only
+
+      - name: Setup Bun
+        if: steps.check-api.outputs.exists == 'true'
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Web App Dependencies
+        if: steps.check-api.outputs.exists == 'true'
+        working-directory: apps/web
+        run: bun install --frozen-lockfile
+
+      - name: Build Web App (adapter-bun)
+        if: steps.check-api.outputs.exists == 'true'
+        working-directory: apps/web
+        run: bun run --bun build
+
+      - name: Install Playwright Chromium
+        if: steps.check-api.outputs.exists == 'true'
+        working-directory: apps/web
+        run: bunx playwright install --with-deps chromium
+
+      - name: Run Playwright Standard E2E Tests
+        if: steps.check-api.outputs.exists == 'true'
+        env:
+          ARCHITECTURE_VARIANT: standard
+          AUTH_DATABASE_URL: postgres://auth_user:local-dev-auth-password@127.0.0.1:5432/app
+          API_BASE_URL: http://127.0.0.1:8080
+          INTERNAL_API_JWT_SECRET: ci-test-internal-jwt-secret-minimum-32-bytes
+          STANDARD_E2E_REQUIRED: "true"
+        run: |
+          set -euo pipefail
+          API_LOG="${RUNNER_TEMP:-/tmp}/rust-api.log"
+          API_PID=""
+          cleanup() {
+            local status=$?
+            if [ -n "$API_PID" ]; then
+              kill "$API_PID" 2>/dev/null || true
+              wait "$API_PID" 2>/dev/null || true
+            fi
+            if [ "$status" -ne 0 ] && [ -f "$API_LOG" ]; then
+              echo "::group::Rust API logs"
+              cat "$API_LOG"
+              echo "::endgroup::"
+            fi
+          }
+          trap cleanup EXIT
+
+          API_BIN=$(cd apps/api && cargo metadata --no-deps --format-version 1 | bun -e 'const m = JSON.parse(await Bun.stdin.text()); console.log(m.packages[0].name);')
+          DATABASE_URL="postgres://app_user:local-dev-app-password@127.0.0.1:5432/app" \
+            INTERNAL_API_JWT_SECRET="$INTERNAL_API_JWT_SECRET" \
+            PORT="8080" \
+            "./apps/api/target/debug/${API_BIN}" </dev/null >"$API_LOG" 2>&1 &
+          API_PID=$!
+
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+              break
+            fi
+            if ! kill -0 "$API_PID" 2>/dev/null; then
+              echo "Rust API exited before becoming healthy."
+              exit 1
+            fi
+            if [ "$i" -eq 60 ]; then
+              echo "Timed out waiting for Rust API /healthz."
+              exit 1
+            fi
+            sleep 1
+          done
+
+          cd apps/web
+          bun run test:e2e
 
   docker-build:
     name: Docker Distroless Build
