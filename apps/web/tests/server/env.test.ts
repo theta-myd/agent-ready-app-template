@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const envMock = vi.hoisted(() => ({
 	ARCHITECTURE_VARIANT: undefined as string | undefined,
@@ -24,6 +24,8 @@ const envMock = vi.hoisted(() => ({
 	ENABLE_E2E_PASSWORD_AUTH: undefined as string | undefined,
 	E2E_TEST_EMAIL: undefined as string | undefined,
 	E2E_TEST_PASSWORD: undefined as string | undefined,
+	ENABLE_MOCK_SCREENS: undefined as string | undefined,
+	APP_STAGE: undefined as string | undefined,
 	GOOGLE_CLOUD_PROJECT: undefined as string | undefined,
 	FIRESTORE_EMULATOR_HOST: undefined as string | undefined,
 	AUTH_DATABASE_URL: undefined as string | undefined,
@@ -48,8 +50,17 @@ function resetEnv(overrides: Partial<typeof envMock> = {}): void {
 }
 
 describe('getServerConfig', () => {
+	// `readEnv` falls back to `process.env` when the mocked value is empty, and a local `apps/web/.env`
+	// reaches it. Blank the same keys for every test, so a `.env` copied from `.env.example` cannot
+	// change the results.
 	beforeEach(() => {
 		resetEnv();
+		for (const key of Object.keys(envMock)) {
+			vi.stubEnv(key, '');
+		}
+	});
+	afterEach(() => {
+		vi.unstubAllEnvs();
 	});
 
 	it('returns safe defaults when env vars are unset', () => {
@@ -67,10 +78,17 @@ describe('getServerConfig', () => {
 		expect(config.allowedDomains).toEqual([]);
 		expect(config.enableE2ePasswordAuth).toBe(false);
 		expect(config.e2eTestEmail).toBe('e2e@example.com');
+		expect(config.enableMockScreens).toBe(false);
+		expect(config.appStage).toBe('');
 		expect(config.authDatabaseConfigured).toBe(false);
 		expect(config.apiConfigured).toBe(false);
 		expect(config.apiAudience).toBe('');
 		expect(config.internalApiJwtSecretConfigured).toBe(false);
+	});
+
+	it('falls back to process.env when $app/env/private has no value', () => {
+		vi.stubEnv('ORIGIN', ' https://fallback.example.com/ ');
+		expect(getServerConfig().appUrl).toBe('https://fallback.example.com');
 	});
 
 	it('treats .env.example Google OAuth placeholders as unconfigured', () => {
