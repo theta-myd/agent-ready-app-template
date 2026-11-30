@@ -236,10 +236,7 @@ export function resolveOptionalActiveTenant(
 	return getBackendAdapter(config).resolveOptionalActiveTenant(user, preferredTenantId, config);
 }
 
-export function formatBackendError(
-	err: unknown,
-	config: ServerConfig = getServerConfig()
-): string {
+export function formatBackendError(err: unknown, config: ServerConfig = getServerConfig()): string {
 	return getBackendAdapter(config).formatError(err, config);
 }
 `;
@@ -297,10 +294,7 @@ export function resolveOptionalActiveTenant(
 	return getBackendAdapter(config).resolveOptionalActiveTenant(user, preferredTenantId, config);
 }
 
-export function formatBackendError(
-	err: unknown,
-	config: ServerConfig = getServerConfig()
-): string {
+export function formatBackendError(err: unknown, config: ServerConfig = getServerConfig()): string {
 	return getBackendAdapter(config).formatError(err, config);
 }
 `;
@@ -886,9 +880,9 @@ ARCHITECTURE_VARIANT=standard
 
 # Standard Architecture (Better Auth PG pool + internal Rust Connect RPC API on Azure Container Apps)
 # Local PostgreSQL from compose.yaml:
-AUTH_DATABASE_URL=postgres://auth_user:CHANGE_ME_LOCAL_DEV_AUTH_PASSWORD@localhost:5432/app
-API_BASE_URL=http://localhost:8081
-INTERNAL_API_JWT_SECRET=CHANGE_ME_GENERATE_32_BYTE_INTERNAL_JWT_SECRET
+AUTH_DATABASE_URL=postgres://auth_user:local-dev-auth-password@localhost:5432/app
+API_BASE_URL=http://localhost:8080
+INTERNAL_API_JWT_SECRET=CHANGE_ME_LOCAL_DEV_INTERNAL_API_JWT_SECRET_32_BYTES_MIN
 `;
 	}
 
@@ -937,7 +931,7 @@ ARCHITECTURE_VARIANT=light
 
 # Amazon Aurora DSQL (uses local PostgreSQL 18 from compose.yaml when DATABASE_AUTH=local)
 LIGHT_DATASTORE=dsql
-DATABASE_URL=postgres://postgres:CHANGE_ME_LOCAL_DEV_POSTGRES_PASSWORD@localhost:5432/postgres
+DATABASE_URL=postgres://postgres:local-dev-postgres-password@localhost:5432/postgres
 DATABASE_AUTH=local
 AWS_REGION=ap-northeast-1
 `;
@@ -988,9 +982,9 @@ ARCHITECTURE_VARIANT=standard
 
 # Standard Architecture (Better Auth PG pool + internal Rust Connect RPC API via ECS Service Connect)
 # Local PostgreSQL from compose.yaml:
-AUTH_DATABASE_URL=postgres://auth_user:CHANGE_ME_LOCAL_DEV_AUTH_PASSWORD@localhost:5432/app
-API_BASE_URL=http://localhost:8081
-INTERNAL_API_JWT_SECRET=CHANGE_ME_GENERATE_32_BYTE_INTERNAL_JWT_SECRET
+AUTH_DATABASE_URL=postgres://auth_user:local-dev-auth-password@localhost:5432/app
+API_BASE_URL=http://localhost:8080
+INTERNAL_API_JWT_SECRET=CHANGE_ME_LOCAL_DEV_INTERNAL_API_JWT_SECRET_32_BYTES_MIN
 `;
 	}
 
@@ -1034,10 +1028,10 @@ ARCHITECTURE_VARIANT=standard
 
 # Standard Architecture (Better Auth PG pool + internal Rust Connect RPC API)
 # Local PostgreSQL from compose.yaml:
-AUTH_DATABASE_URL=postgres://auth_user:CHANGE_ME_LOCAL_DEV_AUTH_PASSWORD@localhost:5432/app
-API_BASE_URL=http://localhost:8081
+AUTH_DATABASE_URL=postgres://auth_user:local-dev-auth-password@localhost:5432/app
+API_BASE_URL=http://localhost:8080
 API_AUDIENCE=
-INTERNAL_API_JWT_SECRET=CHANGE_ME_GENERATE_32_BYTE_INTERNAL_JWT_SECRET
+INTERNAL_API_JWT_SECRET=CHANGE_ME_LOCAL_DEV_INTERNAL_API_JWT_SECRET_32_BYTES_MIN
 `;
 	}
 
@@ -1440,6 +1434,20 @@ function updateJsonFile(filePath: string, mutator: (data: Record<string, unknown
 	writeFileSync(filePath, `${JSON.stringify(parsed, null, indent)}\n`, 'utf8');
 }
 
+function collectRustFiles(dir: string): string[] {
+	if (!existsSync(dir)) return [];
+	const out: string[] = [];
+	for (const entry of readdirSync(dir).sort()) {
+		const full = join(dir, entry);
+		if (statSync(full).isDirectory()) {
+			out.push(...collectRustFiles(full));
+		} else if (entry.endsWith('.rs')) {
+			out.push(full);
+		}
+	}
+	return out;
+}
+
 const KNOWN_CLOUD_DIRS = ['aws', 'azure', 'gcp'] as const;
 const PROMOTE_SKIP_ENTRIES = new Set([
 	'.terraform',
@@ -1683,6 +1691,40 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			writeTextFile(composePath, standardComposeYaml())
 		);
 
+		// The generated Standard compose.yaml has a single `postgres` service and no profiles.
+		for (const relPath of [
+			'apps/web/src/lib/server/standard/index.ts',
+			'apps/web/README.md',
+			'apps/api/.env.example'
+		]) {
+			const fullPath = join(root, relPath);
+			if (!existsSync(fullPath)) continue;
+			addWrite(relPath, 'Point local PostgreSQL hints at "docker compose up -d"', () => {
+				const src = readFileSync(fullPath, 'utf8');
+				writeFileSync(
+					fullPath,
+					src.replaceAll('docker compose --profile standard up -d postgres', 'docker compose up -d'),
+					'utf8'
+				);
+			});
+		}
+
+		for (const relPath of ['apps/api/README.md', 'apps/api/tests/rls_integration.rs']) {
+			const fullPath = join(root, relPath);
+			if (!existsSync(fullPath)) continue;
+			addWrite(relPath, 'Point local PostgreSQL hints at "docker compose up -d --wait"', () => {
+				const src = readFileSync(fullPath, 'utf8');
+				writeFileSync(
+					fullPath,
+					src.replaceAll(
+						'docker compose --profile standard up -d --wait postgres',
+						'docker compose up -d --wait'
+					),
+					'utf8'
+				);
+			});
+		}
+
 		if (existsSync(selectedInfraSource)) {
 			actions.push({
 				kind: 'promote',
@@ -1823,6 +1865,43 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				'Lock Light BFF adapter to Amazon Aurora DSQL only',
 				() => writeTextFile(lightIndexPath, awsLightIndexTs())
 			);
+
+			// The generated compose.yaml has a single `postgres` service and no profiles.
+			for (const relPath of [
+				'apps/web/src/lib/server/light/aws/dsql.ts',
+				'apps/web/tests/server/light/dsql.test.ts',
+				'apps/web/messages/en.json',
+				'apps/web/messages/ja.json'
+			]) {
+				const fullPath = join(root, relPath);
+				if (!existsSync(fullPath)) continue;
+				addWrite(relPath, 'Point local PostgreSQL hints at "docker compose up -d"', () => {
+					const src = readFileSync(fullPath, 'utf8');
+					writeFileSync(
+						fullPath,
+						src.replaceAll(
+							'docker compose --profile aws-light up -d postgres-dsql',
+							'docker compose up -d'
+						),
+						'utf8'
+					);
+				});
+			}
+
+			const webReadmePath = join(root, 'apps/web/README.md');
+			if (existsSync(webReadmePath)) {
+				addWrite('apps/web/README.md', 'Describe the local PostgreSQL 18 in Light Mode', () => {
+					const src = readFileSync(webReadmePath, 'utf8');
+					writeFileSync(
+						webReadmePath,
+						src.replace(
+							'# 1. Start the local Firestore Emulator from repo root',
+							'# 1. Start local PostgreSQL 18 (local Aurora DSQL substitute) from repo root'
+						),
+						'utf8'
+					);
+				});
+			}
 		} else if (options.cloud === 'azure') {
 			addDelete('apps/web/src/lib/server/light/gcp', 'Remove GCP Firestore Light adapter');
 			addDelete('apps/web/src/lib/server/light/aws', 'Remove AWS Aurora DSQL Light adapter');
@@ -1844,6 +1923,44 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				'Lock Light BFF adapter to Azure Cosmos DB for NoSQL only',
 				() => writeTextFile(lightIndexPath, azureLightIndexTs())
 			);
+
+			// The generated compose.yaml has a single `cosmos-emulator` service and no profiles.
+			for (const relPath of [
+				'apps/web/src/lib/server/light/azure/config.ts',
+				'apps/web/tests/server/light/cosmos.test.ts',
+				'apps/web/messages/en.json',
+				'apps/web/messages/ja.json'
+			]) {
+				const fullPath = join(root, relPath);
+				if (!existsSync(fullPath)) continue;
+				addWrite(relPath, 'Point local Cosmos DB Emulator hints at "docker compose up -d"', () => {
+					const src = readFileSync(fullPath, 'utf8');
+					writeFileSync(
+						fullPath,
+						src.replaceAll('docker compose --profile azure-light up -d', 'docker compose up -d'),
+						'utf8'
+					);
+				});
+			}
+
+			const webReadmePath = join(root, 'apps/web/README.md');
+			if (existsSync(webReadmePath)) {
+				addWrite(
+					'apps/web/README.md',
+					'Describe the local Azure Cosmos DB Emulator in Light Mode',
+					() => {
+						const src = readFileSync(webReadmePath, 'utf8');
+						writeFileSync(
+							webReadmePath,
+							src.replace(
+								'# 1. Start the local Firestore Emulator from repo root',
+								'# 1. Start the local Azure Cosmos DB Emulator from repo root'
+							),
+							'utf8'
+						);
+					}
+				);
+			}
 		} else {
 			addDelete('apps/web/src/lib/server/light/aws', 'Remove AWS Aurora DSQL Light adapter');
 			addDelete('apps/web/src/lib/server/light/azure', 'Remove Azure Cosmos DB Light adapter');
@@ -2223,6 +2340,41 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 					writeFileSync(
 						apiCargoLockPath,
 						src.replace(/^name = "agent-ready-app-api"/m, `name = "${slug}-api"`),
+						'utf8'
+					);
+				}
+			);
+		}
+
+		// The library crate name follows the package name, so `use agent_ready_app_api::...` must follow too.
+		const apiRustFiles = willKeepApi
+			? [join(root, 'apps/api/src'), join(root, 'apps/api/tests')].flatMap((dir) =>
+					collectRustFiles(dir)
+				)
+			: [];
+		for (const rustPath of apiRustFiles) {
+			if (!readFileSync(rustPath, 'utf8').includes('agent_ready_app_api')) continue;
+			const relRustPath = relative(root, rustPath).split('\\').join('/');
+			addWrite(relRustPath, `Update Rust API crate references to "${snake}_api"`, () => {
+				const src = readFileSync(rustPath, 'utf8');
+				writeFileSync(rustPath, src.replaceAll('agent_ready_app_api', `${snake}_api`), 'utf8');
+			});
+		}
+
+		const apiEnvExamplePath = join(root, 'apps/api/.env.example');
+		if (
+			willKeepApi &&
+			existsSync(apiEnvExamplePath) &&
+			readFileSync(apiEnvExamplePath, 'utf8').includes('agent_ready_app_api')
+		) {
+			addWrite(
+				'apps/api/.env.example',
+				`Update Rust API RUST_LOG crate example to "${snake}_api"`,
+				() => {
+					const src = readFileSync(apiEnvExamplePath, 'utf8');
+					writeFileSync(
+						apiEnvExamplePath,
+						src.replaceAll('agent_ready_app_api', `${snake}_api`),
 						'utf8'
 					);
 				}

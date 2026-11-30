@@ -2,30 +2,40 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerConfig } from '#lib/server/env.js';
 
-const { assertMockScreensAllowedMock, getServerConfigMock, getSessionMock, svelteKitHandlerMock } =
-	vi.hoisted(() => ({
-		assertMockScreensAllowedMock: vi.fn(),
-		getServerConfigMock: vi.fn<() => ServerConfig>(),
-		getSessionMock: vi.fn(),
-		svelteKitHandlerMock: vi.fn()
-	}));
+const {
+	assertMockScreensAllowedMock,
+	getAuthMock,
+	getServerConfigMock,
+	getSessionMock,
+	svelteKitHandlerMock
+} = vi.hoisted(() => ({
+	assertMockScreensAllowedMock: vi.fn(),
+	getAuthMock: vi.fn(),
+	getServerConfigMock: vi.fn<() => ServerConfig>(),
+	getSessionMock: vi.fn(),
+	svelteKitHandlerMock: vi.fn()
+}));
 
 vi.mock('$app/env', () => ({ building: false }));
-vi.mock('#lib/server/env.js', () => ({
-	assertMockScreensAllowed: assertMockScreensAllowedMock,
-	getServerConfig: getServerConfigMock
-}));
+vi.mock('#lib/server/env.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/server/env.js')>();
+	return {
+		...actual,
+		assertMockScreensAllowed: assertMockScreensAllowedMock,
+		getServerConfig: getServerConfigMock
+	};
+});
 vi.mock('#lib/server/backend.js', () => ({
 	getBackendAuthMode: (config: ServerConfig) =>
 		config.architectureVariant === 'standard' ? 'postgres-db' : 'stateless'
 }));
-vi.mock('#lib/server/auth.js', () => ({
-	getAuth: vi.fn(async () => ({
-		api: {
-			getSession: getSessionMock
-		}
-	}))
-}));
+vi.mock('#lib/server/auth.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/server/auth.js')>();
+	return {
+		...actual,
+		getAuth: getAuthMock
+	};
+});
 vi.mock('better-auth/svelte-kit', () => ({
 	svelteKitHandler: svelteKitHandlerMock
 }));
@@ -81,18 +91,96 @@ describe('hooks.server handle', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		getServerConfigMock.mockReturnValue(makeConfig());
+		getAuthMock.mockResolvedValue({
+			api: {
+				getSession: getSessionMock
+			}
+		});
 		getSessionMock.mockResolvedValue(null);
 		svelteKitHandlerMock.mockResolvedValue(new Response('auth-handled', { status: 200 }));
 	});
 
-	it('delegates /api/auth/* routes directly to svelteKitHandler', async () => {
-		const event = makeEvent('/api/auth/session');
-		const response = await handle({
-			event: event as unknown as Parameters<Handle>[0]['event'],
+	it('delegates allowlisted /api/auth/* routes directly to svelteKitHandler', async () => {
+		getServerConfigMock.mockReturnValue(
+			makeConfig({
+				googleClientId: 'google-id',
+				googleClientSecret: 'google-secret',
+				googleOAuthConfigured: true
+			})
+		);
+
+		for (const path of [
+			'/api/auth/sign-in/social',
+			'/api/auth/callback/google',
+			'/api/auth/error'
+		]) {
+			const response = await handle({
+				event: makeEvent(path) as unknown as Parameters<Handle>[0]['event'],
+				resolve
+			});
+			expect(response.status).toBe(200);
+			expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+			expect(response.headers.get('cache-control')).toBe('no-store');
+		}
+		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(3);
+		expect(getSessionMock).not.toHaveBeenCalled();
+
+		// `/api/auth/sign-in/email` is allowed only when E2E password auth is enabled.
+		getServerConfigMock.mockReturnValue(makeConfig({ enableE2ePasswordAuth: true }));
+		const e2eSignIn = await handle({
+			event: makeEvent('/api/auth/sign-in/email') as unknown as Parameters<Handle>[0]['event'],
 			resolve
 		});
-		expect(response.status).toBe(200);
-		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(1);
+		expect(e2eSignIn.status).toBe(200);
+		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(4);
+	});
+
+	it('returns 404 JSON with security headers for disallowed /api/auth* paths before svelteKitHandler', async () => {
+		const blockedPaths = [
+			'/api/auth',
+			'/api/auth/',
+			'/api/auth/sign-in/email',
+			'/api/auth/callback/google',
+			'/api/auth/callback/unknown',
+			'/api/auth/callback/google/extra',
+			'/api/auth/get-access-token',
+			'/api/auth/get-session',
+			// The allowlist matches the exact pathname: no slash collapsing, trailing slash or decoding
+			'/api/auth//sign-in/social',
+			'/api/auth/sign-in/social/',
+			'/api/auth/sign%2Din/social',
+			'/api/auth/refresh-token',
+			'/api/auth/account-info',
+			'/api/auth/list-sessions',
+			'/api/auth/link-social',
+			'/api/auth/unlink-account',
+			'/api/auth/update-user',
+			'/api/auth/revoke-session',
+			'/api/auth/revoke-sessions',
+			'/api/auth/revoke-other-sessions',
+			'/api/auth/delete-user',
+			'/api/auth/delete-user/callback',
+			'/api/auth/reset-password/some-token',
+			'/api/auth/oauth2/callback/google',
+			'/api/auth/sign-out',
+			'/api/auth/sign-up/email',
+			'/api/auth/list-accounts',
+			'/api/auth/ok'
+		];
+
+		for (const path of blockedPaths) {
+			const response = await handle({
+				event: makeEvent(path) as unknown as Parameters<Handle>[0]['event'],
+				resolve
+			});
+			expect(response.status, path).toBe(404);
+			expect(await response.json()).toEqual({ error: 'Not Found' });
+			expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+			expect(response.headers.get('x-frame-options')).toBe('DENY');
+			expect(response.headers.get('cache-control')).toBe('no-store');
+		}
+		expect(svelteKitHandlerMock).not.toHaveBeenCalled();
+		expect(getAuthMock).not.toHaveBeenCalled();
 		expect(getSessionMock).not.toHaveBeenCalled();
 	});
 

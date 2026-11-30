@@ -8,6 +8,7 @@
 			"**",
 			"!node_modules",
 			"!.agents",
+			"!.claude",
 			"!build",
 			"!.lambda",
 			"!.svelte-kit",

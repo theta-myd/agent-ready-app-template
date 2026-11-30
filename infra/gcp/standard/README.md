@@ -98,6 +98,12 @@ terraform output deployer_service_account_email
 
 The provisioned deployer SA holds `roles/artifactregistry.writer`, `roles/run.developer`, and `roles/iam.serviceAccountUser` on all three runtime service accounts (`app-runtime`, `api-runtime`, `migrator`) with **zero static JSON keys**.
 
+### Production Branch Guard & GitHub Environment Protection
+
+- **Workflow default-branch guard:** [`.github/workflows/deploy-gcp-standard.yml`](../../../.github/workflows/deploy-gcp-standard.yml) checks `GITHUB_REF == refs/heads/<default_branch>` as its first step before authenticating to Google Cloud, preventing manual `workflow_dispatch` deployments from non-default branches or tags.
+- **Enforcing the restriction (Workload Identity Federation):** The guard catches a mistaken ref selection; a `workflow_dispatch` run uses the workflow file from the selected ref, so the guard alone does not enforce the restriction. The Workload Identity provider in `iam.tf` accepts any ref of the repository (`attribute_condition` checks `assertion.repository` only), and the deploy job does not run in a GitHub Environment. To enforce the restriction on the Google Cloud side, extend `attribute_condition` with the ref, e.g. `assertion.repository == '<owner>/<repo>' && assertion.ref == 'refs/heads/main'`.
+- **Optional GitHub Environment (`prod`):** To add **Required reviewers**, create a `prod` GitHub Environment, attach `environment: prod` to the deploy job, and restrict **Deployment branches and tags** to the repository's default branch (e.g., `main`).
+
 ## Remote State (Recommended for CI/CD)
 
 Create a versioned GCS bucket out-of-band, uncomment the `backend "gcs"` block in `versions.tf`, and run:

@@ -1,20 +1,29 @@
 import { describe, expect, it } from 'bun:test';
 import {
+	cpSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readlinkSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+	CLAUDE_FEEDBACK_SKILL_PATH,
+	CLAUDE_FEEDBACK_SKILL_TARGET,
+	createRelativeSymlinkOrCopy,
 	filterDependabotConfigForStaging,
 	mergeDependabotConfigs,
 	parseScaffoldArgs,
+	pathExistsOnDisk,
 	planDependabotMerge,
+	planWebClaudeSkillActions,
 	runScaffold,
 	validateTarget
 } from './scaffold.ts';
@@ -421,6 +430,33 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
 			const skillMd = readFileSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH), 'utf8');
 			expect(skillMd).toContain(`name: ${UPSTREAM_FEEDBACK_SKILL_NAME}`);
+			const claudeFeedbackLink = join(destDir, CLAUDE_FEEDBACK_SKILL_PATH);
+			expect(pathExistsOnDisk(claudeFeedbackLink)).toBe(true);
+			if (process.platform !== 'win32') {
+				expect(lstatSync(claudeFeedbackLink).isSymbolicLink()).toBe(true);
+				expect(readlinkSync(claudeFeedbackLink)).toBe(CLAUDE_FEEDBACK_SKILL_TARGET);
+			}
+			expect(readFileSync(join(claudeFeedbackLink, 'SKILL.md'), 'utf8')).toBe(skillMd);
+
+			// Bundled web skills are exposed under apps/web/.claude/skills/ as relative symlinks
+			for (const webSkill of [
+				'shadcn-svelte',
+				'svelte-code-writer',
+				'svelte-core-bestpractices'
+			]) {
+				const webSkillLink = join(destDir, 'apps/web/.claude/skills', webSkill);
+				expect(pathExistsOnDisk(webSkillLink)).toBe(true);
+				if (process.platform !== 'win32') {
+					expect(lstatSync(webSkillLink).isSymbolicLink()).toBe(true);
+					expect(readlinkSync(webSkillLink)).toBe(`../../.agents/skills/${webSkill}`);
+				}
+				const canonicalSkillMd = readFileSync(
+					join(destDir, 'apps/web/.agents/skills', webSkill, 'SKILL.md'),
+					'utf8'
+				);
+				expect(readFileSync(join(webSkillLink, 'SKILL.md'), 'utf8')).toBe(canonicalSkillMd);
+			}
+
 			const agentsMd = readFileSync(join(destDir, 'AGENTS.md'), 'utf8');
 			expect(agentsMd).toContain(MANAGED_BLOCK_START);
 			expect(agentsMd).toContain(`\`${UPSTREAM_FEEDBACK_SKILL_NAME}\` skill`);
@@ -733,6 +769,15 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 
 			// Existing AGENTS.md preserved + managed feedback section appended
 			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
+			const desktopClaudeFeedbackLink = join(destDir, CLAUDE_FEEDBACK_SKILL_PATH);
+			expect(pathExistsOnDisk(desktopClaudeFeedbackLink)).toBe(true);
+			if (process.platform !== 'win32') {
+				expect(lstatSync(desktopClaudeFeedbackLink).isSymbolicLink()).toBe(true);
+				expect(readlinkSync(desktopClaudeFeedbackLink)).toBe(CLAUDE_FEEDBACK_SKILL_TARGET);
+			}
+			expect(readFileSync(join(desktopClaudeFeedbackLink, 'SKILL.md'), 'utf8')).toContain(
+				`name: ${UPSTREAM_FEEDBACK_SKILL_NAME}`
+			);
 			const agentsMd = readFileSync(join(destDir, 'AGENTS.md'), 'utf8');
 			expect(agentsMd).toContain('# Existing Repo Guidelines');
 			expect(agentsMd).toContain('Custom rule.');
@@ -815,6 +860,19 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(gcpStdDependabot).toContain('directory: "/apps/api"');
 			expect(gcpStdDependabot).toContain('directory: "/apps/desktop/src-tauri"');
 			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
+			expect(pathExistsOnDisk(join(destDir, CLAUDE_FEEDBACK_SKILL_PATH))).toBe(true);
+			expect(readFileSync(join(destDir, CLAUDE_FEEDBACK_SKILL_PATH, 'SKILL.md'), 'utf8')).toContain(
+				`name: ${UPSTREAM_FEEDBACK_SKILL_NAME}`
+			);
+			for (const webSkill of [
+				'shadcn-svelte',
+				'svelte-code-writer',
+				'svelte-core-bestpractices'
+			]) {
+				const webSkillLink = join(destDir, 'apps/web/.claude/skills', webSkill);
+				expect(pathExistsOnDisk(webSkillLink)).toBe(true);
+				expect(readFileSync(join(webSkillLink, 'SKILL.md'), 'utf8')).toContain(`name: ${webSkill}`);
+			}
 			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(true);
 			expect(readFileSync(join(destDir, 'AGENTS.md'), 'utf8')).toContain(MANAGED_BLOCK_START);
 			expect(existsSync(join(destDir, 'docs/adr/index.md'))).toBe(true);
@@ -941,6 +999,10 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(res.stdout).toContain('Scaffold complete!');
 			expect(existsSync(join(destDir, 'apps/desktop/src-tauri/tauri.conf.json'))).toBe(true);
 			expect(existsSync(join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH))).toBe(true);
+			expect(pathExistsOnDisk(join(destDir, CLAUDE_FEEDBACK_SKILL_PATH))).toBe(true);
+			expect(readFileSync(join(destDir, CLAUDE_FEEDBACK_SKILL_PATH, 'SKILL.md'), 'utf8')).toContain(
+				`name: ${UPSTREAM_FEEDBACK_SKILL_NAME}`
+			);
 			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(true);
 			expect(existsSync(join(destDir, 'apps/web'))).toBe(false);
 		} finally {
@@ -1117,6 +1179,260 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(action?.detail).toContain('npm /apps/desktop');
 			expect(action?.detail).toContain('cargo /apps/desktop/src-tauri');
 			expect(readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8')).toBe(custom);
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('handles --dry-run, re-run skipping, dangling symlinks, and --force for .claude/skills/arat-feedback', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			const claudeLink = join(destDir, CLAUDE_FEEDBACK_SKILL_PATH);
+
+			// --dry-run plans .claude/skills/arat-feedback without writing it
+			const dryRes = runScaffold({
+				target: 'desktop',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: false,
+				withDocs: false,
+				force: false,
+				dryRun: true,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+			expect(
+				dryRes.actions.some(
+					(entry) => entry.relPath === CLAUDE_FEEDBACK_SKILL_PATH && entry.kind === 'create'
+				)
+			).toBe(true);
+			expect(pathExistsOnDisk(claudeLink)).toBe(false);
+
+			// Initial scaffold creates .claude/skills/arat-feedback
+			runScaffold({
+				target: 'desktop',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: false,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+			expect(pathExistsOnDisk(claudeLink)).toBe(true);
+
+			// Re-running without --force skips cleanly
+			const rerunRes = runScaffold({
+				target: 'desktop',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: false,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+			expect(
+				rerunRes.actions.some(
+					(entry) => entry.relPath === CLAUDE_FEEDBACK_SKILL_PATH && entry.kind === 'skip'
+				)
+			).toBe(true);
+
+			// Replace with a dangling symlink (on POSIX) or custom directory to verify lstatSync + --force
+			rmSync(claudeLink, { recursive: true, force: true });
+			if (process.platform !== 'win32') {
+				symlinkSync('../../.agents/skills/does-not-exist', claudeLink, 'dir');
+				expect(existsSync(claudeLink)).toBe(false);
+				expect(pathExistsOnDisk(claudeLink)).toBe(true);
+			} else {
+				mkdirSync(claudeLink, { recursive: true });
+				writeFileSync(join(claudeLink, 'SKILL.md'), '# stale copy\n', 'utf8');
+			}
+
+			// Without --force, existing (even dangling) link is skipped without crashing
+			const danglingSkipRes = runScaffold({
+				target: 'desktop',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: false,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+			expect(
+				danglingSkipRes.actions.some(
+					(entry) => entry.relPath === CLAUDE_FEEDBACK_SKILL_PATH && entry.kind === 'skip'
+				)
+			).toBe(true);
+
+			// With --force, existing/dangling entry is replaced with a working skill link
+			const forceRes = runScaffold({
+				target: 'desktop',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: false,
+				withDocs: false,
+				force: true,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+			expect(
+				forceRes.actions.some(
+					(entry) => entry.relPath === CLAUDE_FEEDBACK_SKILL_PATH && entry.kind === 'overwrite'
+				)
+			).toBe(true);
+			if (process.platform !== 'win32') {
+				expect(lstatSync(claudeLink).isSymbolicLink()).toBe(true);
+				expect(readlinkSync(claudeLink)).toBe(CLAUDE_FEEDBACK_SKILL_TARGET);
+			}
+			expect(readFileSync(join(claudeLink, 'SKILL.md'), 'utf8')).toContain(
+				`name: ${UPSTREAM_FEEDBACK_SKILL_NAME}`
+			);
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('exposes web skills under apps/web/.claude/skills when the template source holds no symlinks', () => {
+		// A package-manager extraction of the GitHub tarball (the `bunx github:...` path) drops the
+		// committed symlinks and leaves apps/web/.claude/skills/ empty.
+		const templateCopy = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-template-')));
+		const destDir = createEmptyTargetDir();
+		try {
+			const excluded = new Set([
+				'.git',
+				'.worktrees',
+				'node_modules',
+				'target',
+				'.svelte-kit',
+				'build'
+			]);
+			cpSync(REPO_ROOT, templateCopy, {
+				recursive: true,
+				filter: (src) => {
+					const rel = src.slice(REPO_ROOT.length + 1).replace(/\\/g, '/');
+					if (rel === 'apps/web/.claude') return false;
+					return !rel.split('/').some((part) => excluded.has(part));
+				}
+			});
+			mkdirSync(join(templateCopy, 'apps/web/.claude/skills'), { recursive: true });
+
+			const res = runScaffold({
+				target: 'web',
+				variant: 'light',
+				cloud: 'gcp',
+				keepApi: false,
+				withCi: false,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: templateCopy
+			});
+
+			for (const webSkill of [
+				'shadcn-svelte',
+				'svelte-code-writer',
+				'svelte-core-bestpractices'
+			]) {
+				const relPath = `apps/web/.claude/skills/${webSkill}`;
+				expect(res.actions.filter((entry) => entry.relPath === relPath)).toHaveLength(1);
+				const webSkillLink = join(destDir, relPath);
+				if (process.platform !== 'win32') {
+					expect(lstatSync(webSkillLink).isSymbolicLink()).toBe(true);
+					expect(readlinkSync(webSkillLink)).toBe(`../../.agents/skills/${webSkill}`);
+				}
+				expect(readFileSync(join(webSkillLink, 'SKILL.md'), 'utf8')).toBe(
+					readFileSync(join(destDir, 'apps/web/.agents/skills', webSkill, 'SKILL.md'), 'utf8')
+				);
+			}
+		} finally {
+			rmSync(templateCopy, { recursive: true, force: true });
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('plans web skill links from the canonical directories and only for web targets', () => {
+		const stagingDir = createEmptyTargetDir();
+		const destDir = createEmptyTargetDir();
+		try {
+			mkdirSync(join(stagingDir, 'apps/web/.agents/skills/alpha'), { recursive: true });
+			const stagedSkills = join(stagingDir, 'apps/web/.agents/skills');
+			writeFileSync(join(stagedSkills, 'alpha/SKILL.md'), '# alpha\n', 'utf8');
+			writeFileSync(join(stagedSkills, 'README.md'), '# not a skill\n', 'utf8');
+
+			const planned = planWebClaudeSkillActions(stagingDir, destDir, {
+				target: 'web',
+				force: false
+			});
+			expect(planned.map((entry) => [entry.kind, entry.relPath, entry.symlinkTarget])).toEqual([
+				['create', 'apps/web/.claude/skills/alpha', '../../.agents/skills/alpha']
+			]);
+			expect(
+				planWebClaudeSkillActions(stagingDir, destDir, { target: 'desktop', force: false })
+			).toEqual([]);
+
+			// An existing entry (even a text stub left by a core.symlinks=false checkout) is skipped
+			// without --force and replaced with it.
+			mkdirSync(join(destDir, 'apps/web/.claude/skills'), { recursive: true });
+			writeFileSync(
+				join(destDir, 'apps/web/.claude/skills/alpha'),
+				'../../.agents/skills/alpha',
+				'utf8'
+			);
+			expect(
+				planWebClaudeSkillActions(stagingDir, destDir, { target: 'both', force: false })[0]?.kind
+			).toBe('skip');
+			expect(
+				planWebClaudeSkillActions(stagingDir, destDir, { target: 'both', force: true })[0]?.kind
+			).toBe('overwrite');
+		} finally {
+			rmSync(stagingDir, { recursive: true, force: true });
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('falls back to copying the skill directory when symlink creation fails with EPERM', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			const canonicalSkillPath = join(destDir, UPSTREAM_FEEDBACK_SKILL_PATH);
+			mkdirSync(join(destDir, '.agents/skills', UPSTREAM_FEEDBACK_SKILL_NAME), { recursive: true });
+			writeFileSync(canonicalSkillPath, upstreamFeedbackSkillContent(), 'utf8');
+
+			const claudeLink = join(destDir, CLAUDE_FEEDBACK_SKILL_PATH);
+			const failingSymlink = (() => {
+				const err = new Error('operation not permitted') as NodeJS.ErrnoException;
+				err.code = 'EPERM';
+				throw err;
+			}) as unknown as typeof symlinkSync;
+
+			const res = createRelativeSymlinkOrCopy(CLAUDE_FEEDBACK_SKILL_TARGET, claudeLink, {
+				fallbackSrcPath: join(destDir, '.agents/skills', UPSTREAM_FEEDBACK_SKILL_NAME),
+				symlinkFn: failingSymlink
+			});
+
+			expect(res.mode).toBe('copy');
+			expect(lstatSync(claudeLink).isSymbolicLink()).toBe(false);
+			expect(lstatSync(claudeLink).isDirectory()).toBe(true);
+			expect(readFileSync(join(claudeLink, 'SKILL.md'), 'utf8')).toBe(
+				upstreamFeedbackSkillContent()
+			);
 		} finally {
 			rmSync(destDir, { recursive: true, force: true });
 		}
