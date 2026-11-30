@@ -1,5 +1,8 @@
 import * as env from '$app/env/private';
-import { parseDesktopDeepLinkScheme } from './desktop-auth.js';
+import {
+	describeIgnoredDesktopDeepLinkScheme,
+	parseDesktopDeepLinkScheme
+} from './desktop-auth.js';
 
 export type AccessMode = 'open' | 'allowlist';
 export type ArchitectureVariant = 'light' | 'standard';
@@ -31,6 +34,8 @@ export interface ServerConfig {
 	ipAddressHeaders?: string[];
 	/** Custom URI scheme for the Tauri desktop OAuth callback bridge (`null` disables the bridge). */
 	desktopDeepLinkScheme?: string | null;
+	/** Set when `DESKTOP_DEEP_LINK_SCHEME` holds a value that was ignored; logged once at startup. */
+	desktopDeepLinkSchemeWarning?: string | null;
 	authAccessMode: AccessMode;
 	allowedEmails: string[];
 	allowedDomains: string[];
@@ -157,10 +162,13 @@ export function getServerConfig(
 	const ipAddressHeaders = addressHeader
 		? Array.from(new Set([addressHeader, 'x-forwarded-for']))
 		: ['x-forwarded-for', 'x-client-ip'];
+	const rawDesktopDeepLinkScheme = readEnv('DESKTOP_DEEP_LINK_SCHEME');
 	const desktopDeepLinkScheme = parseDesktopDeepLinkScheme(
-		readEnv('DESKTOP_DEEP_LINK_SCHEME'),
+		rawDesktopDeepLinkScheme,
 		nodeEnv === 'production'
 	);
+	const desktopDeepLinkSchemeWarning =
+		describeIgnoredDesktopDeepLinkScheme(rawDesktopDeepLinkScheme);
 
 	const rawAccessMode = readEnv('AUTH_ACCESS_MODE').toLowerCase();
 	const authAccessMode: AccessMode = rawAccessMode === 'open' ? 'open' : 'allowlist';
@@ -204,6 +212,7 @@ export function getServerConfig(
 		addressHeader,
 		ipAddressHeaders,
 		desktopDeepLinkScheme,
+		desktopDeepLinkSchemeWarning,
 		authAccessMode,
 		allowedEmails: parseCsv(readEnv('ALLOWED_EMAILS')),
 		allowedDomains: parseCsv(readEnv('ALLOWED_DOMAINS')),

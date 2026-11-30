@@ -1249,6 +1249,21 @@ mod tests {
     }
 
     #[test]
+    fn prepare_handoff_url_changes_only_the_state_parameter() {
+        let policy = NavigationPolicy::new([&url("https://app.example.com")], [], None, None);
+
+        // Every other parameter keeps its value and its position, including PKCE, scope, repeated
+        // keys and an encoded `+`.
+        let input = url(
+            "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=g1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgoogle&state=raw.State-123_~&scope=openid+email+profile&code_challenge=a%2Bb%2Fc-d_e&code_challenge_method=S256&prompt=select_account&resource=r1&resource=r2",
+        );
+        assert_eq!(
+            policy.prepare_handoff_url(&input).as_str(),
+            "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=g1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgoogle&state=arat-desktop.raw.State-123_%7E&scope=openid+email+profile&code_challenge=a%2Bb%2Fc-d_e&code_challenge_method=S256&prompt=select_account&resource=r1&resource=r2"
+        );
+    }
+
+    #[test]
     fn prepare_handoff_url_leaves_non_app_or_non_oauth_urls_unchanged() {
         let policy = NavigationPolicy::new(
             [&url("https://app.example.com")],
@@ -1268,6 +1283,8 @@ mod tests {
             "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fapp.example.com%2Flogin&state=abc",
             // Unsupported callback provider must not be tagged.
             "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgithub&state=abc",
+            // An app callback without any state must not be tagged.
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=g1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgoogle&scope=openid",
             // Empty or duplicate state must not be tagged.
             "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgoogle&state=",
             "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fauth%2Fcallback%2Fgoogle&state=a&state=b",

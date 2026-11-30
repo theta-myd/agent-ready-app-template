@@ -349,6 +349,18 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(tauriConf.productName).toBe('Demo Std App');
 			expect(tauriConf.identifier).toBe('com.example.demo-std-app');
 			expect(tauriConf.plugins['deep-link'].desktop.schemes).toEqual(['demostdapp']);
+			// The desktop shell and the web server's development default name the same scheme.
+			expect(
+				readFileSync(join(tempRoot, 'apps/desktop/src-tauri/src/identity.rs'), 'utf8')
+			).toContain('pub const DEEP_LINK_SCHEME: &str = "demostdapp";');
+			const webDesktopAuth = readFileSync(
+				join(tempRoot, 'apps/web/src/lib/server/desktop-auth.ts'),
+				'utf8'
+			);
+			expect(webDesktopAuth).toContain(
+				"export const DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME = 'demostdapp';"
+			);
+			expect(webDesktopAuth).not.toContain("= 'agentreadyapp'");
 			expect(readFileSync(join(tempRoot, 'apps/api/Cargo.toml'), 'utf8')).toContain(
 				'name = "demo-std-app-api"'
 			);

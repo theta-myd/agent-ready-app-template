@@ -2476,6 +2476,27 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			);
 		}
 
+		// The web server's development default must name the same scheme as the desktop shell, or the
+		// OS-browser sign-in handoff targets a scheme that the renamed desktop app does not register.
+		const webDesktopAuthPath = join(root, 'apps/web/src/lib/server/desktop-auth.ts');
+		if (existsSync(webDesktopAuthPath)) {
+			addWrite(
+				'apps/web/src/lib/server/desktop-auth.ts',
+				`Set DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME to "${scheme}"`,
+				() => {
+					const src = readFileSync(webDesktopAuthPath, 'utf8');
+					writeFileSync(
+						webDesktopAuthPath,
+						src.replace(
+							/export const DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME = 'agentreadyapp';/,
+							`export const DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME = '${scheme}';`
+						),
+						'utf8'
+					);
+				}
+			);
+		}
+
 		const tauriConfPath = join(root, 'apps/desktop/src-tauri/tauri.conf.json');
 		if (existsSync(tauriConfPath)) {
 			addWrite(

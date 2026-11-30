@@ -40,6 +40,7 @@ const envMock = vi.hoisted(() => ({
 
 vi.mock('$app/env/private', () => envMock);
 
+import { DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME } from '#lib/server/desktop-auth.js';
 import {
 	assertProductionAuthSecret,
 	DEFAULT_ARCHITECTURE_VARIANT,
@@ -332,13 +333,25 @@ describe('getServerConfig', () => {
 	});
 
 	it('resolves DESKTOP_DEEP_LINK_SCHEME with dev default and prod opt-in', () => {
-		expect(getServerConfig('development').desktopDeepLinkScheme).toBe('agentreadyapp');
+		// The development default is the template placeholder until `init --name` rewrites it.
+		expect(getServerConfig('development').desktopDeepLinkScheme).toBe(
+			DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME
+		);
+		expect(getServerConfig('development').desktopDeepLinkSchemeWarning).toBeNull();
 		expect(getServerConfig('production').desktopDeepLinkScheme).toBeNull();
 
 		resetEnv({ DESKTOP_DEEP_LINK_SCHEME: 'MyCustomApp' });
 		expect(getServerConfig('production').desktopDeepLinkScheme).toBe('mycustomapp');
 
+		expect(getServerConfig('production').desktopDeepLinkSchemeWarning).toBeNull();
+
+		// A placeholder or unusable value disables the bridge in every mode and is reported.
 		resetEnv({ DESKTOP_DEEP_LINK_SCHEME: 'your-app-scheme' });
-		expect(getServerConfig('production').desktopDeepLinkScheme).toBeNull();
+		for (const mode of ['production', 'development'] as const) {
+			expect(getServerConfig(mode).desktopDeepLinkScheme).toBeNull();
+			expect(getServerConfig(mode).desktopDeepLinkSchemeWarning).toContain(
+				'DESKTOP_DEEP_LINK_SCHEME'
+			);
+		}
 	});
 });

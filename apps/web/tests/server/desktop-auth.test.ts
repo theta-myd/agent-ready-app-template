@@ -10,6 +10,7 @@ import {
 	DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME,
 	DESKTOP_BRIDGE_CSP,
 	DESKTOP_OAUTH_STATE_PREFIX,
+	describeIgnoredDesktopDeepLinkScheme,
 	extractAuthCallbackProvider,
 	parseDesktopDeepLinkScheme,
 	renderDesktopCallbackBridgeResponse
@@ -81,7 +82,7 @@ function cookieHeader(response: Response): string {
 }
 
 describe('parseDesktopDeepLinkScheme', () => {
-	it('defaults to agentreadyapp in development and disables the bridge in production when unset', () => {
+	it('defaults to the template scheme in development and disables the bridge in production when unset', () => {
 		expect(parseDesktopDeepLinkScheme('', false)).toBe(DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME);
 		expect(parseDesktopDeepLinkScheme(undefined, false)).toBe(DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME);
 		expect(parseDesktopDeepLinkScheme('', true)).toBeNull();
@@ -138,6 +139,15 @@ describe('buildDesktopCallbackDeepLink', () => {
 			const deepLink = buildDesktopCallbackDeepLink(url, provider, 'myapp');
 			expect(deepLink).toBe(`myapp://auth/callback/${provider}?state=rawState123&code=auth-code-1`);
 		}
+	});
+
+	it('forwards the RFC 9207 issuer together with the code', () => {
+		const url = new URL(
+			`${APP_ORIGIN}/api/auth/callback/google?state=${DESKTOP_OAUTH_STATE_PREFIX}rawState123&code=c1&iss=${encodeURIComponent('https://accounts.google.com')}`
+		);
+		expect(buildDesktopCallbackDeepLink(url, 'google', 'myapp')).toBe(
+			'myapp://auth/callback/google?state=rawState123&code=c1&iss=https%3A%2F%2Faccounts.google.com'
+		);
 	});
 
 	it('forwards IdP error callbacks back to the desktop window when state is tagged', () => {
@@ -246,10 +256,45 @@ describe('renderDesktopCallbackBridgeResponse', () => {
 
 		const html = await secured.text();
 		expect(html).not.toContain('<script');
-		expect(html).toContain(
-			'<meta http-equiv="refresh" content="0;url=myapp://auth/callback/microsoft?state=abc&amp;code=123" />'
-		);
 		expect(html).toContain('href="myapp://auth/callback/microsoft?state=abc&amp;code=123"');
+	});
+
+	it('leaves the browser only on an explicit click, never by itself', async () => {
+		const deepLink = 'myapp://auth/callback/google?state=abc&code=123';
+		const html = await renderDesktopCallbackBridgeResponse(deepLink).text();
+
+		// No automatic forward: the person confirms that they started this sign-in.
+		expect(html.toLowerCase()).not.toContain('http-equiv="refresh"');
+		expect(html).not.toMatch(/<meta[^>]+refresh/i);
+		expect(html).not.toMatch(/<(script|iframe|form|object|embed)\b/i);
+		expect(html).not.toMatch(/\son[a-z]+\s*=/i);
+		// The deep link appears exactly once, as the target of the confirmation button.
+		expect(html.split('myapp://').length - 1).toBe(1);
+		expect(html).toContain(
+			'<a class="btn" href="myapp://auth/callback/google?state=abc&amp;code=123">'
+		);
+		expect(html).toContain('Continue only if you started this sign-in from the desktop app');
+	});
+});
+
+describe('describeIgnoredDesktopDeepLinkScheme', () => {
+	it('is silent for an unset or usable scheme and explains an ignored value', () => {
+		for (const fine of [undefined, '', '   ', 'myapp', ' My-App ']) {
+			expect(describeIgnoredDesktopDeepLinkScheme(fine)).toBeNull();
+		}
+		for (const ignored of [
+			'your-app-scheme',
+			'CHANGE_ME',
+			'https',
+			'javascript',
+			'a',
+			'my_app',
+			'1app'
+		]) {
+			const warning = describeIgnoredDesktopDeepLinkScheme(ignored);
+			expect(warning, ignored).toContain('DESKTOP_DEEP_LINK_SCHEME');
+			expect(warning, ignored).toContain('disabled');
+		}
 	});
 });
 
@@ -326,6 +371,29 @@ describe('desktop OAuth end-to-end stateless handoff', () => {
 		//    the WebView (which carries the original WebView oauth_state cookie).
 		const parsedDeepLink = new URL(deepLink as string);
 		const webViewCallbackUrl = `${APP_ORIGIN}/api/auth/callback/google${parsedDeepLink.search}`;
+
+		// The handed-off response is worthless to a client that did not start this flow: without the
+		// WebView's state cookie, and with the state cookie of another sign-in, the callback fails
+		// before the code is exchanged and no session is issued.
+		const otherStartRes = await auth.handler(
+			new Request(`${APP_ORIGIN}/api/auth/sign-in/social`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', origin: APP_ORIGIN },
+				body: JSON.stringify({ provider: 'google', callbackURL: '/', errorCallbackURL: '/login' })
+			})
+		);
+		for (const foreignCookies of ['', cookieHeader(otherStartRes)]) {
+			const rejected = await auth.handler(
+				new Request(webViewCallbackUrl, {
+					headers: foreignCookies ? { cookie: foreignCookies } : {}
+				})
+			);
+			expect(rejected.status).toBe(302);
+			expect(rejected.headers.get('location')).toContain('error=');
+			expect(rejected.headers.get('location')).not.toBe('/');
+			expect(rejected.headers.getSetCookie().join(';')).not.toContain('session_token=');
+		}
+		expect(fetch).not.toHaveBeenCalled();
 		const finishRes = await auth.handler(
 			new Request(webViewCallbackUrl, {
 				headers: { cookie: webViewCookies }

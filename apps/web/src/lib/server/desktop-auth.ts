@@ -5,10 +5,21 @@
  * cookie (and PKCE verifier) to the WebView. Tauri intercepts navigation to the identity provider,
  * prefixes the `state` query parameter with `DESKTOP_OAUTH_STATE_PREFIX`, and opens the URL in the
  * OS default browser. When the IdP redirects the OS browser back to `/api/auth/callback/<provider>`,
- * this module detects the prefix, strips it, and renders a script-free HTML handoff page targeting
- * `<scheme>://auth/callback/<provider>?...`. Tauri receives the deep link and navigates the WebView
- * to `/api/auth/callback/<provider>?...` (with the unwrapped `state`), where Better Auth verifies
- * the WebView's own state cookie, exchanges the code, and sets the session cookie on the WebView.
+ * this module detects the prefix, strips it, and renders a script-free HTML handoff page whose
+ * button targets `<scheme>://auth/callback/<provider>?...`. Tauri receives the deep link and
+ * navigates the WebView to `/api/auth/callback/<provider>?...` (with the unwrapped `state`), where
+ * Better Auth verifies the WebView's own state cookie, exchanges the code, and sets the session
+ * cookie on the WebView.
+ *
+ * Trust model: the prefix is not a secret, so any authorization response can be made to reach this
+ * bridge, and the bridge cannot tell which client started the flow. A custom URL scheme is also not
+ * owned by one application: the operating system hands the deep link to whichever application
+ * registered the scheme. The authorization code is only redeemable together with the state cookie of
+ * the client that started the flow, which protects a sign-in the desktop shell started. It does not
+ * protect a person who is led to this page by a flow they did not start. The page therefore never
+ * forwards by itself: it asks the person to confirm that they started the sign-in from the desktop
+ * app, and only an explicit click leaves the browser. Keep the bridge disabled (unset
+ * `DESKTOP_DEEP_LINK_SCHEME` in production) on deployments that do not ship the desktop app.
  */
 
 export const DESKTOP_OAUTH_STATE_PREFIX = 'arat-desktop.';
@@ -37,7 +48,9 @@ const DISALLOWED_SCHEMES = new Set([
 
 const SUPPORTED_DESKTOP_PROVIDERS = new Set(['google', 'cognito', 'microsoft']);
 
-const FORWARDED_CALLBACK_PARAMS = ['code', 'error', 'error_description'] as const;
+// `iss` (RFC 9207) travels with the code so the WebView callback receives the same query as a direct
+// web callback. Better Auth compares it only for providers that declare a top-level `issuer`.
+const FORWARDED_CALLBACK_PARAMS = ['code', 'error', 'error_description', 'iss'] as const;
 
 export const DESKTOP_BRIDGE_CSP =
 	"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -45,8 +58,9 @@ export const DESKTOP_BRIDGE_CSP =
 /**
  * Validates `DESKTOP_DEEP_LINK_SCHEME`.
  *
- * - In development (`isProduction === false`), an unset value defaults to `agentreadyapp` so local
- *   desktop testing works out of the box with `apps/desktop`'s debug defaults.
+ * - In development (`isProduction === false`), an unset value defaults to
+ *   `DEFAULT_DEV_DESKTOP_DEEP_LINK_SCHEME`, the scheme `apps/desktop` registers (`init --name`
+ *   rewrites both), so local desktop testing works out of the box.
  * - In production (`isProduction === true`), an unset value disables the bridge (`null`) so
  *   web-only deployments expose no custom-scheme handoff surface and never target the template's
  *   placeholder scheme by accident.
@@ -69,6 +83,21 @@ export function parseDesktopDeepLinkScheme(
 	}
 
 	return trimmed;
+}
+
+/**
+ * Returns a warning when `DESKTOP_DEEP_LINK_SCHEME` is set to a value that `parseDesktopDeepLinkScheme`
+ * rejects (a placeholder, a web or dangerous scheme, or an invalid URI scheme). Such a value disables
+ * the bridge even in development, and the only visible symptom is a `state_mismatch` sign-in error in
+ * the OS browser (the desktop app never receives the deep link), so the server logs this once at
+ * startup. Returns `null` when unset or valid.
+ */
+export function describeIgnoredDesktopDeepLinkScheme(raw: string | undefined): string | null {
+	const trimmed = raw?.trim() ?? '';
+	if (trimmed.length === 0 || parseDesktopDeepLinkScheme(trimmed, true) !== null) {
+		return null;
+	}
+	return 'DESKTOP_DEEP_LINK_SCHEME is set to a value that is not a usable custom URL scheme, so the desktop sign-in handoff is disabled. Use the scheme registered by the desktop app (lowercase letters, digits, "+", "." or "-", starting with a letter).';
 }
 
 /**
@@ -144,7 +173,8 @@ function escapeHtml(value: string): string {
 
 /**
  * Renders a minimal, script-free HTML handoff page that hands the OAuth callback back to the
- * desktop shell via `<meta http-equiv="refresh">` and an explicit fallback button.
+ * desktop shell when the person selects the button. There is deliberately no automatic redirect
+ * (`<meta http-equiv="refresh">` or script): see the trust model at the top of this module.
  */
 export function renderDesktopCallbackBridgeResponse(deepLinkUrl: string): Response {
 	const escapedUrl = escapeHtml(deepLinkUrl);
@@ -154,8 +184,7 @@ export function renderDesktopCallbackBridgeResponse(deepLinkUrl: string): Respon
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<meta name="referrer" content="no-referrer" />
-	<meta http-equiv="refresh" content="0;url=${escapedUrl}" />
-	<title>Returning to Desktop App</title>
+	<title>Finish signing in to the desktop app</title>
 	<style>
 		:root { color-scheme: light dark; }
 		body {
@@ -178,6 +207,7 @@ export function renderDesktopCallbackBridgeResponse(deepLinkUrl: string): Respon
 		}
 		h1 { margin: 0 0 0.75rem; font-size: 1.25rem; }
 		p { margin: 0 0 1.25rem; line-height: 1.5; opacity: 0.85; font-size: 0.95rem; }
+		p.secondary { margin: 1rem 0 0; }
 		.btn {
 			display: inline-block;
 			padding: 0.65rem 1.25rem;
@@ -198,9 +228,10 @@ export function renderDesktopCallbackBridgeResponse(deepLinkUrl: string): Respon
 </head>
 <body>
 	<main>
-		<h1>Returning to Desktop App</h1>
-		<p>Allow your browser to open the desktop app to finish signing in. You can close this tab once the app opens.</p>
+		<h1>Finish signing in to the desktop app</h1>
+		<p>Continue only if you started this sign-in from the desktop app on this device. You can close this tab once the app opens.</p>
 		<a class="btn" href="${escapedUrl}">Open Desktop App</a>
+		<p class="secondary">If you did not start it, close this tab.</p>
 		<a class="secondary" href="/login">Return to web sign-in</a>
 	</main>
 </body>

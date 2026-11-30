@@ -161,8 +161,35 @@ describe('hooks.server handle', () => {
 		expect(html).toContain('myapp://auth/callback/microsoft?state=rawState123&amp;code=auth-code');
 		expect(html).not.toContain('session_state');
 		expect(html).not.toContain('<script');
+		expect(html).not.toMatch(/<meta[^>]+refresh/i);
 		expect(svelteKitHandlerMock).not.toHaveBeenCalled();
 		expect(getAuthMock).not.toHaveBeenCalled();
+
+		// The bridge sits behind the auth path allowlist: a tagged callback for a provider that is not
+		// configured is still 404, not a handoff page.
+		const unconfigured = await handle({
+			event: makeEvent(
+				'/api/auth/callback/google?code=auth-code&state=arat-desktop.rawState123'
+			) as unknown as Parameters<Handle>[0]['event'],
+			resolve
+		});
+		expect(unconfigured.status).toBe(404);
+		expect(await unconfigured.text()).not.toContain('myapp://');
+		expect(svelteKitHandlerMock).not.toHaveBeenCalled();
+
+		// Only GET callbacks are bridged.
+		const postPath = '/api/auth/callback/microsoft?code=auth-code&state=arat-desktop.rawState123';
+		const posted = await handle({
+			event: {
+				...makeEvent(postPath),
+				request: new Request(`http://localhost:5173${postPath}`, { method: 'POST' })
+			} as unknown as Parameters<Handle>[0]['event'],
+			resolve
+		});
+		expect(posted.headers.get('content-type') ?? '').not.toContain('text/html');
+		expect(posted.headers.get('content-security-policy') ?? '').not.toContain("default-src 'none'");
+		expect(svelteKitHandlerMock).toHaveBeenCalledTimes(1);
+		svelteKitHandlerMock.mockClear();
 
 		// Unprefixed regular browser callback still delegates to Better Auth.
 		const regular = await handle({
@@ -465,5 +492,23 @@ describe('hooks.server handle', () => {
 			);
 		});
 		expect(() => init()).toThrow(/ENABLE_MOCK_SCREENS/);
+	});
+
+	it('logs an ignored DESKTOP_DEEP_LINK_SCHEME once at startup without stopping the server', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			getServerConfigMock.mockReturnValue(makeConfig());
+			await init();
+			expect(warn).not.toHaveBeenCalled();
+
+			getServerConfigMock.mockReturnValue(
+				makeConfig({ desktopDeepLinkSchemeWarning: 'DESKTOP_DEEP_LINK_SCHEME is ignored.' })
+			);
+			await init();
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(warn).toHaveBeenCalledWith('[auth] DESKTOP_DEEP_LINK_SCHEME is ignored.');
+		} finally {
+			warn.mockRestore();
+		}
 	});
 });
