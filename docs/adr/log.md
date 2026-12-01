@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-02
+* **Creation**: Authored [ADR-0007: Standalone Local Desktop Architecture (Tauri v2 + SvelteKit Static SPA + Bundled SQLite)](0007-desktop-local-architecture.md) (`draft` / `proposed`) along with its synchronized Japanese mirror ([docs/ja/adr/0007-desktop-local-architecture.md](../ja/adr/0007-desktop-local-architecture.md)), and registered them in [index.md](index.md) ([Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226)).
+
 ## 2026-12-01
 * **Update**: Migrated AWS Light Lambda runtimes (`WebFunction` and `db-job`) from `nodejs24.x` to `nodejs26.x` (ARM64) across [ADR-0003: Light Architecture Design (AWS)](0003-aws-light-architecture.md), [ADR-0004: Standard Architecture Design (AWS)](0004-aws-standard-architecture.md), [index.md](index.md), their synchronized Japanese mirrors, and the AWS Light architecture diagram ([Issue #211](https://github.com/theta-mynd/agent-ready-app-template/issues/211)).
 * **Update**: Updated [ADR-0004: Standard Architecture Design (AWS)](0004-aws-standard-architecture.md) and its synchronized Japanese mirror ([docs/ja/adr/0004-aws-standard-architecture.md](../ja/adr/0004-aws-standard-architecture.md)) to list all three Cognito App Client callback paths (`/api/auth/callback/cognito`, `/account/passkey`, `/account/passkey/callback`) aligned for passkey management ([Issue #185](https://github.com/theta-mynd/agent-ready-app-template/issues/185)).
