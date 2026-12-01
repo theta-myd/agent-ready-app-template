@@ -661,7 +661,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 			}
 			const webReadme = readFileSync(join(tempRoot, 'apps/web/README.md'), 'utf8');
 			expect(webReadme).toContain('# 1. Start local PostgreSQL 18 (local Aurora DSQL substitute)');
-			expect(webReadme).toContain('bun run db:migrate:local');
+			// The rewritten "Light Mode" steps (not only the AWS Light subsection) include the migration.
+			expect(webReadme).toContain(
+				'# 3. Install dependencies, apply local schema migrations, and run the dev server\nbun install\nbun run db:migrate:local\nbun run --bun dev'
+			);
 			expect(webReadme).not.toContain('# 1. Start the local Firestore Emulator');
 
 			const envExample = readFileSync(join(tempRoot, 'apps/web/.env.example'), 'utf8');

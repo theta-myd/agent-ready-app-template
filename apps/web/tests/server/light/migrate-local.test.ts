@@ -1,8 +1,9 @@
 import type { Sql } from 'postgres';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LIGHT_MIGRATIONS } from '../../../lambda/migrate.js';
 import {
 	ALLOWED_LOCAL_MIGRATION_HOSTS,
+	connectLocalPostgres,
 	resolveLocalMigrationConfig,
 	runLocalMigrations
 } from '../../../scripts/migrate-local.js';
@@ -89,10 +90,12 @@ describe('AWS Light local migration config guardrails', () => {
 				DATABASE_URL: validLocalUrl
 			})
 		).toEqual({
-			databaseUrl: validLocalUrl,
 			hostname: 'localhost',
 			port: 5432,
-			database: 'postgres'
+			database: 'postgres',
+			username: 'postgres',
+			password: 'local-dev-postgres-password',
+			ssl: false
 		});
 	});
 
@@ -129,10 +132,12 @@ describe('AWS Light local migration config guardrails', () => {
 				DATABASE_URL: 'postgres://postgres:pw@127.0.0.1:55433/postgres'
 			})
 		).toEqual({
-			databaseUrl: 'postgres://postgres:pw@127.0.0.1:55433/postgres',
 			hostname: '127.0.0.1',
 			port: 55433,
-			database: 'postgres'
+			database: 'postgres',
+			username: 'postgres',
+			password: 'pw',
+			ssl: false
 		});
 
 		expect(
@@ -175,6 +180,61 @@ describe('AWS Light local migration config guardrails', () => {
 			})
 		).toThrow('Refusing to run db:migrate:local against non-local host "10.0.0.5"');
 	});
+
+	it('refuses query parameters that would retarget the connection', () => {
+		for (const [param, value] of [
+			['host', 'db.remote.example'],
+			['hostaddr', '203.0.113.10'],
+			['port', '6543']
+		]) {
+			expect(() =>
+				resolveLocalMigrationConfig({
+					DATABASE_AUTH: 'local',
+					DATABASE_URL: `postgres://postgres:pw@localhost:5432/postgres?${param}=${value}`
+				})
+			).toThrow(`DATABASE_URL must not set "${param}" as query parameters`);
+		}
+	});
+
+	it('maps sslmode to the driver option and refuses unsupported modes', () => {
+		const withSslmode = (sslmode: string) =>
+			resolveLocalMigrationConfig({
+				DATABASE_AUTH: 'local',
+				DATABASE_URL: `postgres://postgres:pw@localhost:5432/postgres?sslmode=${sslmode}`
+			});
+
+		expect(withSslmode('disable').ssl).toBe(false);
+		expect(withSslmode('require').ssl).toBe('require');
+		expect(withSslmode('verify-full').ssl).toBe('verify-full');
+		expect(() => withSslmode('verify-ca')).toThrow('Unsupported sslmode "verify-ca"');
+	});
+
+	it('hands the driver only the validated target, whatever else the URL or PG* env says', async () => {
+		vi.stubEnv('PGHOST', 'db.remote.example');
+		vi.stubEnv('PGPORT', '6543');
+		vi.stubEnv('PGDATABASE', 'other');
+		try {
+			// The URL fragment is not part of the validated authority, so it must never reach the driver.
+			const config = resolveLocalMigrationConfig({
+				DATABASE_AUTH: 'local',
+				DATABASE_URL: 'postgres://postgres:pw@localhost:55433/appdb#@db.remote.example:5432/x'
+			});
+			expect(config).toMatchObject({ hostname: 'localhost', port: 55433, database: 'appdb' });
+
+			const sql = connectLocalPostgres(config);
+			try {
+				expect(sql.options.host).toEqual(['localhost']);
+				expect(sql.options.port).toEqual([55433]);
+				expect(sql.options.database).toBe('appdb');
+				expect(sql.options.user).toBe('postgres');
+				expect(sql.options.ssl).toBe(false);
+			} finally {
+				await sql.end({ timeout: 0 });
+			}
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
 });
 
 describe('runLocalMigrations', () => {
@@ -182,6 +242,39 @@ describe('runLocalMigrations', () => {
 		DATABASE_AUTH: 'local',
 		DATABASE_URL: 'postgres://postgres:local-dev-postgres-password@127.0.0.1:5432/postgres'
 	};
+
+	it('validates the target before connecting and never connects when the guardrails refuse', async () => {
+		const connect = vi.fn();
+
+		for (const env of [
+			{ DATABASE_URL: localEnv.DATABASE_URL },
+			{ DATABASE_AUTH: 'local', DATABASE_URL: 'postgres://postgres:pw@10.0.0.5:5432/postgres' },
+			{
+				DATABASE_AUTH: 'local',
+				DATABASE_URL: 'postgres://postgres:pw@localhost:5432/postgres?host=db.remote.example'
+			}
+		]) {
+			await expect(runLocalMigrations({ env, connect, log: () => {} })).rejects.toThrow();
+		}
+		expect(connect).not.toHaveBeenCalled();
+	});
+
+	it('passes the validated target (not the raw URL) to the connection factory', async () => {
+		const mock = createMockSql(() => []);
+		const connect = vi.fn(() => mock.sql);
+
+		await runLocalMigrations({ env: localEnv, connect, migrations: [], log: () => {} });
+
+		expect(connect).toHaveBeenCalledExactlyOnceWith({
+			hostname: '127.0.0.1',
+			port: 5432,
+			database: 'postgres',
+			username: 'postgres',
+			password: 'local-dev-postgres-password',
+			ssl: false
+		});
+		expect(mock.endCalls).toEqual([{ timeout: 5 }]);
+	});
 
 	it('applies LIGHT_MIGRATIONS with the postgres dialect and closes the connection', async () => {
 		let tableCreated = false;

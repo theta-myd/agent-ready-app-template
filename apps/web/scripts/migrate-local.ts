@@ -35,16 +35,33 @@ const CONNECTION_ERROR_CODES = new Set([
 	'57P03'
 ]);
 
+/** `sslmode` values the driver accepts; anything else is refused instead of being guessed. */
+const SUPPORTED_SSL_MODES = ['require', 'allow', 'prefer', 'verify-full'] as const;
+type LocalMigrationSsl = false | (typeof SUPPORTED_SSL_MODES)[number];
+
+/**
+ * Query parameters the driver would read as a connection target. They are refused so the host and
+ * port that pass the local allowlist are the only ones the migration can ever connect to.
+ */
+const TARGET_OVERRIDE_PARAMS = ['host', 'hostaddr', 'port'] as const;
+
+/**
+ * Validated connection target. The driver is given these fields (never the raw `DATABASE_URL`), so
+ * what the guardrails checked is exactly what gets connected to, regardless of how the driver
+ * itself would parse the URL or which `PG*` environment variables are set.
+ */
 export interface LocalMigrationConfig {
-	readonly databaseUrl: string;
 	readonly hostname: string;
 	readonly port: number;
 	readonly database: string;
+	readonly username: string;
+	readonly password: string;
+	readonly ssl: LocalMigrationSsl;
 }
 
 export interface RunLocalMigrationsDeps {
 	readonly env?: Record<string, string | undefined>;
-	readonly connect?: (databaseUrl: string) => Sql;
+	readonly connect?: (config: LocalMigrationConfig) => Sql;
 	readonly migrations?: readonly MigrationDefinition[];
 	readonly log?: (message: string) => void;
 }
@@ -124,6 +141,16 @@ export function resolveLocalMigrationConfig(
 	}
 
 	const parsed = parseDsqlConnectionUrl(databaseUrl);
+	const overrides = TARGET_OVERRIDE_PARAMS.filter((name) =>
+		new URL(databaseUrl).searchParams.has(name)
+	);
+	if (overrides.length > 0) {
+		throw new Error(
+			`DATABASE_URL must not set ${overrides.map((name) => `"${name}"`).join(', ')} as query ` +
+				'parameters for db:migrate:local. Put the local host and port in the URL itself ' +
+				'(e.g. postgres://postgres:<password>@localhost:5432/postgres).'
+		);
+	}
 	const normalizedHost = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
 	if (
 		!normalizedHost ||
@@ -136,12 +163,40 @@ export function resolveLocalMigrationConfig(
 		);
 	}
 
+	const sslmode = parsed.sslmode ?? 'disable';
+	if (sslmode !== 'disable' && !(SUPPORTED_SSL_MODES as readonly string[]).includes(sslmode)) {
+		throw new Error(
+			`Unsupported sslmode "${sslmode}" for db:migrate:local. ` +
+				`Use one of: disable, ${SUPPORTED_SSL_MODES.join(', ')}.`
+		);
+	}
+
 	return {
-		databaseUrl,
 		hostname: normalizedHost,
 		port: parsed.port,
-		database: parsed.database
+		database: parsed.database,
+		username: parsed.username,
+		password: parsed.password,
+		ssl: sslmode === 'disable' ? false : (sslmode as LocalMigrationSsl)
 	};
+}
+
+/**
+ * Opens the (lazy) driver client for a validated local target. Every connection field is passed
+ * explicitly so neither URL parsing differences nor `PGHOST` / `PGPORT` / `PGDATABASE` can redirect it.
+ */
+export function connectLocalPostgres(config: LocalMigrationConfig): Sql {
+	return postgres({
+		host: config.hostname,
+		port: config.port,
+		database: config.database,
+		username: config.username || undefined,
+		password: config.password || undefined,
+		ssl: config.ssl,
+		max: 1,
+		connect_timeout: 10,
+		onnotice: () => {}
+	});
 }
 
 /**
@@ -153,15 +208,7 @@ export async function runLocalMigrations(
 ): Promise<MigrateResult> {
 	const log = deps.log ?? console.log;
 	const config = resolveLocalMigrationConfig(deps.env ?? process.env);
-	const connect =
-		deps.connect ??
-		((url: string) =>
-			postgres(url, {
-				max: 1,
-				connect_timeout: 10,
-				onnotice: () => {}
-			}));
-	const sql = connect(config.databaseUrl);
+	const sql = (deps.connect ?? connectLocalPostgres)(config);
 
 	try {
 		const result = await migrateStatements(sql, {
