@@ -1293,6 +1293,94 @@ describe('scripts/init end-to-end repository transformations', () => {
 	}, 30_000);
 });
 
+describe('scripts/init regenerated CI workflows keep commit-SHA action pins', () => {
+	const WORKFLOWS_DIR = '.github/workflows';
+	const REGENERATED_WORKFLOW = {
+		gcp: 'terraform-validate.yml',
+		aws: 'aws-cdk-ci.yml',
+		azure: 'azure-bicep-ci.yml'
+	} as const;
+
+	/** `uses:` values as written, including the trailing `# version` comment. */
+	function usesLines(path: string): string[] {
+		return readFileSync(path, 'utf8')
+			.split(/\r?\n/)
+			.map((line) => /^\s*(?:-\s+)?uses:\s*(.+?)\s*$/.exec(line)?.[1])
+			.filter((value): value is string => value !== undefined);
+	}
+
+	function expectAllWorkflowsPinned(root: string): void {
+		const dir = join(root, WORKFLOWS_DIR);
+		for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+			for (const value of usesLines(join(dir, file))) {
+				if (value.startsWith('./')) continue;
+				expect(`${file}: ${value}`).toMatch(/^[^:]+: [^\s@]+@[0-9a-f]{40}( #.*)?$/);
+			}
+		}
+	}
+
+	it('carries the pins of the workflow it replaces for every cloud and variant', () => {
+		for (const cloud of ['gcp', 'aws', 'azure'] as const) {
+			const file = REGENERATED_WORKFLOW[cloud];
+			const templateUses = new Set(usesLines(join(REPO_ROOT, WORKFLOWS_DIR, file)));
+			expect(templateUses.size).toBeGreaterThan(0);
+
+			for (const variant of ['light', 'standard'] as const) {
+				const tempRoot = createTempRepoCopy();
+				try {
+					runInit({ variant, cloud, dryRun: false, yes: true, rootDir: tempRoot });
+
+					const generatedUses = usesLines(join(tempRoot, WORKFLOWS_DIR, file));
+					expect(generatedUses.length).toBeGreaterThan(0);
+					for (const value of generatedUses) {
+						expect(templateUses.has(value)).toBe(true);
+					}
+					expectAllWorkflowsPinned(tempRoot);
+				} finally {
+					rmSync(tempRoot, { recursive: true, force: true });
+				}
+			}
+		}
+	}, 180_000);
+
+	it('reuses a ref that was bumped in the existing workflow instead of a hard-coded one', () => {
+		const tempRoot = createTempRepoCopy();
+		try {
+			const workflowPath = join(tempRoot, WORKFLOWS_DIR, REGENERATED_WORKFLOW.aws);
+			const bumpedCheckout = `actions/checkout@${'a'.repeat(40)} # v99.0.0`;
+			const original = readFileSync(workflowPath, 'utf8');
+			const bumped = original.replace(/actions\/checkout@[0-9a-f]{40} # v[0-9.]+/g, bumpedCheckout);
+			expect(bumped).not.toBe(original);
+			writeFileSync(workflowPath, bumped, 'utf8');
+
+			runInit({ variant: 'light', cloud: 'aws', dryRun: false, yes: true, rootDir: tempRoot });
+
+			const generatedUses = usesLines(workflowPath);
+			expect(generatedUses).toContain(bumpedCheckout);
+			expect(generatedUses.filter((value) => value.startsWith('actions/checkout@'))).toEqual([
+				bumpedCheckout
+			]);
+		} finally {
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it('falls back to commit-SHA pins when the workflow it regenerates is missing', () => {
+		const tempRoot = createTempRepoCopy();
+		try {
+			const workflowPath = join(tempRoot, WORKFLOWS_DIR, REGENERATED_WORKFLOW.gcp);
+			rmSync(workflowPath);
+
+			runInit({ variant: 'light', cloud: 'gcp', dryRun: false, yes: true, rootDir: tempRoot });
+
+			expect(usesLines(workflowPath).length).toBeGreaterThan(0);
+			expectAllWorkflowsPinned(tempRoot);
+		} finally {
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
+	}, 60_000);
+});
+
 describe('syncWebLockfile', () => {
 	it('skips when package.json or bun.lock is missing', () => {
 		const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-lock-skip-')));

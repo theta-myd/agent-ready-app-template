@@ -1281,9 +1281,49 @@ volumes:
 `;
 }
 
+/**
+ * Last-resort action refs for the CI workflows this script regenerates. They are used only when
+ * the workflow being replaced is absent from the target root; otherwise the `uses:` lines already
+ * in that workflow are carried over (see `readWorkflowActionRefs`), so the commit-SHA pins that
+ * Dependabot maintains in `.github/workflows/*.yml` are the single source of truth.
+ */
+const FALLBACK_WORKFLOW_ACTION_REFS = {
+	'actions/checkout': 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
+	'hashicorp/setup-terraform':
+		'hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1',
+	'oven-sh/setup-bun': 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0'
+} as const;
+
+type RegeneratedWorkflowAction = keyof typeof FALLBACK_WORKFLOW_ACTION_REFS;
+type WorkflowActionRefs = (action: RegeneratedWorkflowAction) => string;
+
+/** Matches a workflow `uses: owner/repo@ref  # comment` line (step or job level). */
+const WORKFLOW_USES_LINE = /^\s*(?:-\s+)?uses:\s*["']?([^\s"'#@]+)@([^\s"'#]+)["']?\s*(#.*)?$/;
+
+/**
+ * Reads the `uses:` value (`owner/repo@ref`, plus its trailing `# version` comment) of each action
+ * from an existing workflow so a regenerated workflow keeps exactly the refs it replaces instead of
+ * silently reverting commit-SHA pins to mutable tags.
+ */
+export function readWorkflowActionRefs(workflowPath: string): WorkflowActionRefs {
+	const found = new Map<string, string>();
+	if (existsSync(workflowPath)) {
+		for (const line of readFileSync(workflowPath, 'utf8').split(/\r?\n/)) {
+			const match = WORKFLOW_USES_LINE.exec(line);
+			if (!match) continue;
+			const [, action, ref, comment] = match;
+			if (!found.has(action)) {
+				found.set(action, `${action}@${ref}${comment ? ` ${comment.trimEnd()}` : ''}`);
+			}
+		}
+	}
+	return (action) => found.get(action) ?? FALLBACK_WORKFLOW_ACTION_REFS[action];
+}
+
 function singleTerraformValidateWorkflow(
 	cloud: CloudProvider,
-	variant: ArchitectureVariant
+	variant: ArchitectureVariant,
+	actionRef: WorkflowActionRefs
 ): string {
 	const cloudLabel = cloud.toUpperCase();
 	const variantLabel = variant === 'standard' ? 'Standard' : 'Light';
@@ -1313,10 +1353,10 @@ jobs:
         working-directory: infra
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: ${actionRef('actions/checkout')}
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v4
+        uses: ${actionRef('hashicorp/setup-terraform')}
 
       - name: Terraform Format Check
         run: terraform fmt -check -recursive
@@ -1329,7 +1369,10 @@ jobs:
 `;
 }
 
-function singleAwsCdkCiWorkflow(variant: ArchitectureVariant): string {
+function singleAwsCdkCiWorkflow(
+	variant: ArchitectureVariant,
+	actionRef: WorkflowActionRefs
+): string {
 	const variantLabel = variant === 'standard' ? 'Standard' : 'Light';
 	const prodSynthCmd =
 		variant === 'standard'
@@ -1365,10 +1408,10 @@ jobs:
         working-directory: infra
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: ${actionRef('actions/checkout')}
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: ${actionRef('oven-sh/setup-bun')}
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -1394,7 +1437,10 @@ jobs:
 `;
 }
 
-function singleAzureBicepCiWorkflow(variant: ArchitectureVariant): string {
+function singleAzureBicepCiWorkflow(
+	variant: ArchitectureVariant,
+	actionRef: WorkflowActionRefs
+): string {
 	const variantLabel = variant === 'standard' ? 'Standard' : 'Light';
 	return `name: Azure Bicep CI
 
@@ -1423,7 +1469,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: ${actionRef('actions/checkout')}
 
       - name: Ensure Bicep CLI is Installed
         run: |
@@ -1691,6 +1737,10 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 	const tfValidatePath = join(root, '.github/workflows/terraform-validate.yml');
 	const awsCdkCiPath = join(root, '.github/workflows/aws-cdk-ci.yml');
 	const azureBicepCiPath = join(root, '.github/workflows/azure-bicep-ci.yml');
+	// Capture the refs of the workflows that get regenerated below before anything is rewritten.
+	const tfValidateActionRef = readWorkflowActionRefs(tfValidatePath);
+	const awsCdkCiActionRef = readWorkflowActionRefs(awsCdkCiPath);
+	const azureBicepCiActionRef = readWorkflowActionRefs(azureBicepCiPath);
 	const dependabotPath = join(root, '.github/dependabot.yml');
 	const infraRoot = join(root, 'infra');
 	const selectedInfraSource = join(infraRoot, options.cloud, options.variant);
@@ -1918,7 +1968,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addWrite(
 				'.github/workflows/aws-cdk-ci.yml',
 				'Simplify AWS CDK CI workflow to validate promoted infra/',
-				() => writeTextFile(awsCdkCiPath, singleAwsCdkCiWorkflow('standard'))
+				() => writeTextFile(awsCdkCiPath, singleAwsCdkCiWorkflow('standard', awsCdkCiActionRef))
 			);
 		} else if (options.cloud === 'azure') {
 			addDelete(
@@ -1953,7 +2003,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addWrite(
 				'.github/workflows/azure-bicep-ci.yml',
 				'Simplify Azure Bicep CI workflow to validate promoted infra/',
-				() => writeTextFile(azureBicepCiPath, singleAzureBicepCiWorkflow('standard'))
+				() => writeTextFile(azureBicepCiPath, singleAzureBicepCiWorkflow('standard', azureBicepCiActionRef))
 			);
 		} else {
 			addDelete('.github/workflows/deploy-gcp.yml', 'Remove Light-only GCP deploy workflow');
@@ -1989,7 +2039,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				'.github/workflows/terraform-validate.yml',
 				'Simplify Terraform CI workflow to validate infra',
 				() =>
-					writeTextFile(tfValidatePath, singleTerraformValidateWorkflow(options.cloud, 'standard'))
+					writeTextFile(tfValidatePath, singleTerraformValidateWorkflow(options.cloud, 'standard', tfValidateActionRef))
 			);
 		}
 	} else {
@@ -2300,7 +2350,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addWrite(
 				'.github/workflows/aws-cdk-ci.yml',
 				'Simplify AWS CDK CI workflow to validate promoted infra/',
-				() => writeTextFile(awsCdkCiPath, singleAwsCdkCiWorkflow('light'))
+				() => writeTextFile(awsCdkCiPath, singleAwsCdkCiWorkflow('light', awsCdkCiActionRef))
 			);
 		} else if (options.cloud === 'azure') {
 			addDelete(
@@ -2338,7 +2388,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addWrite(
 				'.github/workflows/azure-bicep-ci.yml',
 				'Simplify Azure Bicep CI workflow to validate promoted infra/',
-				() => writeTextFile(azureBicepCiPath, singleAzureBicepCiWorkflow('light'))
+				() => writeTextFile(azureBicepCiPath, singleAzureBicepCiWorkflow('light', azureBicepCiActionRef))
 			);
 		} else {
 			addDelete(
@@ -2376,7 +2426,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addWrite(
 				'.github/workflows/terraform-validate.yml',
 				'Simplify Terraform CI workflow to validate infra',
-				() => writeTextFile(tfValidatePath, singleTerraformValidateWorkflow(options.cloud, 'light'))
+				() => writeTextFile(tfValidatePath, singleTerraformValidateWorkflow(options.cloud, 'light', tfValidateActionRef))
 			);
 		}
 	}
