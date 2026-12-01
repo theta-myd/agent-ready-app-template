@@ -213,6 +213,31 @@ describe('route server load guards', () => {
 		await expect(
 			layoutLoad({ locals: { user }, request } as unknown as Parameters<typeof layoutLoad>[0])
 		).resolves.toMatchObject({ canManagePasskeys: false });
+
+		// When the env gate is off, layout load keeps canManagePasskeys=false without touching auth,
+		// even if Cognito is configured and the subject helper would resolve a sub.
+		getAuthMock.mockClear();
+		resolveSignedInCognitoSubjectMock.mockClear();
+		resolveSignedInCognitoSubjectMock.mockResolvedValue('cognito-sub-1');
+		getServerConfigMock.mockReturnValue({
+			architectureVariant: 'light',
+			apiConfigured: false,
+			enableE2ePasswordAuth: false,
+			googleOAuthConfigured: false,
+			cognitoConfigured: true,
+			cognitoPasskeyManagementEnabled: false,
+			cognitoClientId: 'cid',
+			cognitoClientSecret: 'csec',
+			cognitoDomain: 'auth.example.com',
+			cognitoRegion: 'ap-northeast-1',
+			cognitoUserPoolId: 'ap-northeast-1_Pool123',
+			microsoftConfigured: false
+		});
+		await expect(
+			layoutLoad({ locals: { user }, request } as unknown as Parameters<typeof layoutLoad>[0])
+		).resolves.toMatchObject({ canManagePasskeys: false });
+		expect(getAuthMock).not.toHaveBeenCalled();
+		expect(resolveSignedInCognitoSubjectMock).not.toHaveBeenCalled();
 	});
 
 	it('unauthorized load returns email or null', () => {

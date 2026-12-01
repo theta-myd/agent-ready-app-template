@@ -294,6 +294,25 @@ describe('cognito-passkey core helpers', () => {
 		expect(
 			sealPasskeyTokenCookie('tok-3', nowSec - 1, 'user-1', 'cognito-sub-1', config, nowSec)
 		).toBeNull();
+
+		// Oversized access tokens (e.g. many Cognito groups) fail closed instead of being silently dropped by browsers
+		const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			expect(
+				sealPasskeyTokenCookie(
+					'x'.repeat(3000),
+					nowSec + 3600,
+					'user-1',
+					'cognito-sub-1',
+					config,
+					nowSec
+				)
+			).toBeNull();
+			expect(warnSpy).toHaveBeenCalledTimes(1);
+			expect(warnSpy.mock.calls[0]?.join(' ')).not.toContain('xxxx');
+		} finally {
+			warnSpy.mockRestore();
+		}
 	});
 
 	it('validates Cognito access token claims per OIDC Core 3.1.3.7 without JWKS fetch', () => {
@@ -669,6 +688,30 @@ describe('/account/passkey routes and callback', () => {
 				setHeaders: vi.fn()
 			} as unknown as Parameters<typeof passkeyCallbackGet>[0])
 		).rejects.toMatchObject({ status: 404 });
+
+		// All four form actions also return 404 when the gate is off or Cognito sub is unresolved
+		const actionNames = ['authorize', 'reauthorize', 'enroll', 'delete'] as const;
+		for (const scenario of ['gate-off', 'no-sub'] as const) {
+			if (scenario === 'gate-off') {
+				getServerConfigMock.mockReturnValue(makeConfig({ cognitoPasskeyManagementEnabled: false }));
+				resolveSignedInCognitoSubjectMock.mockResolvedValue('cognito-sub-1');
+			} else {
+				getServerConfigMock.mockReturnValue(makeConfig());
+				resolveSignedInCognitoSubjectMock.mockResolvedValue(null);
+			}
+			for (const name of actionNames) {
+				await expect(
+					passkeyActions[name]({
+						locals: { user: signedInUser },
+						request: new Request(`https://app.example.com/account/passkey?/${name}`, {
+							method: 'POST'
+						}),
+						cookies: jar.cookies
+					} as unknown as Parameters<(typeof passkeyActions)[typeof name]>[0]),
+					`${scenario}:${name}`
+				).rejects.toMatchObject({ status: 404 });
+			}
+		}
 	});
 
 	it('never redirects on GET /account/passkey and ignores spoofed ?result=success without pending cookie', async () => {
@@ -860,6 +903,63 @@ describe('/account/passkey routes and callback', () => {
 			config
 		);
 		expect(storedToken?.accessToken).toBe(validAccessToken);
+
+		// 3. Replaying the same callback state fails because the state cookie was already consumed
+		const fetchSpy = vi.fn();
+		vi.stubGlobal('fetch', fetchSpy);
+		await expect(
+			passkeyCallbackGet({
+				locals: { user: signedInUser },
+				request: new Request(
+					`https://app.example.com${PASSKEY_CALLBACK_PATH}?code=c2&state=${encodeURIComponent(stateOk)}`
+				),
+				cookies: okJar.cookies,
+				url: new URL(
+					`https://app.example.com${PASSKEY_CALLBACK_PATH}?code=c2&state=${encodeURIComponent(stateOk)}`
+				),
+				setHeaders: vi.fn()
+			} as unknown as Parameters<typeof passkeyCallbackGet>[0])
+		).rejects.toMatchObject({
+			status: 303,
+			location: `${PASSKEY_PAGE_PATH}?notice=auth_failed`
+		});
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	it('callback rejects error parameter, missing/duplicated params, and wrong state while consuming state cookie', async () => {
+		const config = makeConfig();
+		const fetchSpy = vi.fn();
+		vi.stubGlobal('fetch', fetchSpy);
+
+		const negativeQueries = [
+			'?error=access_denied&state=any',
+			'?code=only-code',
+			'?state=only-state',
+			'?code=a&code=b&state=s',
+			'?code=a&state=wrong-state'
+		];
+
+		for (const query of negativeQueries) {
+			const started = startPasskeyAuthorization(config, signedInUser.id, 'cognito-sub-1');
+			const jar = createCookieJar({
+				[getPasskeyCookieName('state', config)]: started.stateCookieValue
+			});
+			await expect(
+				passkeyCallbackGet({
+					locals: { user: signedInUser },
+					request: new Request(`https://app.example.com${PASSKEY_CALLBACK_PATH}${query}`),
+					cookies: jar.cookies,
+					url: new URL(`https://app.example.com${PASSKEY_CALLBACK_PATH}${query}`),
+					setHeaders: vi.fn()
+				} as unknown as Parameters<typeof passkeyCallbackGet>[0]),
+				query
+			).rejects.toMatchObject({
+				status: 303,
+				location: `${PASSKEY_PAGE_PATH}?notice=auth_failed`
+			});
+			expect(jar.store.has(getPasskeyCookieName('state', config)), query).toBe(false);
+		}
+		expect(fetchSpy).not.toHaveBeenCalled();
 	});
 
 	it('clears token cookie and drops back to unauthorized when ListWebAuthnCredentials returns NotAuthorizedException', async () => {

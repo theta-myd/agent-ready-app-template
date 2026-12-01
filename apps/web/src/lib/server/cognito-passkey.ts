@@ -20,6 +20,13 @@ export const PASSKEY_ENROLL_COOKIE_MAX_AGE_SECONDS = 600;
 export const PASSKEY_MAX_RESULTS_PER_PAGE = 20;
 export const PASSKEY_MAX_LIST_PAGES = 5;
 
+/**
+ * Conservative byte ceiling for the serialized `name=value` of a single passkey cookie so browsers
+ * never silently drop an oversized encrypted token cookie (RFC 6265 guarantees >= 4096 bytes per
+ * cookie including attributes).
+ */
+export const MAX_PASSKEY_COOKIE_PAIR_BYTES = 3_800;
+
 const COGNITO_HTTP_TIMEOUT_MS = 8_000;
 const AWS_REGION_PATTERN = /^[a-z]{2}(?:-[a-z]+)+-\d+$/;
 const MAX_CREDENTIAL_ID_LENGTH = 512;
@@ -422,8 +429,19 @@ export function sealPasskeyTokenCookie(
 		sub: cognitoSub,
 		exp: nowSec + maxAge
 	};
+	const cookieValue = encryptCookiePayload(payload, config.betterAuthSecret, PURPOSE_TOKEN);
+	const cookiePairBytes =
+		Buffer.byteLength(getPasskeyCookieName('token', config), 'utf8') +
+		1 +
+		Buffer.byteLength(cookieValue, 'utf8');
+	if (cookiePairBytes > MAX_PASSKEY_COOKIE_PAIR_BYTES) {
+		console.warn(
+			`[passkey] Refusing to store passkey token cookie (${cookiePairBytes} bytes exceeds ${MAX_PASSKEY_COOKIE_PAIR_BYTES}-byte limit).`
+		);
+		return null;
+	}
 	return {
-		cookieValue: encryptCookiePayload(payload, config.betterAuthSecret, PURPOSE_TOKEN),
+		cookieValue,
 		maxAge
 	};
 }
