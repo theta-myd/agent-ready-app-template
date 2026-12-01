@@ -14,6 +14,7 @@ export const variables = defineEnvVars({
 	COGNITO_DOMAIN: { schema: optionalString },
 	COGNITO_REGION: { schema: optionalString },
 	COGNITO_USER_POOL_ID: { schema: optionalString },
+	COGNITO_PASSKEY_MANAGEMENT_ENABLED: { schema: optionalString },
 	MICROSOFT_CLIENT_ID: { schema: optionalString },
 	MICROSOFT_CLIENT_SECRET: { schema: optionalString },
 	MICROSOFT_TENANT_ID: { schema: optionalString },

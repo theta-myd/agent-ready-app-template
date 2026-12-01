@@ -37,6 +37,7 @@ function makeConfig(overrides: Partial<ResolvedServerConfig> = {}): ResolvedServ
 		cognitoRegion: '',
 		cognitoUserPoolId: '',
 		cognitoConfigured: false,
+		cognitoPasskeyManagementEnabled: false,
 		microsoftClientId: '',
 		microsoftClientSecret: '',
 		microsoftTenantId: '',

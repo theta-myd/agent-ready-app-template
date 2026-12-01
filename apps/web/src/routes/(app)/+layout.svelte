@@ -13,7 +13,8 @@ let { data, children }: LayoutProps = $props();
 const pageTitles = $derived<Record<string, string>>({
 	'/': m.nav_overview(),
 	'/todos': m.nav_todo_sample(),
-	'/licenses': m.nav_user_licenses()
+	'/licenses': m.nav_user_licenses(),
+	'/account/passkey': m.nav_user_passkeys()
 });
 
 const activePathname = $derived(navigating.to?.url.pathname ?? page.url.pathname);
@@ -31,6 +32,7 @@ const currentTitle = $derived.by(() => {
 		architectureVariant={data.architectureVariant}
 		lightDatastoreProvider={data.lightDatastoreProvider}
 		activeTenant={data.activeTenant}
+		canManagePasskeys={data.canManagePasskeys}
 	/>
 	<Sidebar.Inset>
 		<header class="flex h-12 shrink-0 items-center gap-2 transition-[width,height] ease-linear">

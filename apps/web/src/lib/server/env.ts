@@ -26,6 +26,12 @@ export interface ServerConfig {
 	cognitoRegion?: string;
 	cognitoUserPoolId?: string;
 	cognitoConfigured?: boolean;
+	/**
+	 * `COGNITO_PASSKEY_MANAGEMENT_ENABLED=true`: set by AWS CDK once the Cognito App Client
+	 * permits `aws.cognito.signin.user.admin` and registers `/account/passkey` and
+	 * `/account/passkey/callback`. Defaults to `false` so apps deployed ahead of infra hide the UI.
+	 */
+	cognitoPasskeyManagementEnabled?: boolean;
 	microsoftClientId?: string;
 	microsoftClientSecret?: string;
 	microsoftTenantId?: string;
@@ -73,6 +79,7 @@ export interface ResolvedServerConfig extends ServerConfig {
 	cognitoRegion: string;
 	cognitoUserPoolId: string;
 	cognitoConfigured: boolean;
+	cognitoPasskeyManagementEnabled: boolean;
 	microsoftClientId: string;
 	microsoftClientSecret: string;
 	microsoftTenantId: string;
@@ -151,6 +158,8 @@ export function getServerConfig(
 		isNonPlaceholder(cognitoDomain, ['your-cognito']) &&
 		isNonPlaceholder(cognitoRegion, ['your-']) &&
 		isNonPlaceholder(cognitoUserPoolId, ['your-cognito']);
+	const cognitoPasskeyManagementEnabled =
+		readEnv('COGNITO_PASSKEY_MANAGEMENT_ENABLED').toLowerCase() === 'true';
 
 	const microsoftPlaceholderPrefixes = ['your-microsoft', 'your-entra', 'your-tenant'];
 	const microsoftClientId = readEnv('MICROSOFT_CLIENT_ID');
@@ -213,6 +222,7 @@ export function getServerConfig(
 		cognitoRegion,
 		cognitoUserPoolId,
 		cognitoConfigured,
+		cognitoPasskeyManagementEnabled,
 		microsoftClientId,
 		microsoftClientSecret,
 		microsoftTenantId,

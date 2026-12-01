@@ -16,6 +16,7 @@ const envMock = vi.hoisted(() => ({
 	COGNITO_DOMAIN: undefined as string | undefined,
 	COGNITO_REGION: undefined as string | undefined,
 	COGNITO_USER_POOL_ID: undefined as string | undefined,
+	COGNITO_PASSKEY_MANAGEMENT_ENABLED: undefined as string | undefined,
 	MICROSOFT_CLIENT_ID: undefined as string | undefined,
 	MICROSOFT_CLIENT_SECRET: undefined as string | undefined,
 	MICROSOFT_TENANT_ID: undefined as string | undefined,
@@ -79,6 +80,7 @@ describe('getServerConfig', () => {
 		expect(config.authAccessMode).toBe('allowlist');
 		expect(config.googleOAuthConfigured).toBe(false);
 		expect(config.cognitoConfigured).toBe(false);
+		expect(config.cognitoPasskeyManagementEnabled).toBe(false);
 		expect(config.microsoftConfigured).toBe(false);
 		expect(config.microsoftAuthority).toBe('https://login.microsoftonline.com');
 		expect(config.ipAddressHeaders).toEqual(['x-forwarded-for', 'x-client-ip']);
@@ -144,6 +146,16 @@ describe('getServerConfig', () => {
 			resetEnv({ ...validCognito, [key]: '' });
 			expect(getServerConfig().cognitoConfigured).toBe(false);
 		}
+
+		// COGNITO_PASSKEY_MANAGEMENT_ENABLED defaults to false and accepts case-insensitive 'true' only
+		resetEnv({ ...validCognito, COGNITO_PASSKEY_MANAGEMENT_ENABLED: 'true' });
+		expect(getServerConfig().cognitoPasskeyManagementEnabled).toBe(true);
+		resetEnv({ ...validCognito, COGNITO_PASSKEY_MANAGEMENT_ENABLED: 'TRUE' });
+		expect(getServerConfig().cognitoPasskeyManagementEnabled).toBe(true);
+		resetEnv({ ...validCognito, COGNITO_PASSKEY_MANAGEMENT_ENABLED: '1' });
+		expect(getServerConfig().cognitoPasskeyManagementEnabled).toBe(false);
+		resetEnv({ ...validCognito, COGNITO_PASSKEY_MANAGEMENT_ENABLED: 'false' });
+		expect(getServerConfig().cognitoPasskeyManagementEnabled).toBe(false);
 	});
 
 	it('treats .env.example Microsoft Entra ID placeholders as unconfigured and supports optional MICROSOFT_AUTHORITY', () => {

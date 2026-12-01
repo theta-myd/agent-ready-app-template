@@ -370,6 +370,81 @@ export async function hasSignedInProvider(
 	return false;
 }
 
+/**
+ * Fail-closed lookup for the signed-in user's Cognito subject (`sub` stored in `accountId`).
+ *
+ * Unlike `hasSignedInProvider` (which is permissive for logout redirection), this helper requires:
+ * - a non-empty `userId`,
+ * - on the stateless cookie path (`storeAccountCookie === true`): an account cookie with
+ *   `providerId === 'cognito'`, exact `userId` match, and a non-empty `accountId` (no DB fallback),
+ * - on the database path: **exactly one** linked `cognito` account belonging to `userId` with a
+ *   non-empty `accountId` (0 or >1 fails closed with `null`).
+ */
+export async function resolveSignedInCognitoSubject(
+	auth: Pick<AuthInstance, 'api'> & Partial<Pick<AuthInstance, '$context'>>,
+	headers: Headers,
+	userId: string | null | undefined
+): Promise<string | null> {
+	const normalizedUserId = userId?.trim();
+	if (!normalizedUserId) {
+		return null;
+	}
+
+	if (auth.$context) {
+		try {
+			const ctx = await auth.$context;
+			if (ctx.options.account?.storeAccountCookie) {
+				const parsed = parseCookies(headers.get('cookie') ?? '');
+				const accountCookie = await getAccountCookie({
+					context: ctx,
+					headers,
+					getCookie: (name: string) => parsed.get(name) ?? null
+				} as unknown as Parameters<typeof getAccountCookie>[0]);
+				const accountId =
+					typeof accountCookie?.accountId === 'string' ? accountCookie.accountId.trim() : '';
+				if (
+					accountCookie?.providerId === 'cognito' &&
+					accountCookie.userId === normalizedUserId &&
+					accountId.length > 0
+				) {
+					return accountId;
+				}
+				return null;
+			}
+		} catch (err) {
+			console.warn(
+				'[auth] Failed to read stateless account cookie while resolving Cognito subject:',
+				err instanceof Error ? err.message : String(err)
+			);
+			return null;
+		}
+	}
+
+	try {
+		const accounts = await auth.api.listUserAccounts({ headers });
+		if (!Array.isArray(accounts)) {
+			return null;
+		}
+		const matching = accounts.filter(
+			(account) =>
+				account.providerId === 'cognito' &&
+				account.userId === normalizedUserId &&
+				typeof account.accountId === 'string' &&
+				account.accountId.trim().length > 0
+		);
+		if (matching.length !== 1) {
+			return null;
+		}
+		return matching[0].accountId.trim();
+	} catch (err) {
+		console.warn(
+			'[auth] Failed to list user accounts while resolving Cognito subject:',
+			err instanceof Error ? err.message : String(err)
+		);
+		return null;
+	}
+}
+
 export function buildAuthIpAddressHeaders(config: ServerConfig): string[] {
 	return config.ipAddressHeaders && config.ipAddressHeaders.length > 0
 		? config.ipAddressHeaders
