@@ -218,6 +218,49 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		}
 	});
 
+	it('keeps a root bun or npm Dependabot entry only when the staging root has a package.json', () => {
+		const stagingDir = createEmptyTargetDir();
+		try {
+			mkdirSync(join(stagingDir, 'apps/web'), { recursive: true });
+			const entry = (ecosystem: string, directory: string) =>
+				[
+					`  - package-ecosystem: "${ecosystem}"`,
+					`    directory: "${directory}"`,
+					'    schedule:',
+					'      interval: "weekly"',
+					''
+				].join('\n');
+			const selected = new Set(['apps/web']);
+
+			for (const ecosystem of ['bun', 'npm']) {
+				const raw = [
+					'version: 2',
+					'updates:',
+					entry('github-actions', '/'),
+					entry(ecosystem, '/'),
+					entry(ecosystem, '/apps/web')
+				].join('\n');
+				const rootEntry = `package-ecosystem: "${ecosystem}"\n    directory: "/"`;
+				const webEntry = `package-ecosystem: "${ecosystem}"\n    directory: "/apps/web"`;
+
+				// No root package.json: the root entry would point at a directory without a manifest
+				rmSync(join(stagingDir, 'package.json'), { force: true });
+				const withoutManifest = filterDependabotConfigForStaging(raw, stagingDir, selected);
+				expect(withoutManifest).not.toContain(rootEntry);
+				expect(withoutManifest).toContain(webEntry);
+				expect(withoutManifest).toContain('package-ecosystem: "github-actions"\n    directory: "/"');
+
+				// Root package.json present: the root entry is kept
+				writeFileSync(join(stagingDir, 'package.json'), '{}\n', 'utf8');
+				const withManifest = filterDependabotConfigForStaging(raw, stagingDir, selected);
+				expect(withManifest).toContain(rootEntry);
+				expect(withManifest).toContain(webEntry);
+			}
+		} finally {
+			rmSync(stagingDir, { recursive: true, force: true });
+		}
+	});
+
 	describe('merging into a hand-written .github/dependabot.yml', () => {
 		const incoming = [
 			'version: 2',
