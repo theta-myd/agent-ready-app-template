@@ -311,6 +311,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(appPkg.dependencies['@azure/identity']).toBeUndefined();
 			expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
 			expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
+			expect(appPkg.scripts['smoke:lambda']).toBeUndefined();
+			expect(appPkg.scripts['smoke:bun']).toBeDefined();
 			expect(appPkg.scripts['db:migrate:local']).toBeUndefined();
 			expect(appPkg.dependencies.pg).toBeDefined();
 			expect(existsSync(join(tempRoot, 'apps/web/certs'))).toBe(false);
@@ -527,6 +529,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(appPkg.devDependencies['@types/pg']).toBeUndefined();
 			expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
 			expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
+			expect(appPkg.scripts['smoke:lambda']).toBeUndefined();
+			expect(appPkg.scripts['smoke:bun']).toBeDefined();
 			expect(appPkg.scripts['db:migrate:local']).toBeUndefined();
 
 			// Real bun install (--frozen-lockfile) + check + unit tests + build
@@ -615,6 +619,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(appPkg.dependencies['@aws-sdk/dsql-signer']).toBeDefined();
 			expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeDefined();
 			expect(appPkg.scripts['bundle:lambda']).toBeDefined();
+			expect(appPkg.scripts['smoke:lambda']).toBeDefined();
+			expect(appPkg.scripts['smoke:bun']).toBeDefined();
 			expect(appPkg.scripts['db:migrate:local']).toBe('bun scripts/migrate-local.ts');
 			expect(appPkg.dependencies['@google-cloud/firestore']).toBeUndefined();
 			expect(appPkg.dependencies.pg).toBeUndefined();
@@ -839,6 +845,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(appPkg.dependencies['@aws-sdk/dsql-signer']).toBeUndefined();
 			expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
 			expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
+			expect(appPkg.scripts['smoke:lambda']).toBeUndefined();
+			expect(appPkg.scripts['smoke:bun']).toBeDefined();
 			expect(appPkg.scripts['db:migrate:local']).toBeUndefined();
 
 			// Compose & env template
@@ -1012,6 +1020,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(appPkg.devDependencies['@types/pg']).toBeUndefined();
 			expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
 			expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
+			expect(appPkg.scripts['smoke:lambda']).toBeUndefined();
+			expect(appPkg.scripts['smoke:bun']).toBeDefined();
 			expect(appPkg.scripts['db:migrate:local']).toBeUndefined();
 
 			// Compose switched to Azure Cosmos DB Linux vNext Emulator
@@ -1175,6 +1185,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(appPkg.dependencies['@azure/identity']).toBeUndefined();
 			expect(appPkg.devDependencies['@sveltejs/adapter-node']).toBeUndefined();
 			expect(appPkg.scripts['bundle:lambda']).toBeUndefined();
+			expect(appPkg.scripts['smoke:lambda']).toBeUndefined();
+			expect(appPkg.scripts['smoke:bun']).toBeDefined();
 			expect(appPkg.scripts['db:migrate:local']).toBeUndefined();
 
 			// Compose & env template
