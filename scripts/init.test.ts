@@ -1436,6 +1436,136 @@ describe('scripts/init regenerated CI workflows keep commit-SHA action pins', ()
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
 	}, 60_000);
+
+	/** Versions passed to `az bicep install --version` in a workflow, in order. */
+	function bicepInstallVersions(path: string): string[] {
+		return [
+			...readFileSync(path, 'utf8').matchAll(/\baz bicep install --version(?:\s+|=)["']?(\S+?)["']?\s/g)
+		].map((match) => match[1]);
+	}
+
+	it('carries a bumped Bicep CLI version over to the regenerated Azure workflow', () => {
+		const forms: Array<[written: string, expected: string]> = [
+			['--version v9.9.9', 'v9.9.9'],
+			['--version "v9.9.8"', 'v9.9.8'],
+			['--version=v9.9.7', 'v9.9.7']
+		];
+		for (const [written, expected] of forms) {
+			const tempRoot = createTempRepoCopy();
+			try {
+				const workflowPath = join(tempRoot, WORKFLOWS_DIR, REGENERATED_WORKFLOW.azure);
+				const original = readFileSync(workflowPath, 'utf8');
+				const bumped = original.replace(/--version v[0-9.]+/, written);
+				expect(bumped).not.toBe(original);
+				writeFileSync(workflowPath, bumped, 'utf8');
+
+				runInit({ variant: 'light', cloud: 'azure', dryRun: false, yes: true, rootDir: tempRoot });
+
+				expect(bicepInstallVersions(workflowPath)).toEqual([expected]);
+			} finally {
+				rmSync(tempRoot, { recursive: true, force: true });
+			}
+		}
+	}, 120_000);
+
+	it('falls back to a pinned Bicep CLI version when the Azure workflow is missing', () => {
+		const tempRoot = createTempRepoCopy();
+		try {
+			const workflowPath = join(tempRoot, WORKFLOWS_DIR, REGENERATED_WORKFLOW.azure);
+			rmSync(workflowPath);
+
+			runInit({ variant: 'standard', cloud: 'azure', dryRun: false, yes: true, rootDir: tempRoot });
+
+			const generated = readFileSync(workflowPath, 'utf8');
+			expect(bicepInstallVersions(workflowPath)).toEqual([
+				expect.stringMatching(/^v\d+\.\d+\.\d+$/)
+			]);
+			expect(generated).not.toContain('az bicep upgrade');
+		} finally {
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
+	}, 60_000);
+});
+
+// Dependabot bumps the Dockerfile base images, but not `.bun-version`, `rust-toolchain.toml`,
+// the `toolchain:` inputs or the Bicep CLI version. These checks fail until every place that
+// names the same toolchain is bumped together.
+describe('pinned toolchain versions stay aligned', () => {
+	const WORKFLOWS_DIR = join(REPO_ROOT, '.github/workflows');
+	const workflowFiles = readdirSync(WORKFLOWS_DIR)
+		.filter((name) => /\.ya?ml$/.test(name))
+		.sort();
+	const read = (rel: string) => readFileSync(join(REPO_ROOT, rel), 'utf8');
+
+	/** `<file>:<line>: <value>` for every match of `pattern` (first capture group) in the workflows. */
+	function workflowValues(pattern: RegExp): string[] {
+		const found: string[] = [];
+		for (const file of workflowFiles) {
+			const lines = readFileSync(join(WORKFLOWS_DIR, file), 'utf8').split(/\r?\n/);
+			lines.forEach((line, index) => {
+				const match = pattern.exec(line);
+				if (match) found.push(`${file}:${index + 1}: ${match[1]}`);
+			});
+		}
+		return found;
+	}
+
+	it('uses the Bun version of .bun-version in every setup-bun step and Dockerfile stage', () => {
+		const bunVersion = read('.bun-version').trim();
+		expect(bunVersion).toMatch(/^\d+\.\d+\.\d+$/);
+
+		const stages = [...read('apps/web/Dockerfile').matchAll(/^FROM\s+oven\/bun:(\S+)/gm)].map(
+			(match) => `apps/web/Dockerfile: ${match[1]}`
+		);
+		expect(stages.length).toBeGreaterThan(0);
+		for (const stage of stages) {
+			expect(stage).toMatch(
+				new RegExp(`^apps/web/Dockerfile: ${bunVersion.replaceAll('.', '\\.')}(-distroless)?$`)
+			);
+		}
+
+		let setupBunSteps = 0;
+		for (const file of workflowFiles) {
+			const lines = readFileSync(join(WORKFLOWS_DIR, file), 'utf8').split(/\r?\n/);
+			lines.forEach((line, index) => {
+				if (!/^\s*(?:-\s+)?uses:\s*oven-sh\/setup-bun@/.test(line)) return;
+				setupBunSteps += 1;
+				const inputs = lines.slice(index + 1, index + 4).join('\n');
+				expect(`${file}:${index + 1}: ${inputs}`).toContain('bun-version-file: .bun-version');
+			});
+		}
+		expect(setupBunSteps).toBeGreaterThan(0);
+	});
+
+	it('uses one Rust version in rust-toolchain.toml, the API Dockerfile and the workflows', () => {
+		const channel = (rel: string) => /^channel\s*=\s*"([^"]+)"/m.exec(read(rel))?.[1];
+		const rustVersion = channel('apps/api/rust-toolchain.toml');
+		expect(rustVersion).toMatch(/^\d+\.\d+\.\d+$/);
+		expect(channel('apps/desktop/src-tauri/rust-toolchain.toml')).toBe(rustVersion);
+
+		const builder = /^FROM\s+rust:(\S+)/m.exec(read('apps/api/Dockerfile'))?.[1];
+		expect(builder).toBe(`${rustVersion}-bookworm`);
+
+		const toolchainSteps = workflowValues(/^\s*(?:-\s+)?uses:\s*(dtolnay\/rust-toolchain)@/);
+		const toolchainInputs = workflowValues(/^\s*toolchain:\s*["']?([^"'\s#]+)/);
+		expect(toolchainSteps.length).toBeGreaterThan(0);
+		// Every dtolnay/rust-toolchain step names the toolchain explicitly.
+		expect(toolchainInputs.length).toBe(toolchainSteps.length);
+		for (const input of toolchainInputs) {
+			expect(input.endsWith(`: ${rustVersion}`)).toBe(true);
+		}
+	});
+
+	it('uses one Bicep CLI version in the workflows and in the init fallback', () => {
+		const installs = workflowValues(/\baz bicep install --version(?:\s+|=)["']?([^"'\s]+)/);
+		expect(installs.length).toBeGreaterThan(0);
+		const fallback = /FALLBACK_BICEP_CLI_VERSION = '([^']+)'/.exec(read('scripts/init.ts'))?.[1];
+		expect(fallback).toMatch(/^v\d+\.\d+\.\d+$/);
+		for (const install of installs) {
+			expect(install.endsWith(`: ${fallback}`)).toBe(true);
+		}
+		expect(workflowValues(/\b(az bicep upgrade)\b/)).toEqual([]);
+	});
 });
 
 describe('syncWebLockfile', () => {

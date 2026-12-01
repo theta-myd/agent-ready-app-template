@@ -1324,7 +1324,8 @@ const FALLBACK_BICEP_CLI_VERSION = 'v0.49.2';
 
 function readBicepCliVersion(workflowPath: string): string {
 	if (existsSync(workflowPath)) {
-		const match = /\baz bicep install --version\s+(v[0-9A-Za-z._-]+)/.exec(
+		// Accepts `--version v1.2.3`, `--version=v1.2.3` and a quoted value.
+		const match = /\baz bicep install --version(?:\s+|=)["']?(v[0-9A-Za-z._-]+)/.exec(
 			readFileSync(workflowPath, 'utf8')
 		);
 		if (match) return match[1];

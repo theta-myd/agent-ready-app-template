@@ -12,7 +12,7 @@ Tauri v2 desktop wrapper for [`apps/web`](../web/README.md) in the **Light** arc
 ## Prerequisites
 
 - [Rust](https://www.rust-lang.org/tools/install) pinned in [`src-tauri/rust-toolchain.toml`](./src-tauri/rust-toolchain.toml) with `clippy` and `rustfmt` (`rustup` installs the pinned channel automatically)
-- [Bun](https://bun.sh/) pinned in root [`.bun-version`](../../.bun-version) (`bun install`)
+- [Bun](https://bun.sh/) (`bun install`). CI installs the version in root [`.bun-version`](../../.bun-version); Bun itself does not read that file, so install the same version locally
 - OS WebView runtime:
   - **Windows:** Microsoft Edge WebView2 Runtime (preinstalled on Windows 10/11) + MSVC Build Tools
   - **macOS:** Xcode Command Line Tools
