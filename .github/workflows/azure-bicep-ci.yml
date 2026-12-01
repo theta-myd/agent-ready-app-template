@@ -27,9 +27,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Ensure Bicep CLI is Installed
+      - name: Ensure Pinned Bicep CLI is Installed
         run: |
-          az bicep upgrade || az bicep install
+          az bicep install --version v0.49.2
           az bicep version
 
       - name: Build, Lint, and Validate Parameter Files Across infra/azure/*/

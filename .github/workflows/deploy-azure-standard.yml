@@ -141,6 +141,11 @@ jobs:
           cache-from: type=gha,scope=azure-standard-api-amd64
           cache-to: type=gha,mode=max,scope=azure-standard-api-amd64
 
+      - name: Ensure Pinned Bicep CLI is Installed
+        run: |
+          az bicep install --version v0.49.2
+          az bicep version
+
       - name: Preview infrastructure changes (Bicep what-if)
         run: |
           extra_params=(

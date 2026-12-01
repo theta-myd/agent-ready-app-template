@@ -133,12 +133,18 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		const stagingDir = createEmptyTargetDir();
 		try {
 			mkdirSync(join(stagingDir, 'apps/web'), { recursive: true });
+			writeFileSync(join(stagingDir, 'apps/web/Dockerfile'), 'FROM oven/bun:1.4.4\n', 'utf8');
 			mkdirSync(join(stagingDir, 'apps/desktop'), { recursive: true });
 
 			const raw = [
 				'version: 2',
 				'updates:',
 				'  - package-ecosystem: "github-actions"',
+				'    directory: "/"',
+				'    schedule:',
+				'      interval: "weekly"',
+				'',
+				'  - package-ecosystem: "npm"',
 				'    directory: "/"',
 				'    schedule:',
 				'      interval: "weekly"',
@@ -153,6 +159,16 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 				'    schedule:',
 				'      interval: "weekly"',
 				'',
+				'  - package-ecosystem: "docker"',
+				'    directory: "/apps/web"',
+				'    schedule:',
+				'      interval: "weekly"',
+				'',
+				'  - package-ecosystem: "docker"',
+				'    directory: "/apps/api"',
+				'    schedule:',
+				'      interval: "weekly"',
+				'',
 				'  - package-ecosystem: "npm"',
 				'    directory: "/apps/desktop"',
 				'    schedule:',
@@ -160,10 +176,13 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 				''
 			].join('\n');
 
-			// Only apps/web is selected; apps/desktop exists in stagingDir but is unselected, and infra does not exist
+			// Only apps/web is selected; root package.json is absent, apps/desktop is unselected, and infra/api do not exist
 			const filtered = filterDependabotConfigForStaging(raw, stagingDir, new Set(['apps/web']));
-			expect(filtered).toContain('directory: "/"');
-			expect(filtered).toContain('directory: "/apps/web"');
+			expect(filtered).toContain('package-ecosystem: "github-actions"\n    directory: "/"');
+			expect(filtered).not.toContain('package-ecosystem: "npm"\n    directory: "/"');
+			expect(filtered).toContain('package-ecosystem: "npm"\n    directory: "/apps/web"');
+			expect(filtered).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
+			expect(filtered).not.toContain('directory: "/apps/api"');
 			expect(filtered).not.toContain('directory: "/infra"');
 			expect(filtered).not.toContain('directory: "/apps/desktop"');
 
@@ -194,6 +213,49 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 			expect(mergeDependabotConfigs(merged as string, desktopIncoming)).toBe(merged);
 			// Non-standard file without updates: returns null so caller safely skips it
 			expect(mergeDependabotConfigs('# custom file without updates\n', desktopIncoming)).toBeNull();
+		} finally {
+			rmSync(stagingDir, { recursive: true, force: true });
+		}
+	});
+
+	it('keeps a root bun or npm Dependabot entry only when the staging root has a package.json', () => {
+		const stagingDir = createEmptyTargetDir();
+		try {
+			mkdirSync(join(stagingDir, 'apps/web'), { recursive: true });
+			const entry = (ecosystem: string, directory: string) =>
+				[
+					`  - package-ecosystem: "${ecosystem}"`,
+					`    directory: "${directory}"`,
+					'    schedule:',
+					'      interval: "weekly"',
+					''
+				].join('\n');
+			const selected = new Set(['apps/web']);
+
+			for (const ecosystem of ['bun', 'npm']) {
+				const raw = [
+					'version: 2',
+					'updates:',
+					entry('github-actions', '/'),
+					entry(ecosystem, '/'),
+					entry(ecosystem, '/apps/web')
+				].join('\n');
+				const rootEntry = `package-ecosystem: "${ecosystem}"\n    directory: "/"`;
+				const webEntry = `package-ecosystem: "${ecosystem}"\n    directory: "/apps/web"`;
+
+				// No root package.json: the root entry would point at a directory without a manifest
+				rmSync(join(stagingDir, 'package.json'), { force: true });
+				const withoutManifest = filterDependabotConfigForStaging(raw, stagingDir, selected);
+				expect(withoutManifest).not.toContain(rootEntry);
+				expect(withoutManifest).toContain(webEntry);
+				expect(withoutManifest).toContain('package-ecosystem: "github-actions"\n    directory: "/"');
+
+				// Root package.json present: the root entry is kept
+				writeFileSync(join(stagingDir, 'package.json'), '{}\n', 'utf8');
+				const withManifest = filterDependabotConfigForStaging(raw, stagingDir, selected);
+				expect(withManifest).toContain(rootEntry);
+				expect(withManifest).toContain(webEntry);
+			}
 		} finally {
 			rmSync(stagingDir, { recursive: true, force: true });
 		}
@@ -565,8 +627,9 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, '.github/dependabot.yml'))).toBe(true);
 			const awsWebDependabot = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
 			expect(awsWebDependabot).toContain('package-ecosystem: "github-actions"');
-			expect(awsWebDependabot).toContain('package-ecosystem: "npm"\n    directory: "/infra"');
-			expect(awsWebDependabot).toContain('directory: "/apps/web"');
+			expect(awsWebDependabot).toContain('package-ecosystem: "bun"\n    directory: "/infra"');
+			expect(awsWebDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/web"');
+			expect(awsWebDependabot).not.toContain('package-ecosystem: "npm"');
 			expect(awsWebDependabot).not.toContain('directory: "/apps/desktop"');
 			expect(awsWebDependabot).not.toContain('directory: "/apps/api"');
 			expect(existsSync(join(destDir, 'apps/web/.gitignore'))).toBe(true);
@@ -634,9 +697,10 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-standard.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/dependabot.yml'))).toBe(true);
 			const awsStdDependabot = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
-			expect(awsStdDependabot).toContain('package-ecosystem: "npm"\n    directory: "/infra"');
-			expect(awsStdDependabot).toContain('directory: "/apps/web"');
-			expect(awsStdDependabot).toContain('directory: "/apps/desktop"');
+			expect(awsStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/infra"');
+			expect(awsStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/web"');
+			expect(awsStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/desktop"');
+			expect(awsStdDependabot).not.toContain('package-ecosystem: "npm"');
 			expect(awsStdDependabot).toContain('directory: "/apps/api"');
 			expect(awsStdDependabot).toContain('directory: "/apps/desktop/src-tauri"');
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
@@ -1073,11 +1137,15 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			});
 			const gcpWebDependabot = readFileSync(join(gcpWebDir, '.github/dependabot.yml'), 'utf8');
 			expect(gcpWebDependabot).toContain('package-ecosystem: "github-actions"');
+			expect(gcpWebDependabot).not.toContain('package-ecosystem: "bun"\n    directory: "/"');
+			expect(gcpWebDependabot).not.toContain('package-ecosystem: "npm"');
 			expect(gcpWebDependabot).toContain('package-ecosystem: "terraform"\n    directory: "/infra"');
-			expect(gcpWebDependabot).toContain('directory: "/apps/web"');
+			expect(gcpWebDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/web"');
+			expect(gcpWebDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
 			expect(gcpWebDependabot).not.toContain('directory: "/apps/desktop"');
 			expect(gcpWebDependabot).not.toContain('directory: "/apps/desktop/src-tauri"');
 			expect(gcpWebDependabot).not.toContain('directory: "/apps/api"');
+			expect(existsSync(join(gcpWebDir, '.bun-version'))).toBe(true);
 			expect(existsSync(join(gcpWebDir, '.github/workflows/rust-api-ci.yml'))).toBe(false);
 			expect(existsSync(join(gcpWebDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 
@@ -1099,9 +1167,13 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				'utf8'
 			);
 			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "terraform"\n    directory: "/infra"');
-			expect(gcpKeepApiDependabot).toContain('directory: "/apps/web"');
-			expect(gcpKeepApiDependabot).toContain('directory: "/apps/api"');
+			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/web"');
+			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
+			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "cargo"\n    directory: "/apps/api"');
+			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/api"');
 			expect(gcpKeepApiDependabot).not.toContain('directory: "/apps/desktop"');
+			expect(existsSync(join(gcpWebKeepApiDir, '.bun-version'))).toBe(true);
+			expect(existsSync(join(gcpWebKeepApiDir, 'apps/api/rust-toolchain.toml'))).toBe(true);
 			expect(existsSync(join(gcpWebKeepApiDir, '.github/workflows/rust-api-ci.yml'))).toBe(true);
 			expect(existsSync(join(gcpWebKeepApiDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 
@@ -1120,11 +1192,16 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			});
 			const desktopDependabot = readFileSync(join(desktopDir, '.github/dependabot.yml'), 'utf8');
 			expect(desktopDependabot).toContain('package-ecosystem: "github-actions"');
-			expect(desktopDependabot).toContain('directory: "/apps/desktop"');
+			expect(desktopDependabot).not.toContain('package-ecosystem: "bun"\n    directory: "/"');
+			expect(desktopDependabot).not.toContain('package-ecosystem: "npm"');
+			expect(desktopDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/desktop"');
 			expect(desktopDependabot).toContain('directory: "/apps/desktop/src-tauri"');
 			expect(desktopDependabot).not.toContain('directory: "/infra"');
 			expect(desktopDependabot).not.toContain('directory: "/apps/web"');
 			expect(desktopDependabot).not.toContain('directory: "/apps/api"');
+			expect(desktopDependabot).not.toContain('package-ecosystem: "docker"');
+			expect(existsSync(join(desktopDir, '.bun-version'))).toBe(true);
+			expect(existsSync(join(desktopDir, 'apps/desktop/src-tauri/rust-toolchain.toml'))).toBe(true);
 			expect(existsSync(join(desktopDir, '.github/workflows/rust-api-ci.yml'))).toBe(false);
 			expect(existsSync(join(desktopDir, '.github/workflows/proto-stubs-ci.yml'))).toBe(false);
 		} finally {
@@ -1225,7 +1302,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			const action = res.actions.find((entry) => entry.relPath === '.github/dependabot.yml');
 			expect(action?.kind).toBe('skip');
 			expect(action?.detail).toContain('could not merge automatically');
-			expect(action?.detail).toContain('npm /apps/desktop');
+			expect(action?.detail).toContain('bun /apps/desktop');
 			expect(action?.detail).toContain('cargo /apps/desktop/src-tauri');
 			expect(readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8')).toBe(custom);
 		} finally {

@@ -34,9 +34,17 @@ Protobuf definitions live in [`../../proto/`](../../proto/) and are compiled by 
 
 ### Prerequisites
 
-- Rust toolchain (`cargo`, `rustfmt`, `clippy`)
+- Rust toolchain pinned in [`rust-toolchain.toml`](./rust-toolchain.toml) (`cargo`, `rustfmt`, `clippy`; installed automatically by `rustup`)
 - `protoc` (Protocol Buffers compiler)
 - Docker (for local PostgreSQL 18 via root `compose.yaml`)
+
+### Pinned Toolchain Updates
+
+Dependabot monitors [`Dockerfile`](./Dockerfile) under the `docker` ecosystem, but does not update `rust-toolchain.toml` or GitHub Actions `toolchain:` inputs. When upgrading Rust, bump all of the following together and re-verify `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`:
+
+- [`apps/api/rust-toolchain.toml`](./rust-toolchain.toml) and `apps/desktop/src-tauri/rust-toolchain.toml`
+- `FROM rust:<version>-bookworm` in [`apps/api/Dockerfile`](./Dockerfile)
+- `dtolnay/rust-toolchain` `toolchain:` inputs in `.github/workflows/rust-api-ci.yml`, `.github/workflows/web-app-ci.yml`, and `.github/workflows/desktop-ci.yml`
 
 ### 1. Start PostgreSQL 18 (Standard profile)
 
