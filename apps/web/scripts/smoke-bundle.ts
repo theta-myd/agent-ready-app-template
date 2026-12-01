@@ -3,18 +3,32 @@
  *
  * Targets:
  * - `--target=lambda` (default): verifies `.lambda/package/` + `.lambda/app.zip` artifacts,
- *   starts `.lambda/package/index.js` under Node.js 24+ (matching Lambda Web Functions `nodejs24.x`)
- *   with CloudFront viewer headers (`x-viewer-host`, `x-viewer-proto`, `x-client-ip`) and plain
- *   smoke env vars (zero AWS calls), and validates health/security headers, CSRF origin checks,
- *   licenses artifact, and graceful SIGTERM shutdown within the Lambda shutdown budget.
+ *   extracts `.lambda/app.zip` (the file that is uploaded) into a temporary directory outside the
+ *   project and starts its `index.js` there under Node.js 24+ (matching Lambda Web Functions
+ *   `nodejs24.x`), so a module that is missing from the zip is not resolved from
+ *   `apps/web/node_modules`. Uses CloudFront viewer headers (`x-viewer-host`, `x-viewer-proto`,
+ *   `x-client-ip`) and plain smoke env vars (zero AWS calls), and validates health/security
+ *   headers, CSRF origin checks, licenses artifact, and graceful SIGTERM shutdown within the
+ *   Lambda shutdown budget.
  * - `--target=bun`: verifies `build/` artifacts, starts `bun ./build` with container reverse-proxy
  *   headers (`x-forwarded-host`, `x-forwarded-proto`), and runs the same live checks.
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	statSync,
+	writeFileSync
+} from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
 
 export type SmokeTarget = 'lambda' | 'bun';
 
@@ -52,9 +66,13 @@ export const TARGET_HEADERS: Record<SmokeTarget, TargetHeaderConfig> = {
 	}
 };
 
+/** Per-request timeout, so a server that accepts a connection but never answers cannot hang CI. */
+const REQUEST_TIMEOUT_MS = 5000;
+
 const REQUIRED_LAMBDA_ZIP_ENTRIES = [
 	'index.js',
 	'job.js',
+	'package.json',
 	'build/handler.js',
 	'build/licenses.txt'
 ] as const;
@@ -181,6 +199,7 @@ export function requiredArtifactsForTarget(target: SmokeTarget): readonly string
 		return [
 			'.lambda/package/index.js',
 			'.lambda/package/job.js',
+			'.lambda/package/package.json',
 			'.lambda/package/build/handler.js',
 			'.lambda/package/build/licenses.txt',
 			'.lambda/app.zip'
@@ -189,10 +208,18 @@ export function requiredArtifactsForTarget(target: SmokeTarget): readonly string
 	return ['build/index.js', 'build/licenses.txt'];
 }
 
+export interface ZipEntry {
+	name: string;
+	/** Compression method: 0 = stored, 8 = deflate. */
+	method: number;
+	compressedSize: number;
+	localHeaderOffset: number;
+}
+
 /**
- * Reads entry names from a ZIP archive's Central Directory without external CLI tools.
+ * Reads the Central Directory of a ZIP archive without external CLI tools.
  */
-export function listZipEntries(zipBytes: Uint8Array): string[] {
+export function readZipCentralDirectory(zipBytes: Uint8Array): ZipEntry[] {
 	const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
 	const minEocd = 22;
 	if (zipBytes.byteLength < minEocd) {
@@ -215,7 +242,7 @@ export function listZipEntries(zipBytes: Uint8Array): string[] {
 	const totalEntries = view.getUint16(eocdOffset + 10, true);
 	const centralDirOffset = view.getUint32(eocdOffset + 16, true);
 	const decoder = new TextDecoder('utf-8');
-	const entries: string[] = [];
+	const entries: ZipEntry[] = [];
 
 	let cursor = centralDirOffset;
 	for (let i = 0; i < totalEntries; i += 1) {
@@ -230,11 +257,78 @@ export function listZipEntries(zipBytes: Uint8Array): string[] {
 		if (nameEnd > zipBytes.byteLength) {
 			throw new Error(`Truncated ZIP entry filename at offset ${cursor}.`);
 		}
-		entries.push(decoder.decode(zipBytes.subarray(nameStart, nameEnd)));
+		entries.push({
+			name: decoder.decode(zipBytes.subarray(nameStart, nameEnd)),
+			method: view.getUint16(cursor + 10, true),
+			compressedSize: view.getUint32(cursor + 20, true),
+			localHeaderOffset: view.getUint32(cursor + 42, true)
+		});
 		cursor = nameEnd + extraLength + commentLength;
 	}
 
 	return entries;
+}
+
+/**
+ * Reads entry names from a ZIP archive's Central Directory without external CLI tools.
+ */
+export function listZipEntries(zipBytes: Uint8Array): string[] {
+	return readZipCentralDirectory(zipBytes).map((entry) => entry.name);
+}
+
+/**
+ * Extracts a ZIP archive (stored or deflated entries) into `destDir` and returns the extracted
+ * file names. Refuses entry names that would be written outside `destDir`.
+ */
+export function extractZipArchive(zipBytes: Uint8Array, destDir: string): string[] {
+	const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+	const extracted: string[] = [];
+
+	for (const entry of readZipCentralDirectory(zipBytes)) {
+		const segments = entry.name.split('/');
+		if (
+			entry.name.startsWith('/') ||
+			entry.name.includes('\\') ||
+			/^[A-Za-z]:/.test(entry.name) ||
+			segments.includes('..')
+		) {
+			throw new Error(`Refusing to extract unsafe ZIP entry name "${entry.name}".`);
+		}
+		const target = join(destDir, ...segments);
+		if (entry.name.endsWith('/')) {
+			mkdirSync(target, { recursive: true });
+			continue;
+		}
+
+		const local = entry.localHeaderOffset;
+		if (local + 30 > zipBytes.byteLength || view.getUint32(local, true) !== 0x04034b50) {
+			throw new Error(`Invalid ZIP local file header for "${entry.name}".`);
+		}
+		const dataStart =
+			local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+		const dataEnd = dataStart + entry.compressedSize;
+		if (dataEnd > zipBytes.byteLength) {
+			throw new Error(`Truncated ZIP entry data for "${entry.name}".`);
+		}
+		const raw = zipBytes.subarray(dataStart, dataEnd);
+
+		let content: Uint8Array;
+		if (entry.method === 0) {
+			content = raw;
+		} else if (entry.method === 8) {
+			content = inflateRawSync(raw);
+		} else {
+			throw new Error(
+				`Unsupported ZIP compression method ${entry.method} for "${entry.name}" (expected stored or deflate).`
+			);
+		}
+
+		mkdirSync(dirname(target), { recursive: true });
+		writeFileSync(target, content);
+		extracted.push(entry.name);
+	}
+
+	return extracted;
 }
 
 export function verifyArtifacts(
@@ -466,6 +560,32 @@ export function buildOriginCheckCases(target: SmokeTarget): OriginCheckCase[] {
 			},
 			body: '',
 			expectedStatus: 403
+		},
+		{
+			// Without this case a missing or misnamed PROTOCOL_HEADER would go unnoticed: the adapter
+			// assumes https when it finds no protocol header, so the https cases above still pass.
+			name: `scheme-mismatched form POST (${protocolHeader}=http, Origin=${SMOKE_ORIGIN})`,
+			method: 'POST',
+			path: '/logout',
+			headers: {
+				'content-type': 'application/x-www-form-urlencoded',
+				origin: SMOKE_ORIGIN,
+				...baseProxyHeaders,
+				[protocolHeader]: 'http'
+			},
+			body: '',
+			expectedStatus: 403
+		},
+		{
+			name: 'form POST without an Origin header',
+			method: 'POST',
+			path: '/logout',
+			headers: {
+				'content-type': 'application/x-www-form-urlencoded',
+				...baseProxyHeaders
+			},
+			body: '',
+			expectedStatus: 403
 		}
 	];
 }
@@ -524,7 +644,8 @@ async function waitForHealth(
 		try {
 			const response = await fetch(`${baseUrl}/api/health`, {
 				headers,
-				redirect: 'manual'
+				redirect: 'manual',
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 			});
 			// Lambda Web Function entrypoint returns 503 while bootstrapping handler.js.
 			if (response.status !== 503) {
@@ -601,24 +722,41 @@ export async function runSmokeTest(options: CliOptions & { rootDir?: string }): 
 	}
 	console.log(`[smoke:${target}] OK artifacts & licenses (${artifacts.licensesPath})`);
 
-	// 2. Choose runtime & allocate ephemeral port
+	// 2. Allocate ephemeral port & choose runtime
+	const port = await allocateFreePort();
 	let command: string[];
 	let runtimeLabel: string;
+	let cwd = rootDir;
+	let stageDir: string | undefined;
 	if (target === 'lambda') {
-		const selection = selectLambdaRuntime(join(rootDir, '.lambda/package/index.js'), {
-			requireNode24
-		});
+		// Run what is uploaded: extract `.lambda/app.zip` outside the project, so a bare import that
+		// is not inside the zip fails here (as it would on Lambda) instead of being resolved from
+		// `apps/web/node_modules` or picking up `apps/web/package.json`.
+		const selection = selectLambdaRuntime('index.js', { requireNode24 });
 		if (selection.warning) {
 			console.warn(`[smoke:${target}] WARN ${selection.warning}`);
 		}
+		stageDir = mkdtempSync(join(tmpdir(), 'smoke-lambda-'));
+		let extracted: string[];
+		try {
+			extracted = extractZipArchive(readFileSync(join(rootDir, '.lambda/app.zip')), stageDir);
+		} catch (error) {
+			rmSync(stageDir, { recursive: true, force: true });
+			throw error;
+		}
+		console.log(
+			`[smoke:${target}] Extracted .lambda/app.zip (${extracted.length} files) to ${stageDir}`
+		);
 		command = selection.command;
 		runtimeLabel = selection.runtimeLabel;
+		cwd = stageDir;
 	} else {
-		command = ['bun', './build'];
+		// `--no-env-file`: Bun would otherwise load `apps/web/.env*` into the server process and
+		// override the isolated smoke environment (e.g. a local `ORIGIN`).
+		command = ['bun', '--no-env-file', './build'];
 		runtimeLabel = `bun ${process.versions.bun ?? ''}`.trim();
 	}
 
-	const port = await allocateFreePort();
 	const hasLightBackend = existsSync(join(rootDir, 'src/lib/server/light'));
 	const childEnv = buildSmokeEnv({ target, port, hasLightBackend });
 	const baseUrl = `http://127.0.0.1:${port}`;
@@ -629,7 +767,7 @@ export async function runSmokeTest(options: CliOptions & { rootDir?: string }): 
 
 	console.log(`[smoke:${target}] Starting ${command.join(' ')} on ${baseUrl} (${runtimeLabel})`);
 	const child = spawn(command[0], command.slice(1), {
-		cwd: rootDir,
+		cwd,
 		env: childEnv,
 		stdio: ['ignore', 'pipe', 'pipe']
 	});
@@ -673,7 +811,8 @@ export async function runSmokeTest(options: CliOptions & { rootDir?: string }): 
 				method: testCase.method,
 				headers: testCase.headers,
 				body: testCase.body,
-				redirect: 'manual'
+				redirect: 'manual',
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 			});
 			if (res.status !== testCase.expectedStatus) {
 				const text = await res.text().catch(() => '');
@@ -721,6 +860,9 @@ export async function runSmokeTest(options: CliOptions & { rootDir?: string }): 
 			} catch {
 				// Process already exited
 			}
+		}
+		if (stageDir) {
+			rmSync(stageDir, { recursive: true, force: true });
 		}
 	}
 }

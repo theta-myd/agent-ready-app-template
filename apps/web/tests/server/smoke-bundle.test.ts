@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
 	buildOriginCheckCases,
@@ -8,6 +9,7 @@ import {
 	checkHealthHeaders,
 	checkShutdownResult,
 	EVIL_ORIGIN,
+	extractZipArchive,
 	LAMBDA_SHUTDOWN_BUDGET_MS,
 	LICENSES_BANNER,
 	listZipEntries,
@@ -19,21 +21,36 @@ import {
 	verifyArtifacts
 } from '../../scripts/smoke-bundle.js';
 
-/** Builds a minimal valid uncompressed (STORE) ZIP buffer containing the given filenames. */
-function makeMinimalZip(filenames: string[]): Uint8Array {
+type ZipFixtureEntry = string | { name: string; content: string; deflate?: boolean };
+
+/**
+ * Builds a minimal valid ZIP buffer. A plain filename becomes an empty stored entry; an object
+ * entry carries content, stored by default or deflated with `deflate: true`.
+ */
+function makeMinimalZip(entries: ZipFixtureEntry[]): Uint8Array {
 	const encoder = new TextEncoder();
 	const localParts: Uint8Array[] = [];
 	const centralParts: Uint8Array[] = [];
 	let localOffset = 0;
 
-	for (const name of filenames) {
+	for (const entry of entries) {
+		const name = typeof entry === 'string' ? entry : entry.name;
+		const content = encoder.encode(typeof entry === 'string' ? '' : entry.content);
+		const deflate = typeof entry !== 'string' && entry.deflate === true;
+		const data = deflate ? new Uint8Array(deflateRawSync(content)) : content;
+		const method = deflate ? 8 : 0;
+
 		const nameBytes = encoder.encode(name);
-		const local = new Uint8Array(30 + nameBytes.length);
+		const local = new Uint8Array(30 + nameBytes.length + data.length);
 		const lv = new DataView(local.buffer);
 		lv.setUint32(0, 0x04034b50, true);
 		lv.setUint16(4, 20, true);
+		lv.setUint16(8, method, true);
+		lv.setUint32(18, data.length, true);
+		lv.setUint32(22, content.length, true);
 		lv.setUint16(26, nameBytes.length, true);
 		local.set(nameBytes, 30);
+		local.set(data, 30 + nameBytes.length);
 		localParts.push(local);
 
 		const central = new Uint8Array(46 + nameBytes.length);
@@ -41,6 +58,9 @@ function makeMinimalZip(filenames: string[]): Uint8Array {
 		cv.setUint32(0, 0x02014b50, true);
 		cv.setUint16(4, 20, true);
 		cv.setUint16(6, 20, true);
+		cv.setUint16(10, method, true);
+		cv.setUint32(20, data.length, true);
+		cv.setUint32(24, content.length, true);
 		cv.setUint16(28, nameBytes.length, true);
 		cv.setUint32(42, localOffset, true);
 		central.set(nameBytes, 46);
@@ -53,8 +73,8 @@ function makeMinimalZip(filenames: string[]): Uint8Array {
 	const eocd = new Uint8Array(22);
 	const ev = new DataView(eocd.buffer);
 	ev.setUint32(0, 0x06054b50, true);
-	ev.setUint16(8, filenames.length, true);
-	ev.setUint16(10, filenames.length, true);
+	ev.setUint16(8, entries.length, true);
+	ev.setUint16(10, entries.length, true);
 	ev.setUint32(12, centralSize, true);
 	ev.setUint32(16, localOffset, true);
 
@@ -184,9 +204,9 @@ describe('smoke-bundle environment, header, origin, artifact, and shutdown check
 		expect(result.errors.length).toBeGreaterThanOrEqual(5);
 	});
 
-	it('builds same-origin, cross-origin, and header-less CSRF check cases for both targets', () => {
+	it('builds same-origin, cross-origin, header-less, scheme-mismatched, and Origin-less CSRF check cases for both targets', () => {
 		const lambdaCases = buildOriginCheckCases('lambda');
-		expect(lambdaCases).toHaveLength(3);
+		expect(lambdaCases).toHaveLength(5);
 		expect(lambdaCases[0]).toMatchObject({
 			path: '/logout',
 			expectedStatus: 303,
@@ -201,23 +221,35 @@ describe('smoke-bundle environment, header, origin, artifact, and shutdown check
 		expect(lambdaCases[2].headers['x-viewer-proto']).toBeUndefined();
 		expect(lambdaCases[2].headers.origin).toBe(SMOKE_ORIGIN);
 		expect(lambdaCases[2].expectedStatus).toBe(403);
+		// Only the scheme differs from the accepted case, so it fails if PROTOCOL_HEADER is ignored.
+		expect(lambdaCases[3].headers).toEqual({ ...lambdaCases[0].headers, 'x-viewer-proto': 'http' });
+		expect(lambdaCases[3].expectedStatus).toBe(403);
+		// Only the Origin header is missing from the accepted case.
+		const { origin: _origin, ...withoutOrigin } = lambdaCases[0].headers;
+		expect(lambdaCases[4].headers).toEqual(withoutOrigin);
+		expect(lambdaCases[4].expectedStatus).toBe(403);
 
 		const bunCases = buildOriginCheckCases('bun');
+		expect(bunCases).toHaveLength(5);
 		expect(bunCases[0].headers['x-forwarded-host']).toBe(SMOKE_HOST);
 		expect(bunCases[0].headers['x-forwarded-proto']).toBe('https');
 		expect(bunCases[2].headers['x-forwarded-host']).toBeUndefined();
+		expect(bunCases[3].headers['x-forwarded-proto']).toBe('http');
+		expect(bunCases[4].headers.origin).toBeUndefined();
 	});
 
 	it('reads ZIP entries and verifies Lambda & Bun artifacts', () => {
 		const zipBytes = makeMinimalZip([
 			'index.js',
 			'job.js',
+			'package.json',
 			'build/handler.js',
 			'build/licenses.txt'
 		]);
 		expect(listZipEntries(zipBytes)).toEqual([
 			'index.js',
 			'job.js',
+			'package.json',
 			'build/handler.js',
 			'build/licenses.txt'
 		]);
@@ -227,6 +259,7 @@ describe('smoke-bundle environment, header, origin, artifact, and shutdown check
 			mkdirSync(join(tempDir, '.lambda/package/build'), { recursive: true });
 			writeFileSync(join(tempDir, '.lambda/package/index.js'), 'export {};\n');
 			writeFileSync(join(tempDir, '.lambda/package/job.js'), 'export {};\n');
+			writeFileSync(join(tempDir, '.lambda/package/package.json'), '{ "type": "module" }\n');
 			writeFileSync(join(tempDir, '.lambda/package/build/handler.js'), 'export {};\n');
 			writeFileSync(
 				join(tempDir, '.lambda/package/build/licenses.txt'),
@@ -245,6 +278,45 @@ describe('smoke-bundle environment, header, origin, artifact, and shutdown check
 			expect(missingInZip.errors).toContain(
 				'Lambda deployment zip (.lambda/app.zip) is missing entry "build/licenses.txt".'
 			);
+			// Without package.json ({"type":"module"}) the entrypoints are not loaded as ESM on Lambda.
+			expect(missingInZip.errors).toContain(
+				'Lambda deployment zip (.lambda/app.zip) is missing entry "package.json".'
+			);
+
+			rmSync(join(tempDir, '.lambda/package/package.json'));
+			expect(verifyArtifacts(tempDir, 'lambda').errors).toContain(
+				'Missing required artifact: .lambda/package/package.json'
+			);
+		} finally {
+			rmSync(tempDir, { recursive: true, force: true });
+		}
+	});
+
+	it('extracts stored and deflated ZIP entries and refuses names outside the destination', () => {
+		const tempDir = mkdtempSync(join(tmpdir(), 'smoke-bundle-extract-'));
+		try {
+			const dest = join(tempDir, 'out');
+			const longText = 'export const value = 1;\n'.repeat(200);
+			const extracted = extractZipArchive(
+				makeMinimalZip([
+					'build/',
+					{ name: 'package.json', content: '{ "type": "module" }\n' },
+					{ name: 'index.js', content: longText, deflate: true },
+					{ name: 'build/server/chunks/a.js', content: 'export {};\n', deflate: true }
+				]),
+				dest
+			);
+			expect(extracted).toEqual(['package.json', 'index.js', 'build/server/chunks/a.js']);
+			expect(readFileSync(join(dest, 'package.json'), 'utf8')).toBe('{ "type": "module" }\n');
+			expect(readFileSync(join(dest, 'index.js'), 'utf8')).toBe(longText);
+			expect(readFileSync(join(dest, 'build/server/chunks/a.js'), 'utf8')).toBe('export {};\n');
+
+			for (const name of ['../escaped.js', 'build/../../escaped.js', '/abs/escaped.js']) {
+				expect(() =>
+					extractZipArchive(makeMinimalZip([{ name, content: 'x' }]), join(tempDir, 'unsafe'))
+				).toThrow('Refusing to extract unsafe ZIP entry name');
+			}
+			expect(existsSync(join(tempDir, 'escaped.js'))).toBe(false);
 		} finally {
 			rmSync(tempDir, { recursive: true, force: true });
 		}
