@@ -22,6 +22,7 @@ interface Props extends ComponentProps<typeof Sidebar.Root> {
 		slug: string;
 		isPersonal: boolean;
 	} | null;
+	canManagePasskeys?: boolean;
 }
 
 let {
@@ -29,6 +30,7 @@ let {
 	architectureVariant = 'light',
 	lightDatastoreProvider = 'firestore',
 	activeTenant = null,
+	canManagePasskeys = false,
 	ref = $bindable(null),
 	collapsible = 'icon',
 	...restProps
@@ -88,7 +90,7 @@ function closeMobileOnLinkClick(event: MouseEvent) {
 		<NavProjects projects={navData.projects} />
 	</Sidebar.Content>
 	<Sidebar.Footer>
-		<NavUser {user} />
+		<NavUser {user} {canManagePasskeys} />
 	</Sidebar.Footer>
 	<Sidebar.Rail />
 </Sidebar.Root>

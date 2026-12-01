@@ -7,9 +7,18 @@ const getServerConfigMock = vi.hoisted(() =>
 		enableE2ePasswordAuth: true,
 		googleOAuthConfigured: false,
 		cognitoConfigured: false,
+		cognitoPasskeyManagementEnabled: false,
+		cognitoClientId: '',
+		cognitoClientSecret: '',
+		cognitoDomain: '',
+		cognitoRegion: '',
+		cognitoUserPoolId: '',
 		microsoftConfigured: false
 	}))
 );
+
+const getAuthMock = vi.hoisted(() => vi.fn());
+const resolveSignedInCognitoSubjectMock = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
 
 const resolveOptionalActiveTenantMock = vi.hoisted(() => vi.fn());
 const getLightDatastoreStatusMock = vi.hoisted(() =>
@@ -23,6 +32,11 @@ const getLightDatastoreStatusMock = vi.hoisted(() =>
 
 vi.mock('#lib/server/env.js', () => ({
 	getServerConfig: getServerConfigMock
+}));
+
+vi.mock('#lib/server/auth.js', () => ({
+	getAuth: getAuthMock,
+	resolveSignedInCognitoSubject: resolveSignedInCognitoSubjectMock
 }));
 
 vi.mock('#lib/server/backend.js', () => ({
@@ -47,8 +61,16 @@ describe('route server load guards', () => {
 			enableE2ePasswordAuth: true,
 			googleOAuthConfigured: false,
 			cognitoConfigured: false,
+			cognitoPasskeyManagementEnabled: false,
+			cognitoClientId: '',
+			cognitoClientSecret: '',
+			cognitoDomain: '',
+			cognitoRegion: '',
+			cognitoUserPoolId: '',
 			microsoftConfigured: false
 		});
+		getAuthMock.mockResolvedValue({ api: {} });
+		resolveSignedInCognitoSubjectMock.mockResolvedValue(null);
 		resolveOptionalActiveTenantMock.mockResolvedValue(null);
 		getLightDatastoreStatusMock.mockReturnValue({
 			provider: 'firestore',
@@ -73,6 +95,12 @@ describe('route server load guards', () => {
 			enableE2ePasswordAuth: false,
 			googleOAuthConfigured: true,
 			cognitoConfigured: true,
+			cognitoPasskeyManagementEnabled: false,
+			cognitoClientId: '',
+			cognitoClientSecret: '',
+			cognitoDomain: '',
+			cognitoRegion: '',
+			cognitoUserPoolId: '',
 			microsoftConfigured: true
 		});
 		expect(loginLoad(loginEvent())).toEqual({
@@ -115,7 +143,8 @@ describe('route server load guards', () => {
 			user,
 			architectureVariant: 'light',
 			lightDatastoreProvider: 'firestore',
-			activeTenant: null
+			activeTenant: null,
+			canManagePasskeys: false
 		});
 	});
 
@@ -126,6 +155,12 @@ describe('route server load guards', () => {
 			enableE2ePasswordAuth: false,
 			googleOAuthConfigured: true,
 			cognitoConfigured: false,
+			cognitoPasskeyManagementEnabled: false,
+			cognitoClientId: '',
+			cognitoClientSecret: '',
+			cognitoDomain: '',
+			cognitoRegion: '',
+			cognitoUserPoolId: '',
 			microsoftConfigured: false
 		});
 		const tenant = {
@@ -146,8 +181,63 @@ describe('route server load guards', () => {
 			user,
 			architectureVariant: 'standard',
 			lightDatastoreProvider: 'firestore',
-			activeTenant: tenant
+			activeTenant: tenant,
+			canManagePasskeys: false
 		});
+	});
+
+	it('(app) layout load enables canManagePasskeys only when gated on and Cognito sub resolves', async () => {
+		getServerConfigMock.mockReturnValue({
+			architectureVariant: 'light',
+			apiConfigured: false,
+			enableE2ePasswordAuth: false,
+			googleOAuthConfigured: false,
+			cognitoConfigured: true,
+			cognitoPasskeyManagementEnabled: true,
+			cognitoClientId: 'cid',
+			cognitoClientSecret: 'csec',
+			cognitoDomain: 'auth.example.com',
+			cognitoRegion: 'ap-northeast-1',
+			cognitoUserPoolId: 'ap-northeast-1_Pool123',
+			microsoftConfigured: false
+		});
+		const user = { id: 'u1', email: 'dev@example.com', name: 'Dev' };
+		const request = new Request('https://app.example.com/');
+
+		resolveSignedInCognitoSubjectMock.mockResolvedValueOnce('cognito-sub-1');
+		await expect(
+			layoutLoad({ locals: { user }, request } as unknown as Parameters<typeof layoutLoad>[0])
+		).resolves.toMatchObject({ canManagePasskeys: true });
+
+		resolveSignedInCognitoSubjectMock.mockResolvedValueOnce(null);
+		await expect(
+			layoutLoad({ locals: { user }, request } as unknown as Parameters<typeof layoutLoad>[0])
+		).resolves.toMatchObject({ canManagePasskeys: false });
+
+		// When the env gate is off, layout load keeps canManagePasskeys=false without touching auth,
+		// even if Cognito is configured and the subject helper would resolve a sub.
+		getAuthMock.mockClear();
+		resolveSignedInCognitoSubjectMock.mockClear();
+		resolveSignedInCognitoSubjectMock.mockResolvedValue('cognito-sub-1');
+		getServerConfigMock.mockReturnValue({
+			architectureVariant: 'light',
+			apiConfigured: false,
+			enableE2ePasswordAuth: false,
+			googleOAuthConfigured: false,
+			cognitoConfigured: true,
+			cognitoPasskeyManagementEnabled: false,
+			cognitoClientId: 'cid',
+			cognitoClientSecret: 'csec',
+			cognitoDomain: 'auth.example.com',
+			cognitoRegion: 'ap-northeast-1',
+			cognitoUserPoolId: 'ap-northeast-1_Pool123',
+			microsoftConfigured: false
+		});
+		await expect(
+			layoutLoad({ locals: { user }, request } as unknown as Parameters<typeof layoutLoad>[0])
+		).resolves.toMatchObject({ canManagePasskeys: false });
+		expect(getAuthMock).not.toHaveBeenCalled();
+		expect(resolveSignedInCognitoSubjectMock).not.toHaveBeenCalled();
 	});
 
 	it('unauthorized load returns email or null', () => {

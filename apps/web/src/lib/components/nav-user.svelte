@@ -1,6 +1,7 @@
 <script lang="ts">
 import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
 import EllipsisVerticalIcon from '@lucide/svelte/icons/ellipsis-vertical';
+import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 import LanguagesIcon from '@lucide/svelte/icons/languages';
 import LogOutIcon from '@lucide/svelte/icons/log-out';
 import MoonIcon from '@lucide/svelte/icons/moon';
@@ -21,7 +22,8 @@ interface UserSummary {
 	image?: string | null;
 }
 
-let { user }: { user: UserSummary } = $props();
+let { user, canManagePasskeys = false }: { user: UserSummary; canManagePasskeys?: boolean } =
+	$props();
 const sidebar = useSidebar();
 
 const initials = $derived(
@@ -98,6 +100,18 @@ function handleSignOut() {
 						<BadgeCheckIcon aria-hidden="true" />
 						{m.nav_user_profile()}
 					</DropdownMenu.Item>
+					{#if canManagePasskeys}
+						<DropdownMenu.Item
+							onclick={() => {
+								// Full navigation lets the Tauri desktop shell intercept `/account/passkey`
+								// and open it directly in the OS browser instead of the WebView.
+								window.location.assign('/account/passkey');
+							}}
+						>
+							<KeyRoundIcon aria-hidden="true" />
+							{m.nav_user_passkeys()}
+						</DropdownMenu.Item>
+					{/if}
 					<DropdownMenu.Item onclick={() => goto('/licenses')}>
 						<ScaleIcon aria-hidden="true" />
 						{m.nav_user_licenses()}

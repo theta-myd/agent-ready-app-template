@@ -1,4 +1,5 @@
 import { buildCognitoLogoutUrl, getAuth, hasSignedInProvider } from '#lib/server/auth.js';
+import { buildClearPasskeyCookieHeaders } from '#lib/server/cognito-passkey.js';
 import { getServerConfig } from '#lib/server/env.js';
 import type { RequestHandler } from './$types';
 
@@ -22,6 +23,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	});
 
 	for (const cookie of signOutResponse.headers.getSetCookie()) {
+		headers.append('set-cookie', cookie);
+	}
+	for (const cookie of buildClearPasskeyCookieHeaders(config)) {
 		headers.append('set-cookie', cookie);
 	}
 

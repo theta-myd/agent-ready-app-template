@@ -62,6 +62,7 @@ import {
 	buildSocialProviders,
 	getAuth,
 	hasSignedInProvider,
+	resolveSignedInCognitoSubject,
 	shouldUseStandardE2eSessionStore
 } from '#lib/server/auth.js';
 
@@ -81,6 +82,7 @@ function makeConfig(overrides: Partial<ResolvedServerConfig> = {}): ResolvedServ
 		cognitoRegion: '',
 		cognitoUserPoolId: '',
 		cognitoConfigured: false,
+		cognitoPasskeyManagementEnabled: false,
 		microsoftClientId: '',
 		microsoftClientSecret: '',
 		microsoftTenantId: '',
@@ -646,6 +648,162 @@ describe('auth multi-provider configuration', () => {
 		} finally {
 			warnSpy.mockRestore();
 		}
+	});
+
+	it('resolveSignedInCognitoSubject fails closed across stateless and database modes', async () => {
+		getServerConfigMock.mockReturnValue(makeConfig(VALID_COGNITO));
+		const auth = await getAuth();
+		const ctx = await auth.$context;
+
+		const mintCookieHeader = async (account: {
+			id: string;
+			accountId: string;
+			providerId: string;
+			userId?: string;
+			createdAt: Date;
+			updatedAt: Date;
+		}): Promise<string> => {
+			const emitted: string[] = [];
+			await setAccountCookie(
+				{
+					context: ctx,
+					headers: new Headers(),
+					getCookie: () => null,
+					setCookie: (name: string, value: string) => {
+						emitted.push(`${name}=${value}`);
+					}
+				} as unknown as Parameters<typeof setAccountCookie>[0],
+				account as Parameters<typeof setAccountCookie>[1]
+			);
+			return emitted.join('; ');
+		};
+
+		const now = new Date();
+		const validCookie = await mintCookieHeader({
+			id: 'acc-1',
+			accountId: 'cognito-sub-1',
+			providerId: 'cognito',
+			userId: 'user-1',
+			createdAt: now,
+			updatedAt: now
+		});
+		const missingUserIdCookie = await mintCookieHeader({
+			id: 'acc-2',
+			accountId: 'cognito-sub-2',
+			providerId: 'cognito',
+			userId: '',
+			createdAt: now,
+			updatedAt: now
+		});
+		const emptyAccountIdCookie = await mintCookieHeader({
+			id: 'acc-3',
+			accountId: '   ',
+			providerId: 'cognito',
+			userId: 'user-1',
+			createdAt: now,
+			updatedAt: now
+		});
+		const googleCookie = await mintCookieHeader({
+			id: 'acc-4',
+			accountId: 'google-sub-1',
+			providerId: 'google',
+			userId: 'user-1',
+			createdAt: now,
+			updatedAt: now
+		});
+
+		// Stateless: exact provider + userId + non-empty accountId required
+		expect(
+			await resolveSignedInCognitoSubject(auth, new Headers({ cookie: validCookie }), 'user-1')
+		).toBe('cognito-sub-1');
+		expect(
+			await resolveSignedInCognitoSubject(auth, new Headers({ cookie: validCookie }), 'other-user')
+		).toBeNull();
+		expect(
+			await resolveSignedInCognitoSubject(auth, new Headers({ cookie: validCookie }), '')
+		).toBeNull();
+		expect(
+			await resolveSignedInCognitoSubject(
+				auth,
+				new Headers({ cookie: missingUserIdCookie }),
+				'user-1'
+			)
+		).toBeNull();
+		expect(
+			await resolveSignedInCognitoSubject(
+				auth,
+				new Headers({ cookie: emptyAccountIdCookie }),
+				'user-1'
+			)
+		).toBeNull();
+		expect(
+			await resolveSignedInCognitoSubject(auth, new Headers({ cookie: googleCookie }), 'user-1')
+		).toBeNull();
+		expect(await resolveSignedInCognitoSubject(auth, new Headers(), 'user-1')).toBeNull();
+
+		// Stateless context error fails closed without falling back to listUserAccounts
+		const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			const listUserAccounts = vi.fn(async () => [
+				{ providerId: 'cognito', userId: 'user-1', accountId: 'should-not-use' }
+			]);
+			const failingStatelessAuth = {
+				$context: Promise.reject(new Error('context boom')),
+				api: { listUserAccounts }
+			} as unknown as Parameters<typeof resolveSignedInCognitoSubject>[0];
+
+			expect(
+				await resolveSignedInCognitoSubject(failingStatelessAuth, new Headers(), 'user-1')
+			).toBeNull();
+			expect(listUserAccounts).not.toHaveBeenCalled();
+		} finally {
+			warnSpy.mockRestore();
+		}
+
+		// Database mode: requires exactly one cognito account for exact userId
+		const dbAuth = (accounts: unknown[]) =>
+			({
+				api: { listUserAccounts: vi.fn(async () => accounts) }
+			}) as unknown as Parameters<typeof resolveSignedInCognitoSubject>[0];
+
+		expect(
+			await resolveSignedInCognitoSubject(
+				dbAuth([
+					{ providerId: 'google', userId: 'user-1', accountId: 'g-1' },
+					{ providerId: 'cognito', userId: 'user-1', accountId: 'sub-db-1' }
+				]),
+				new Headers(),
+				'user-1'
+			)
+		).toBe('sub-db-1');
+
+		// Multiple cognito accounts -> fail closed
+		expect(
+			await resolveSignedInCognitoSubject(
+				dbAuth([
+					{ providerId: 'cognito', userId: 'user-1', accountId: 'sub-a' },
+					{ providerId: 'cognito', userId: 'user-1', accountId: 'sub-b' }
+				]),
+				new Headers(),
+				'user-1'
+			)
+		).toBeNull();
+
+		// Wrong userId or empty accountId -> fail closed
+		expect(
+			await resolveSignedInCognitoSubject(
+				dbAuth([{ providerId: 'cognito', userId: 'user-2', accountId: 'sub-other' }]),
+				new Headers(),
+				'user-1'
+			)
+		).toBeNull();
+		expect(
+			await resolveSignedInCognitoSubject(
+				dbAuth([{ providerId: 'cognito', userId: 'user-1', accountId: '  ' }]),
+				new Headers(),
+				'user-1'
+			)
+		).toBeNull();
 	});
 });
 

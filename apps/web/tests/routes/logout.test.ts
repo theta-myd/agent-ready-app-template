@@ -42,6 +42,7 @@ function makeConfig(overrides: Partial<ResolvedServerConfig> = {}): ResolvedServ
 		cognitoRegion: '',
 		cognitoUserPoolId: '',
 		cognitoConfigured: false,
+		cognitoPasskeyManagementEnabled: false,
 		microsoftClientId: '',
 		microsoftClientSecret: '',
 		microsoftTenantId: '',
@@ -138,7 +139,10 @@ describe('POST /logout', () => {
 		expect(response.headers.get('cache-control')).toBe('no-store');
 		expect(response.headers.getSetCookie()).toEqual([
 			'better-auth.session_token=; Max-Age=0; Path=/',
-			'better-auth.session_data=; Max-Age=0; Path=/'
+			'better-auth.session_data=; Max-Age=0; Path=/',
+			'__Secure-arat_passkey_state=; Path=/account/passkey; Max-Age=0; HttpOnly; SameSite=Lax; Secure',
+			'__Secure-arat_passkey_token=; Path=/account/passkey; Max-Age=0; HttpOnly; SameSite=Lax; Secure',
+			'__Secure-arat_passkey_enroll=; Path=/account/passkey; Max-Age=0; HttpOnly; SameSite=Lax; Secure'
 		]);
 
 		const location = response.headers.get('location');
@@ -165,7 +169,7 @@ describe('POST /logout', () => {
 			const response = await POST(makeEvent());
 			expect(response.status).toBe(303);
 			expect(response.headers.get('location')).toBe('/login');
-			expect(response.headers.getSetCookie()).toHaveLength(2);
+			expect(response.headers.getSetCookie()).toHaveLength(5);
 		}
 	});
 

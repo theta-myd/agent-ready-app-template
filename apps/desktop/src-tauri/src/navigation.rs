@@ -193,7 +193,9 @@ impl NavigationPolicy {
 
         match url.scheme() {
             "http" | "https" => {
-                if self.matches_in_window_origin(url) {
+                if self.is_app_page(url) && is_os_browser_only_app_path(url.path()) {
+                    NavigationDecision::External
+                } else if self.matches_in_window_origin(url) {
                     NavigationDecision::InWindow
                 } else {
                     NavigationDecision::External
@@ -378,6 +380,43 @@ fn is_supported_auth_callback_path(path: &str) -> bool {
     )
 }
 
+/// App paths that require browser-bound passkey / Managed Login cookies and therefore must open
+/// directly in the OS browser instead of the desktop WebView.
+///
+/// Decodes percent-encoded bytes before matching so encoded variants such as `/account/%70asskey`
+/// do not bypass the external handoff and load inside the WebView.
+fn is_os_browser_only_app_path(path: &str) -> bool {
+    let decoded = decode_percent_encoded_path(path);
+    decoded == "/account/passkey" || decoded.starts_with("/account/passkey/")
+}
+
+fn decode_percent_encoded_path(path: &str) -> String {
+    let bytes = path.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_value(bytes[i + 1]), hex_value(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 fn http_origins<'a>(urls: impl IntoIterator<Item = &'a Url>) -> Vec<Origin> {
     let mut origins: Vec<Origin> = Vec::new();
     for url in urls {
@@ -529,6 +568,45 @@ mod tests {
                 "{other_origin}"
             );
             assert!(!policy.is_app_page(&url(other_origin)), "{other_origin}");
+        }
+    }
+
+    #[test]
+    fn routes_passkey_management_pages_to_the_os_browser() {
+        let policy = policy_for("https://app.example.com/dashboard");
+
+        for passkey_url in [
+            "https://app.example.com/account/passkey",
+            "https://app.example.com/account/passkey/",
+            "https://app.example.com/account/passkey?result=success",
+            "https://app.example.com/account/passkey/callback?code=abc&state=xyz",
+            "https://app.example.com/account/%70asskey",
+            "https://app.example.com/%61ccount/%70asskey/callback?code=abc",
+            "https://app.example.com/account/passkey%2Fcallback",
+        ] {
+            assert_eq!(
+                policy.decide(&url(passkey_url)),
+                NavigationDecision::External,
+                "{passkey_url}"
+            );
+            assert_eq!(
+                policy.new_window_outcome(&url(passkey_url)),
+                NewWindowOutcome::Handoff(Handoff::External),
+                "{passkey_url}"
+            );
+        }
+
+        // Unrelated app paths stay inside the WebView.
+        for in_window_url in [
+            "https://app.example.com/account",
+            "https://app.example.com/account/profile",
+            "https://app.example.com/account/passkey-help",
+        ] {
+            assert_eq!(
+                policy.decide(&url(in_window_url)),
+                NavigationDecision::InWindow,
+                "{in_window_url}"
+            );
         }
     }
 
