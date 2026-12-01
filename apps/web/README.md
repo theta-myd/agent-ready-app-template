@@ -8,7 +8,7 @@ Frontend and BFF application supporting both **Light** and **Standard** architec
 - **Data Loading & Mutations:** Prefer SvelteKit `load()` and form `actions` in `+page.server.ts`; reserve `+server.ts` API routes for health checks (`/api/health`), auth handlers (`/api/auth/*`), async jobs, or external webhooks
 - **Auth:** `better-auth` + Google OAuth 2.0 (Stateless encrypted JWE Cookie in Light GCP mode; PostgreSQL `auth` schema DB sessions in Standard mode; env-gated `bun:sqlite :memory:` email/password mode for local/E2E testing, switched to the PostgreSQL `auth` schema only by the opt-in Standard full-stack E2E run)
 - **Access Control:** `AUTH_ACCESS_MODE` (`allowlist` | `open`), `ALLOWED_EMAILS`, `ALLOWED_DOMAINS`
-- **Container:** Multi-stage `Dockerfile` targeting `oven/bun:distroless` (`USER nonroot`, `PORT=8080`)
+- **Container:** Multi-stage `Dockerfile` targeting `oven/bun:1.4.4-distroless` (`USER nonroot`, `PORT=8080`)
 
 ## BFF Server Layout (`src/lib/server/`)
 
@@ -35,6 +35,11 @@ src/lib/server/
     ├── internal-jwt.ts    # Short-lived HS256 `x-app-user-token` signer/verifier
     └── gcp-id-token.ts    # GCP Cloud Run OIDC ID token helper (cloud-specific IAM plug-in)
 ```
+
+## Pinned Toolchains
+
+- **Bun:** Pinned in root [`.bun-version`](../../.bun-version) (used by `oven-sh/setup-bun` in CI via `bun-version-file`) and in [`Dockerfile`](./Dockerfile) (`oven/bun:<ver>` and `oven/bun:<ver>-distroless`). Dependabot monitors `Dockerfile` under the `docker` ecosystem, but does not update `.bun-version`; when bumping Bun (or merging a Dependabot Docker PR), update `.bun-version` and all `FROM oven/bun:...` stages in [`Dockerfile`](./Dockerfile) together.
+- **Azure Bicep CLI:** Pinned via `az bicep install --version v0.49.2` in `.github/workflows/azure-bicep-ci.yml`, `.github/workflows/deploy-azure-light.yml`, and `.github/workflows/deploy-azure-standard.yml`. Update all three workflows together when upgrading Bicep.
 
 ## Local Development
 

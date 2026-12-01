@@ -28,6 +28,7 @@ function createTempRepoCopy(): string {
 	const tempRoot = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-init-test-')));
 	const copyEntries = [
 		'package.json',
+		'.bun-version',
 		'AGENTS.md',
 		'compose.yaml',
 		'docker',
@@ -350,9 +351,13 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/azure-bicep-ci.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-light.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-standard.yml'))).toBe(false);
-			expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).toContain(
-				'package-ecosystem: "terraform"'
-			);
+			const gcpStdDependabot = readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8');
+			expect(gcpStdDependabot).toContain('package-ecosystem: "terraform"');
+			expect(gcpStdDependabot).toContain('package-ecosystem: "npm"\n    directory: "/"');
+			expect(gcpStdDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
+			expect(gcpStdDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/api"');
+			expect(existsSync(join(tempRoot, '.bun-version'))).toBe(true);
+			expect(existsSync(join(tempRoot, 'apps/api/rust-toolchain.toml'))).toBe(true);
 
 			// Upstream feedback Agent Skill & managed AGENTS.md section added
 			expect(existsSync(join(tempRoot, '.agents/skills/arat-feedback/SKILL.md'))).toBe(true);
@@ -701,15 +706,16 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
-			expect(readFileSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'), 'utf8')).toContain(
-				'working-directory: infra'
-			);
+			const awsLightCdkCi = readFileSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'), 'utf8');
+			expect(awsLightCdkCi).toContain('working-directory: infra');
+			expect(awsLightCdkCi).toContain('bun-version-file: .bun-version');
 			expect(
 				readFileSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'), 'utf8')
 			).not.toContain('infra/aws/light');
-			expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).toContain(
-				'package-ecosystem: "npm"\n    directory: "/infra"'
-			);
+			const awsLightDependabot = readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8');
+			expect(awsLightDependabot).toContain('package-ecosystem: "npm"\n    directory: "/infra"');
+			expect(awsLightDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
+			expect(awsLightDependabot).not.toContain('directory: "/apps/api"');
 
 			// Real web install (--frozen-lockfile) + check + unit tests + build + bundle:lambda
 			const appDir = join(tempRoot, 'apps/web');
@@ -881,15 +887,16 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/terraform-validate.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
-			expect(readFileSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'), 'utf8')).toContain(
-				'working-directory: infra'
-			);
+			const awsStdCdkCi = readFileSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'), 'utf8');
+			expect(awsStdCdkCi).toContain('working-directory: infra');
+			expect(awsStdCdkCi).toContain('bun-version-file: .bun-version');
 			expect(
 				readFileSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'), 'utf8')
 			).not.toContain('infra/aws/standard');
-			expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).toContain(
-				'package-ecosystem: "npm"\n    directory: "/infra"'
-			);
+			const awsStdDependabot = readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8');
+			expect(awsStdDependabot).toContain('package-ecosystem: "npm"\n    directory: "/infra"');
+			expect(awsStdDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
+			expect(awsStdDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/api"');
 
 			// Real web install (--frozen-lockfile) + check + unit tests + build
 			const appDir = join(tempRoot, 'apps/web');
@@ -1081,15 +1088,22 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
-			expect(
-				readFileSync(join(tempRoot, '.github/workflows/azure-bicep-ci.yml'), 'utf8')
-			).toContain('main_bicep="infra/main.bicep"');
+			const azureLightBicepCi = readFileSync(
+				join(tempRoot, '.github/workflows/azure-bicep-ci.yml'),
+				'utf8'
+			);
+			expect(azureLightBicepCi).toContain('main_bicep="infra/main.bicep"');
+			expect(azureLightBicepCi).toContain('az bicep install --version v0.49.2');
+			expect(azureLightBicepCi).not.toContain('az bicep upgrade');
 			expect(
 				readFileSync(join(tempRoot, '.github/workflows/deploy-azure-light.yml'), 'utf8')
 			).not.toContain('infra/azure/light');
-			expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).not.toContain(
-				'directory: "/infra"'
+			const azureLightDependabot = readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8');
+			expect(azureLightDependabot).not.toContain('directory: "/infra"');
+			expect(azureLightDependabot).toContain(
+				'package-ecosystem: "docker"\n    directory: "/apps/web"'
 			);
+			expect(azureLightDependabot).not.toContain('directory: "/apps/api"');
 
 			// Real web install (--frozen-lockfile) + check + unit tests + clean build
 			const appDir = join(tempRoot, 'apps/web');
@@ -1224,17 +1238,26 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/aws-cdk-ci.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-gcp-standard.yml'))).toBe(false);
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'))).toBe(false);
-			expect(
-				readFileSync(join(tempRoot, '.github/workflows/azure-bicep-ci.yml'), 'utf8')
-			).toContain('main_bicep="infra/main.bicep"');
+			const azureStdBicepCi = readFileSync(
+				join(tempRoot, '.github/workflows/azure-bicep-ci.yml'),
+				'utf8'
+			);
+			expect(azureStdBicepCi).toContain('main_bicep="infra/main.bicep"');
+			expect(azureStdBicepCi).toContain('az bicep install --version v0.49.2');
+			expect(azureStdBicepCi).not.toContain('az bicep upgrade');
 			const deployStd = readFileSync(
 				join(tempRoot, '.github/workflows/deploy-azure-standard.yml'),
 				'utf8'
 			);
 			expect(deployStd).not.toContain('infra/azure/standard');
 			expect(deployStd).toContain('infra/scripts/run-jobs.sh');
-			expect(readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8')).not.toContain(
-				'directory: "/infra"'
+			const azureStdDependabot = readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8');
+			expect(azureStdDependabot).not.toContain('directory: "/infra"');
+			expect(azureStdDependabot).toContain(
+				'package-ecosystem: "docker"\n    directory: "/apps/web"'
+			);
+			expect(azureStdDependabot).toContain(
+				'package-ecosystem: "docker"\n    directory: "/apps/api"'
 			);
 
 			// Real web install (--frozen-lockfile) + check + unit tests + clean build

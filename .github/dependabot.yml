@@ -5,6 +5,11 @@ updates:
     schedule:
       interval: "weekly"
 
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
   - package-ecosystem: "terraform"
     directory: "/infra/gcp/light"
     schedule:
@@ -12,6 +17,16 @@ updates:
 
   - package-ecosystem: "terraform"
     directory: "/infra/gcp/standard"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "npm"
+    directory: "/infra/aws/light"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "npm"
+    directory: "/infra/aws/standard"
     schedule:
       interval: "weekly"
 
@@ -32,5 +47,15 @@ updates:
 
   - package-ecosystem: "cargo"
     directory: "/apps/desktop/src-tauri"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "docker"
+    directory: "/apps/web"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "docker"
+    directory: "/apps/api"
     schedule:
       interval: "weekly"

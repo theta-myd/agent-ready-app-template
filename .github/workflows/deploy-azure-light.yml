@@ -105,9 +105,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Ensure Bicep CLI is Installed
+      - name: Ensure Pinned Bicep CLI is Installed
         run: |
-          az bicep upgrade || az bicep install
+          az bicep install --version v0.49.2
           az bicep version
 
       - name: Resolve Optional App URL and Build Parameter Overrides

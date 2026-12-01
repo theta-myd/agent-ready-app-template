@@ -11,12 +11,14 @@ Tauri v2 desktop wrapper for [`apps/web`](../web/README.md) in the **Light** arc
 
 ## Prerequisites
 
-- [Rust](https://www.rust-lang.org/tools/install) with `clippy` and `rustfmt`
-- [Bun](https://bun.sh/) (`bun install`)
+- [Rust](https://www.rust-lang.org/tools/install) pinned in [`src-tauri/rust-toolchain.toml`](./src-tauri/rust-toolchain.toml) with `clippy` and `rustfmt` (`rustup` installs the pinned channel automatically)
+- [Bun](https://bun.sh/) pinned in root [`.bun-version`](../../.bun-version) (`bun install`)
 - OS WebView runtime:
   - **Windows:** Microsoft Edge WebView2 Runtime (preinstalled on Windows 10/11) + MSVC Build Tools
   - **macOS:** Xcode Command Line Tools
   - **Linux:** `libwebkit2gtk-4.1-dev` and standard Tauri v2 system packages
+
+> **Toolchain bumps:** Dependabot monitors Dockerfiles (`docker` ecosystem) and Cargo/npm manifests, but does not update `rust-toolchain.toml` or `.bun-version`. When upgrading Rust, update [`src-tauri/rust-toolchain.toml`](./src-tauri/rust-toolchain.toml) together with `apps/api/rust-toolchain.toml`, `apps/api/Dockerfile`, and the `dtolnay/rust-toolchain` `toolchain:` inputs in `.github/workflows/{desktop-ci,rust-api-ci,web-app-ci}.yml`. When upgrading Bun, update root `.bun-version` together with `apps/web/Dockerfile`.
 
 ## Local Development
 

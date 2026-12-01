@@ -252,6 +252,9 @@ function shouldIncludeTemplatePath(templateRoot: string, fullPath: string): bool
 function getStagingRootEntries(options: ScaffoldOptions): string[] {
 	const entries = new Set<string>();
 
+	// Every target (web, desktop, both) uses Bun.
+	entries.add('.bun-version');
+
 	if (options.target === 'desktop' || options.target === 'both') {
 		entries.add('apps/desktop');
 	}
@@ -287,8 +290,9 @@ function getStagingRootEntries(options: ScaffoldOptions): string[] {
 function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 	const entries = new Set<string>();
 
-	// Mandatory upstream feedback Agent Skill
+	// Mandatory upstream feedback Agent Skill and pinned Bun version
 	entries.add(UPSTREAM_FEEDBACK_SKILL_PATH);
+	entries.add('.bun-version');
 
 	if (options.target === 'desktop' || options.target === 'both') {
 		entries.add('apps/desktop');
@@ -728,13 +732,31 @@ export function filterDependabotConfigForStaging(
 	const keptBlocks: string[] = [];
 
 	for (const block of parsed.blocks) {
-		if (block.directories.length === 0 || block.directories.includes('/')) {
+		if (block.directories.length === 0) {
 			keptBlocks.push(block.text);
+			continue;
+		}
+		const ecosystem = block.ecosystem?.toLowerCase();
+		if (block.directories.includes('/')) {
+			if (
+				ecosystem === 'github-actions' ||
+				(ecosystem === 'npm' && existsSync(join(stagingDir, 'package.json'))) ||
+				(ecosystem === 'docker' && existsSync(join(stagingDir, 'Dockerfile'))) ||
+				(ecosystem !== undefined && ecosystem !== 'npm' && ecosystem !== 'docker')
+			) {
+				keptBlocks.push(block.text);
+			}
 			continue;
 		}
 		const keep = block.directories.some((directory) => {
 			const relDir = directory.replace(/^\/+/, '');
-			return isDirectorySelected(relDir, selectedEntries) && existsSync(join(stagingDir, relDir));
+			if (!isDirectorySelected(relDir, selectedEntries) || !existsSync(join(stagingDir, relDir))) {
+				return false;
+			}
+			if (ecosystem === 'docker') {
+				return existsSync(join(stagingDir, relDir, 'Dockerfile'));
+			}
+			return true;
 		});
 		if (keep) {
 			keptBlocks.push(block.text);

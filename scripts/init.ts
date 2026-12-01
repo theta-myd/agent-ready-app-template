@@ -1320,6 +1320,18 @@ export function readWorkflowActionRefs(workflowPath: string): WorkflowActionRefs
 	return (action) => found.get(action) ?? FALLBACK_WORKFLOW_ACTION_REFS[action];
 }
 
+const FALLBACK_BICEP_CLI_VERSION = 'v0.49.2';
+
+function readBicepCliVersion(workflowPath: string): string {
+	if (existsSync(workflowPath)) {
+		const match = /\baz bicep install --version\s+(v[0-9A-Za-z._-]+)/.exec(
+			readFileSync(workflowPath, 'utf8')
+		);
+		if (match) return match[1];
+	}
+	return FALLBACK_BICEP_CLI_VERSION;
+}
+
 function singleTerraformValidateWorkflow(
 	cloud: CloudProvider,
 	variant: ArchitectureVariant,
@@ -1385,10 +1397,12 @@ on:
     branches: ["main"]
     paths:
       - "infra/**"
+      - ".bun-version"
       - ".github/workflows/aws-cdk-ci.yml"
   pull_request:
     paths:
       - "infra/**"
+      - ".bun-version"
       - ".github/workflows/aws-cdk-ci.yml"
   workflow_dispatch:
 
@@ -1412,6 +1426,8 @@ jobs:
 
       - name: Setup Bun
         uses: ${actionRef('oven-sh/setup-bun')}
+        with:
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -1439,7 +1455,8 @@ jobs:
 
 function singleAzureBicepCiWorkflow(
 	variant: ArchitectureVariant,
-	actionRef: WorkflowActionRefs
+	actionRef: WorkflowActionRefs,
+	bicepCliVersion = FALLBACK_BICEP_CLI_VERSION
 ): string {
 	const variantLabel = variant === 'standard' ? 'Standard' : 'Light';
 	return `name: Azure Bicep CI
@@ -1471,9 +1488,9 @@ jobs:
       - name: Checkout repository
         uses: ${actionRef('actions/checkout')}
 
-      - name: Ensure Bicep CLI is Installed
+      - name: Ensure Pinned Bicep CLI is Installed
         run: |
-          az bicep upgrade || az bicep install
+          az bicep install --version ${bicepCliVersion}
           az bicep version
 
       - name: Build, Lint, and Validate Parameter Files (infra/)
@@ -1741,6 +1758,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 	const tfValidateActionRef = readWorkflowActionRefs(tfValidatePath);
 	const awsCdkCiActionRef = readWorkflowActionRefs(awsCdkCiPath);
 	const azureBicepCiActionRef = readWorkflowActionRefs(azureBicepCiPath);
+	const azureBicepCliVersion = readBicepCliVersion(azureBicepCiPath);
 	const dependabotPath = join(root, '.github/dependabot.yml');
 	const infraRoot = join(root, 'infra');
 	const selectedInfraSource = join(infraRoot, options.cloud, options.variant);
@@ -2005,7 +2023,11 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addWrite(
 				'.github/workflows/azure-bicep-ci.yml',
 				'Simplify Azure Bicep CI workflow to validate promoted infra/',
-				() => writeTextFile(azureBicepCiPath, singleAzureBicepCiWorkflow('standard', azureBicepCiActionRef))
+				() =>
+					writeTextFile(
+						azureBicepCiPath,
+						singleAzureBicepCiWorkflow('standard', azureBicepCiActionRef, azureBicepCliVersion)
+					)
 			);
 		} else {
 			addDelete('.github/workflows/deploy-gcp.yml', 'Remove Light-only GCP deploy workflow');
@@ -2417,7 +2439,11 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addWrite(
 				'.github/workflows/azure-bicep-ci.yml',
 				'Simplify Azure Bicep CI workflow to validate promoted infra/',
-				() => writeTextFile(azureBicepCiPath, singleAzureBicepCiWorkflow('light', azureBicepCiActionRef))
+				() =>
+					writeTextFile(
+						azureBicepCiPath,
+						singleAzureBicepCiWorkflow('light', azureBicepCiActionRef, azureBicepCliVersion)
+					)
 			);
 		} else {
 			addDelete(
@@ -2472,52 +2498,33 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				? `Simplify Dependabot config for promoted /infra directory (${infraEcosystem})`
 				: 'Simplify Dependabot config for Azure Bicep project',
 			() => {
-				const lines = [
-					'version: 2',
-					'updates:',
-					'  - package-ecosystem: "github-actions"',
-					'    directory: "/"',
-					'    schedule:',
-					'      interval: "weekly"',
-					''
-				];
+				const formatEntry = (ecosystem: string, directory: string) =>
+					[
+						`  - package-ecosystem: "${ecosystem}"`,
+						`    directory: "${directory}"`,
+						'    schedule:',
+						'      interval: "weekly"'
+					].join('\n');
+
+				const entries = [formatEntry('github-actions', '/')];
+				if (existsSync(join(root, 'package.json'))) {
+					entries.push(formatEntry('npm', '/'));
+				}
 				if (infraEcosystem) {
-					lines.push(
-						`  - package-ecosystem: "${infraEcosystem}"`,
-						'    directory: "/infra"',
-						'    schedule:',
-						'      interval: "weekly"',
-						''
-					);
+					entries.push(formatEntry(infraEcosystem, '/infra'));
 				}
-				lines.push(
-					'  - package-ecosystem: "npm"',
-					'    directory: "/apps/web"',
-					'    schedule:',
-					'      interval: "weekly"',
-					'',
-					'  - package-ecosystem: "npm"',
-					'    directory: "/apps/desktop"',
-					'    schedule:',
-					'      interval: "weekly"',
-					''
-				);
+				entries.push(formatEntry('npm', '/apps/web'), formatEntry('npm', '/apps/desktop'));
 				if (keepApi) {
-					lines.push(
-						'  - package-ecosystem: "cargo"',
-						'    directory: "/apps/api"',
-						'    schedule:',
-						'      interval: "weekly"',
-						''
-					);
+					entries.push(formatEntry('cargo', '/apps/api'));
 				}
-				lines.push(
-					'  - package-ecosystem: "cargo"',
-					'    directory: "/apps/desktop/src-tauri"',
-					'    schedule:',
-					'      interval: "weekly"'
-				);
-				writeFileSync(dependabotPath, `${lines.join('\n')}\n`, 'utf8');
+				entries.push(formatEntry('cargo', '/apps/desktop/src-tauri'));
+				if (existsSync(join(root, 'apps/web/Dockerfile'))) {
+					entries.push(formatEntry('docker', '/apps/web'));
+				}
+				if (keepApi && existsSync(join(root, 'apps/api/Dockerfile'))) {
+					entries.push(formatEntry('docker', '/apps/api'));
+				}
+				writeFileSync(dependabotPath, `version: 2\nupdates:\n${entries.join('\n\n')}\n`, 'utf8');
 			}
 		);
 	}
