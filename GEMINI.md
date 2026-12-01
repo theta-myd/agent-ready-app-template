@@ -7,5 +7,5 @@
 - **AWS:** Use the official AWS MCP Server (`aws-mcp` via `mcp-proxy-for-aws`) to ground AWS architecture, regional availability, and AWS CDK decisions against current official documentation.
 - **Microsoft Azure:** Use the official Azure MCP servers (`microsoft-learn`, `bicep-mcp`, `azure-mcp`) to ground Azure architecture, WAF, AVM module, and Bicep decisions against current official documentation.
 - **Response vs. Repository Language:** Reply to the user in the language of their prompt (e.g., Japanese), while authoring repository files in English and keeping `docs/ja/` mirrors synchronized per [AGENTS.md](./AGENTS.md).
-- **Commit Attribution:** When committing work co-authored with Gemini (Antigravity), always include a blank line followed by the trailer `Co-authored-by: Gemini (Antigravity) <noreply@google.com>`.
+- **Commit Attribution:** When committing work co-authored with Gemini (Antigravity), always include a blank line followed by the trailer `Co-authored-by: Gemini <176961590+gemini-code-assist[bot]@users.noreply.github.com>`.
 - **Pull Request Attribution:** When creating or updating a Pull Request with Gemini (Antigravity), include `Generated with Gemini (Antigravity)` in the PR description.
