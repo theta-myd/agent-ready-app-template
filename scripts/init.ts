@@ -1764,6 +1764,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		addDelete('apps/web/tests/server/light', 'Remove Light-only BFF unit tests');
 		addDelete('apps/web/lambda', 'Remove AWS Light Lambda Web Functions runtime & db-job');
 		addDelete('apps/web/scripts/bundle-lambda.ts', 'Remove AWS Light Lambda bundle script');
+		addDelete('apps/web/scripts/migrate-local.ts', 'Remove AWS Light local migration script');
 		pruneUnusedCloudCerts();
 
 		addWrite(
@@ -1805,6 +1806,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 						if (scripts) {
 							delete scripts['build:lambda'];
 							delete scripts['bundle:lambda'];
+							delete scripts['db:migrate:local'];
 						}
 						const deps = pkg.dependencies as Record<string, string> | undefined;
 						if (deps) {
@@ -2017,7 +2019,9 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			// The generated compose.yaml has a single `postgres` service and no profiles.
 			for (const relPath of [
 				'apps/web/src/lib/server/light/aws/dsql.ts',
+				'apps/web/scripts/migrate-local.ts',
 				'apps/web/tests/server/light/dsql.test.ts',
+				'apps/web/tests/server/light/migrate-local.test.ts',
 				'apps/web/messages/en.json',
 				'apps/web/messages/ja.json'
 			]) {
@@ -2027,10 +2031,15 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 					const src = readFileSync(fullPath, 'utf8');
 					writeFileSync(
 						fullPath,
-						src.replaceAll(
-							'docker compose --profile aws-light up -d postgres-dsql',
-							'docker compose up -d'
-						),
+						src
+							.replaceAll(
+								'docker compose --profile aws-light up -d postgres-dsql',
+								'docker compose up -d'
+							)
+							.replaceAll(
+								'infra/aws/light/scripts/deploy-light.sh',
+								'infra/scripts/deploy-light.sh'
+							),
 						'utf8'
 					);
 				});
@@ -2042,10 +2051,19 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 					const src = readFileSync(webReadmePath, 'utf8');
 					writeFileSync(
 						webReadmePath,
-						src.replace(
-							'# 1. Start the local Firestore Emulator from repo root',
-							'# 1. Start local PostgreSQL 18 (local Aurora DSQL substitute) from repo root'
-						),
+						src
+							.replace(
+								'# 1. Start the local Firestore Emulator from repo root',
+								'# 1. Start local PostgreSQL 18 (local Aurora DSQL substitute) from repo root'
+							)
+							.replace(
+								'# 3. Install dependencies and run the dev server\nbun install\nbun run --bun dev',
+								'# 3. Install dependencies, apply local schema migrations, and run the dev server\nbun install\nbun run db:migrate:local\nbun run --bun dev'
+							)
+							.replaceAll(
+								'docker compose --profile aws-light up -d postgres-dsql',
+								'docker compose up -d'
+							),
 						'utf8'
 					);
 				});
@@ -2055,8 +2073,13 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addDelete('apps/web/src/lib/server/light/aws', 'Remove AWS Aurora DSQL Light adapter');
 			addDelete('apps/web/lambda', 'Remove AWS Light Lambda Web Functions runtime & db-job');
 			addDelete('apps/web/scripts/bundle-lambda.ts', 'Remove AWS Light Lambda bundle script');
+			addDelete('apps/web/scripts/migrate-local.ts', 'Remove AWS Light local migration script');
 			addDelete('apps/web/tests/server/light/firestore.test.ts', 'Remove GCP Firestore unit tests');
 			addDelete('apps/web/tests/server/light/dsql.test.ts', 'Remove AWS Aurora DSQL unit tests');
+			addDelete(
+				'apps/web/tests/server/light/migrate-local.test.ts',
+				'Remove AWS Light local migration unit tests'
+			);
 			addDelete(
 				'apps/web/tests/server/light/lambda-runtime.test.ts',
 				'Remove AWS Lambda runtime unit tests'
@@ -2114,8 +2137,13 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 			addDelete('apps/web/src/lib/server/light/azure', 'Remove Azure Cosmos DB Light adapter');
 			addDelete('apps/web/lambda', 'Remove AWS Light Lambda Web Functions runtime & db-job');
 			addDelete('apps/web/scripts/bundle-lambda.ts', 'Remove AWS Light Lambda bundle script');
+			addDelete('apps/web/scripts/migrate-local.ts', 'Remove AWS Light local migration script');
 			addDelete('apps/web/tests/server/light/dsql.test.ts', 'Remove AWS Aurora DSQL unit tests');
 			addDelete('apps/web/tests/server/light/cosmos.test.ts', 'Remove Azure Cosmos DB unit tests');
+			addDelete(
+				'apps/web/tests/server/light/migrate-local.test.ts',
+				'Remove AWS Light local migration unit tests'
+			);
 			addDelete(
 				'apps/web/tests/server/light/lambda-runtime.test.ts',
 				'Remove AWS Lambda runtime unit tests'
@@ -2177,6 +2205,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 						if (options.cloud !== 'aws' && scripts) {
 							delete scripts['build:lambda'];
 							delete scripts['bundle:lambda'];
+							delete scripts['db:migrate:local'];
 						}
 						const deps = pkg.dependencies as Record<string, string> | undefined;
 						if (deps) {
@@ -3069,7 +3098,10 @@ async function main(): Promise<void> {
 	} else if (options.cloud === 'aws') {
 		console.log('  2. Start local PostgreSQL 18 (local Aurora DSQL substitute):');
 		console.log('       docker compose up -d');
-		console.log('  3. Configure apps/web/.env and start the SvelteKit dev server.');
+		console.log(
+			'  3. Configure apps/web/.env, apply local schema migrations, and start the SvelteKit dev server:'
+		);
+		console.log('       cd apps/web && bun run db:migrate:local && bun run --bun dev');
 	} else if (options.cloud === 'azure') {
 		console.log('  2. Start local Azure Cosmos DB Linux vNext Emulator:');
 		console.log('       docker compose up -d');
