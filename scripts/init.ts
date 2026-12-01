@@ -2501,12 +2501,13 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				? `Simplify Dependabot config for promoted /infra directory (${infraEcosystem})`
 				: 'Simplify Dependabot config for Azure Bicep project',
 			() => {
-				const formatEntry = (ecosystem: string, directory: string) =>
+				const formatEntry = (ecosystem: string, directory: string, extraLines: string[] = []) =>
 					[
 						`  - package-ecosystem: "${ecosystem}"`,
 						`    directory: "${directory}"`,
 						'    schedule:',
-						'      interval: "weekly"'
+						'      interval: "weekly"',
+						...extraLines
 					].join('\n');
 
 				const entries = [formatEntry('github-actions', '/')];
@@ -2516,7 +2517,15 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				if (infraEcosystem) {
 					entries.push(formatEntry(infraEcosystem, '/infra'));
 				}
-				entries.push(formatEntry('bun', '/apps/web'), formatEntry('bun', '/apps/desktop'));
+				entries.push(
+					formatEntry('bun', '/apps/web', [
+						'    ignore:',
+						'      # TypeScript 7.0.x does not yet fully support TypeScript 6.x features required by SvelteKit / svelte-check; wait for 7.1.0 stable.',
+						'      - dependency-name: "typescript"',
+						'        versions: ["7.0.x"]'
+					]),
+					formatEntry('bun', '/apps/desktop')
+				);
 				if (keepApi) {
 					entries.push(formatEntry('cargo', '/apps/api'));
 				}

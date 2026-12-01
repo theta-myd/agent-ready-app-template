@@ -34,6 +34,10 @@ updates:
     directory: "/apps/web"
     schedule:
       interval: "weekly"
+    ignore:
+      # TypeScript 7.0.x does not yet fully support TypeScript 6.x features required by SvelteKit / svelte-check; wait for 7.1.0 stable.
+      - dependency-name: "typescript"
+        versions: ["7.0.x"]
 
   - package-ecosystem: "bun"
     directory: "/apps/desktop"

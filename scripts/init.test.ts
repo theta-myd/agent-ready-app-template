@@ -357,6 +357,7 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(gcpStdDependabot).toContain('package-ecosystem: "terraform"');
 			expect(gcpStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/"');
 			expect(gcpStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/web"');
+			expect(gcpStdDependabot).toContain('dependency-name: "typescript"\n        versions: ["7.0.x"]');
 			expect(gcpStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/desktop"');
 			expect(gcpStdDependabot).not.toContain('package-ecosystem: "npm"');
 			expect(gcpStdDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
