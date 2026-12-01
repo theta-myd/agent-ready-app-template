@@ -1,0 +1,60 @@
+{
+	"authStatusSetupRequired": {
+		"state": "setup_required",
+		"user": null,
+		"devHint": null
+	},
+	"authStatusUnauthenticated": {
+		"state": "unauthenticated",
+		"user": null,
+		"devHint": {
+			"email": "demo@example.com",
+			"password": "demo-local-password"
+		}
+	},
+	"authStatusAuthenticated": {
+		"state": "authenticated",
+		"user": {
+			"id": "00000000-0000-4000-8000-000000000001",
+			"email": "demo@example.com",
+			"displayName": "Demo User",
+			"role": "user"
+		},
+		"devHint": null
+	},
+	"todoItem": {
+		"id": "00000000-0000-4000-8000-000000000010",
+		"userId": "00000000-0000-4000-8000-000000000001",
+		"title": "Review ADR-0007",
+		"completed": false,
+		"createdAt": "2026-12-02T00:00:00Z",
+		"updatedAt": "2026-12-02T00:00:00Z"
+	},
+	"exportResult": {
+		"exportedCount": 2,
+		"fileName": "todos.json",
+		"cancelled": false
+	},
+	"importResult": {
+		"importedCount": 2,
+		"cancelled": false
+	},
+	"appInfo": {
+		"version": "0.7.2",
+		"buildMode": "debug",
+		"databaseStatus": "ready",
+		"singleInstanceEnabled": true
+	},
+	"exportEnvelope": {
+		"schemaVersion": 1,
+		"exportedAt": "2026-12-02T00:00:00Z",
+		"todos": [
+			{ "title": "Review ADR-0007", "completed": false },
+			{ "title": "Verify local SQLite", "completed": true }
+		]
+	},
+	"appError": {
+		"code": "INVALID_CREDENTIALS",
+		"message": "Invalid email or password."
+	}
+}
