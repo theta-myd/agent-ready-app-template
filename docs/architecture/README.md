@@ -4,6 +4,7 @@
 
 This directory stores architecture diagrams (`.drawio` / `.drawio.svg`) organized by cloud provider (`gcp/`, `aws/`, and `azure/`).
 Architecture Decision Records (ADRs) are maintained in [../adr/index.md](../adr/index.md) using the Open Knowledge Format (OKF) v0.3 bundle format.
+For the MCP servers, agent skills/plugins, and `draw.io` CLI setup used to design and update these GCP, AWS, and Azure architectures, see [Architecture Design & Diagramming Tooling](./TOOLING.md).
 
 ## Google Cloud (`gcp/`)
 

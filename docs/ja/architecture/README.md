@@ -4,6 +4,7 @@
 
 このディレクトリ（`docs/architecture/`）にはクラウドプロバイダ別（`gcp/`・`aws/`・`azure/`）のアーキテクチャ構成図（`.drawio` / `.drawio.svg`）を格納しています。
 アーキテクチャ決定記録（ADR）の英語正本は Open Knowledge Format (OKF) v0.3 バンドルとして [../../adr/index.md](../../adr/index.md) で管理し、日本語訳を `docs/ja/adr/` に配置しています。
+GCP・AWS・Azure のアーキテクチャ設計および構成図更新に使用している MCP サーバー・エージェントスキル / プラグイン・`draw.io` CLI の導入手順は [アーキテクチャ設計・構成図作成ツール導入ガイド](./TOOLING.md) を参照してください。
 
 ## Google Cloud（`gcp/`）
 
