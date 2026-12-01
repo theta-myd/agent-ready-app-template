@@ -17,7 +17,7 @@
 2. **`apps/web/` および `apps/desktop/` からの明確な分離:**
    - `apps/web/` は SvelteKit SSR（`load()` / フォーム `actions`、`hooks.server.ts`、Better Auth、クラウド DB）を前提としている。これを SSR / Tauri IPC の両対応にすると全ルートに分岐が入り込み、AI エージェントにとっての可読性と単純さが損なわれる。
    - リモートラッパー（`apps/desktop/`）とローカル完結アプリでは **WebView の信頼境界（Trust Boundary）が真逆**（外部 URL・IPC 禁止 vs 同梱 SPA・スコープ付き IPC 許可）であるため、同一 Tauri クレートに混在させるとセキュリティレビューが複雑化し、リモートページへの意図しない IPC 露出リスクが高まる。
-3. **モノレポ内での一元管理:** 別テンプレートリポジトリに分離すると、ツールチェーン・Dependabot・セキュリティポリシー・UI 更新の追従が止まりやすい。本モノレポ内に `apps/desktop-local/` として配置し、`scripts/scaffold.ts` / `scripts/init.ts` で不要部分を刈り取る方式により保守を一元化する。
+3. **モノレポ内での一元管理:** 別テンプレートリポジトリに分離すると、ツールチェーン・Dependabot・セキュリティポリシー・UI 更新の追従が止まりやすい。本モノレポ内に `apps/desktop-local/` として配置し、`scripts/scaffold.ts` / `scripts/init.ts` で不要部分を刈り取りつつ `apps/desktop-local/` パスをそのまま維持することで、保守を一元化しパス書き換えの複雑さを避ける。
 4. **企業向けローカルログインと将来の RDB 差し替え:** クラウド OAuth を使わない企業向けアプリでもユーザー認証は必要となることが多く、将来的には組み込み SQLite ではなくローカル／社内 RDB（PostgreSQL・SQL Server・MySQL 等）へ接続を差し替える可能性がある。同時に、**リリースビルドには固定テストパスワードを絶対に含めない**こと。
 5. **ネイティブデスクトップ機能の基準:** CRUD・テーマ・i18n・サードパーティライセンス表示に加え、WebView に広範なファイルシステム権限を渡さずに安全なネイティブファイルダイアログ（JSON エクスポート／インポート）の実装例を備えること。
 
@@ -27,7 +27,7 @@
 
 | レイヤー | 採用技術・方針 | 選定理由 |
 | :--- | :--- | :--- |
-| **モノレポ配置と正規化** | テンプレート内は **`apps/desktop-local/`**、`scaffold --target=desktop-local` / `init --target=desktop-local` 実行時に **`apps/desktop/` へ正規化（リネーム）** | テンプレート内ではリモートラッパー（`apps/desktop/`）と安全に分離しつつ、生成後のリポジトリでは標準的な `apps/desktop/` 構成かつクラウド関連ファイル（`infra/`・`compose.yaml`・`apps/web/`・`apps/api/`）ゼロの状態を提供する。既存のクラウド系ターゲット（`web`・`desktop`・`both`）選択時は `apps/desktop-local/` を除外する。 |
+| **モノレポ・Scaffold 配置パス** | **`apps/desktop-local/`**（`scaffold --target=desktop-local` / `init --target=desktop-local` 実行後も **`apps/desktop-local/` のまま維持**） | テンプレート内および生成後リポジトリの双方でリモートラッパー（`apps/desktop/`）との区別を明確に保ち、ディレクトリリネームや CI パス書き換えを不要にする。生成後リポジトリにはクラウド関連ファイル（`infra/`・`compose.yaml`・`apps/web/`・`apps/api/`・`apps/desktop/`）を含めない。既存のクラウド系ターゲット（`web`・`desktop`・`both`）選択時は `apps/desktop-local/` を除外する。 |
 | **デスクトップランタイム** | **Tauri v2**（単一ネイティブバイナリ、`WebviewUrl::App("index.html")`） | 静的フロントエンド資産を Tauri のカスタムプロトコル経由で単一バイナリに埋め込む。Sidecar プロセスもローカル TCP ポートも不要で、配布サイズが小さく起動が高速。 |
 | **フロントエンド** | **Svelte 5 + SvelteKit 3**（`@sveltejs/adapter-static`、`ssr = false`、`fallback: 'index.html'`）+ **Tailwind v4** + **shadcn-svelte**（`sidebar-07` / `login-03`）+ `mode-watcher` + **Paraglide**（EN/JA）+ **Biome** | `apps/web/` と同じルーティング（`src/routes/`）・UI・i18n・リンタ・Svelte ローカルスキルのメンタルモデルを維持したまま、Tauri 埋め込み用の純粋な静的資産を出力できる。 |
 | **UI コンポーネント配置** | **`apps/desktop-local/` 内に独立して保持**（共有 `packages/ui` ワークスペースは作らない） | `scaffold --target=desktop-local` で単体リポジトリを切り出した際にワークスペース参照の複雑さを持ち込まず、自己完結した構成を保つため。 |
@@ -171,7 +171,7 @@ JSON エクスポート／インポートはバージョン付きエンベロー
 - **`bun run scaffold --target=desktop-local` / `bun run init --target=desktop-local`:**
   - `--cloud`・`--variant` の指定を不要とします。
   - `infra/`・`compose.yaml`・`apps/web/`・`apps/api/`・`apps/desktop/` およびクラウド系 CI ワークフローを除外します。
-  - 生成・初期化先では **`apps/desktop-local/` を `apps/desktop/` へ正規化（リネーム）** し、CI ワークフローパス（`apps/desktop/**`）・パッケージ名／クレート名・`--name <slug>` による `productName` やバンドル ID を整合させます（リリースビルド時の `com.example.*` 拒否ガードは維持）。
+  - 生成・初期化先でも **`apps/desktop-local/` のまま維持** し（ディレクトリリネームや CI パス書き換えを行わず `.github/workflows/desktop-local-ci.yml` をそのまま利用）、`--name <slug>` 指定時はパッケージ名／クレート名・`productName`・バンドル ID を更新します（リリースビルド時の `com.example.*` 拒否ガードは維持）。
 - **既存のクラウド系ターゲット（`web`・`desktop`・`both`）:** `apps/desktop-local/` および `.github/workflows/desktop-local-ci.yml` を自動で除外します。
 - **Lockstep バージョン同期:** `AGENTS.md` のリリースチェックリストに `apps/desktop-local/package.json`・`apps/desktop-local/src-tauri/Cargo.toml`・`apps/desktop-local/src-tauri/tauri.conf.json` を追加します。
 

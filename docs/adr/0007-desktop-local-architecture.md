@@ -1,7 +1,7 @@
 ---
 type: ADR
 title: "ADR-0007: Standalone Local Desktop Architecture (Tauri v2 + SvelteKit Static SPA + Bundled SQLite)"
-description: "Defines a cloud-free, single-binary standalone local desktop architecture under apps/desktop-local/ (normalized to apps/desktop/ on scaffold) using Tauri v2, Svelte 5 + SvelteKit 3 (@sveltejs/adapter-static), independent shadcn-svelte UI components, bundled rusqlite behind swappable Repository traits, Argon2id local user authentication with debug-only test seeding and release First-Time Setup, and Rust-encapsulated native file dialog JSON export/import."
+description: "Defines a cloud-free, single-binary standalone local desktop architecture under apps/desktop-local/ (preserved as apps/desktop-local/ on scaffold and init) using Tauri v2, Svelte 5 + SvelteKit 3 (@sveltejs/adapter-static), independent shadcn-svelte UI components, bundled rusqlite behind swappable Repository traits, Argon2id local user authentication with debug-only test seeding and release First-Time Setup, and Rust-encapsulated native file dialog JSON export/import."
 tags:
   - architecture
   - desktop
@@ -21,7 +21,7 @@ x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-12-02T01:02:00+09:00"
+  at: "2026-12-02T01:26:00+09:00"
 stale_after: "2027-06-02T00:00:00Z"
 sources:
   - id: tauri-v2-security
@@ -77,7 +77,7 @@ However, many desktop and enterprise workloads require a **cloud-free, single-bi
 2. **Clean separation from `apps/web/` and `apps/desktop/`:**
    - `apps/web/` is built around SvelteKit SSR (`load()` + form `actions`, `hooks.server.ts`, Better Auth, cloud datastores). Making `apps/web/` dual-mode (SSR vs. Tauri IPC) would scatter branching across every route and erode agent readability.
    - `apps/desktop/` (remote wrapper) and a local standalone app have **opposite WebView trust boundaries** (remote URL with zero IPC vs. bundled local SPA with scoped Rust IPC). Mixing them in one Tauri crate would complicate security review and risk accidental IPC exposure to remote origins.
-3. **Co-located inside this monorepo:** Splitting into a separate template repository risks toolchain, Dependabot, security-policy, and UI maintenance drift. Keeping the standalone variant inside this monorepo under `apps/desktop-local/` — and pruning/normalizing it via `scripts/scaffold.ts` and `scripts/init.ts` — keeps maintenance unified.[^issue-226]
+3. **Co-located inside this monorepo:** Splitting into a separate template repository risks toolchain, Dependabot, security-policy, and UI maintenance drift. Keeping the standalone variant inside this monorepo under `apps/desktop-local/` — and pruning unused targets via `scripts/scaffold.ts` and `scripts/init.ts` while preserving the `apps/desktop-local/` path — keeps maintenance unified and avoids fragile path-renaming logic.[^issue-226]
 4. **Enterprise-ready local login & future RDB swap:** Enterprise desktop apps frequently require user login even without cloud OAuth, and downstream projects may later replace embedded SQLite with a local or intranet RDB (e.g., PostgreSQL, SQL Server, MySQL). At the same time, **release builds must never ship hardcoded default credentials**.
 5. **Native desktop capability baseline:** In addition to CRUD, theming, i18n, and third-party license notices, the starter must demonstrate safe native file dialogs (JSON export/import) without exposing unrestricted filesystem access to the WebView.
 
@@ -87,7 +87,7 @@ However, many desktop and enterprise workloads require a **cloud-free, single-bi
 
 | Layer | Technology / Choice | Rationale |
 | :--- | :--- | :--- |
-| **Monorepo Location & Normalization** | **`apps/desktop-local/`** in template; normalized to **`apps/desktop/`** on `scaffold --target=desktop-local` / `init --target=desktop-local` | Keeps the remote wrapper (`apps/desktop/`) and standalone app (`apps/desktop-local/`) cleanly isolated in the monorepo, while generated standalone repositories get the canonical `apps/desktop/` path and zero cloud files (`infra/`, `compose.yaml`, `apps/web/`, `apps/api/`). Cloud targets (`web`, `desktop`, `both`) prune `apps/desktop-local/`. |
+| **Monorepo & Scaffold Path** | **`apps/desktop-local/`** (preserved as **`apps/desktop-local/`** on `scaffold --target=desktop-local` / `init --target=desktop-local`) | Keeps the remote wrapper (`apps/desktop/`) and standalone app (`apps/desktop-local/`) cleanly isolated in the monorepo and unambiguous in generated repositories, without path/CI rewriting on scaffold. Generated standalone repositories contain zero cloud files (`infra/`, `compose.yaml`, `apps/web/`, `apps/api/`, `apps/desktop/`). Cloud targets (`web`, `desktop`, `both`) prune `apps/desktop-local/`. |
 | **Desktop Runtime** | **Tauri v2** (single native binary, `WebviewUrl::App("index.html")`) | Embeds static frontend assets directly into the binary via Tauri's custom asset protocol — no sidecar binary, no local TCP port, small bundle size, fast startup.[^tauri-v2-security] |
 | **Frontend Framework** | **Svelte 5 + SvelteKit 3** (`@sveltejs/adapter-static`, `ssr = false`, `fallback: 'index.html'`) + **Tailwind v4** + **shadcn-svelte** (`sidebar-07`, `login-03`) + `mode-watcher` + **Paraglide** (EN/JA) + **Biome** | Preserves the exact routing (`src/routes/`), styling, i18n, linting, and local Svelte agent skills mental model of `apps/web/` while outputting pure static assets for Tauri.[^sveltekit-adapter-static] |
 | **UI Component Packaging** | **Independent copy inside `apps/desktop-local/`** (no shared `packages/ui` workspace) | Avoids monorepo workspace indirection after `scaffold --target=desktop-local` extracts a standalone repository, keeping the generated project self-contained and easy for coding agents to edit. |
@@ -233,7 +233,7 @@ In accordance with OKF v0.3 governance[^okf-spec-v03] and the repository's exist
 - **`bun run scaffold --target=desktop-local` & `bun run init --target=desktop-local`:**
   - Does **not** require `--cloud` or `--variant`.
   - Excludes `infra/`, `compose.yaml`, `apps/web/`, `apps/api/`, `apps/desktop/`, and cloud CI workflows.
-  - **Normalizes `apps/desktop-local/` to `apps/desktop/`** in the generated/initialized repository (updating CI workflow paths to `apps/desktop/**`, renaming package/crate names, and applying `--name <slug>` to `productName` and bundle identifier while preserving the `com.example.*` release-build safety guard until the user sets their own domain).
+  - **Keeps `apps/desktop-local/` in place** in the generated/initialized repository (preserving `.github/workflows/desktop-local-ci.yml` and internal paths without directory renaming, while applying `--name <slug>` to package/crate names, `productName`, and bundle identifier, and preserving the `com.example.*` release-build safety guard until the user sets their own domain).
 - **Existing cloud targets (`web`, `desktop`, `both`):** Prune `apps/desktop-local/` and `.github/workflows/desktop-local-ci.yml` cleanly.
 - **Lockstep manifest versions:** `apps/desktop-local/package.json`, `apps/desktop-local/src-tauri/Cargo.toml`, and `apps/desktop-local/src-tauri/tauri.conf.json` are added to the repository's lockstep release checklist in `AGENTS.md`.
 
