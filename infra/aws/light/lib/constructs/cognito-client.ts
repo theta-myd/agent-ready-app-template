@@ -24,6 +24,12 @@ export const COGNITO_LOGOUT_PATH = '/login';
 /** Return path after Cognito Managed Login Passkey enrollment (`/passkeys/add`). */
 export const COGNITO_PASSKEY_RETURN_PATH = '/account/passkey';
 
+/** OAuth callback path for the on-demand passkey-management step-up flow. */
+export const COGNITO_PASSKEY_CALLBACK_PATH = '/account/passkey/callback';
+
+/** Feature-gate env var telling `apps/web` that this App Client permits the passkey scope & callbacks. */
+export const COGNITO_PASSKEY_MANAGEMENT_ENABLED_ENV = 'COGNITO_PASSKEY_MANAGEMENT_ENABLED';
+
 /** Deterministic Secrets Manager secret name for the Cognito App Client secret. */
 export const cognitoClientSecretName = (prefix: string): string => `${prefix}/cognito-client-secret`;
 
@@ -53,7 +59,11 @@ export function cognitoAppClient(scope: Construct, props: CognitoAppClientProps)
     oAuth: {
       flows: { authorizationCodeGrant: true },
       scopes: [OAuthScope.OPENID, OAuthScope.PROFILE, OAuthScope.EMAIL, OAuthScope.COGNITO_ADMIN],
-      callbackUrls: [`${props.origin}${COGNITO_CALLBACK_PATH}`, `${props.origin}${COGNITO_PASSKEY_RETURN_PATH}`],
+      callbackUrls: [
+        `${props.origin}${COGNITO_CALLBACK_PATH}`,
+        `${props.origin}${COGNITO_PASSKEY_RETURN_PATH}`,
+        `${props.origin}${COGNITO_PASSKEY_CALLBACK_PATH}`,
+      ],
       logoutUrls: [`${props.origin}${COGNITO_LOGOUT_PATH}`],
     },
     supportedIdentityProviders: [UserPoolClientIdentityProvider.COGNITO],

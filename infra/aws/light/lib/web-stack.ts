@@ -43,7 +43,11 @@ import {
   VIEWER_HOST_HEADER,
   VIEWER_PROTO_HEADER,
 } from './constructs/client-ip-function.ts';
-import { cognitoAppClient, cognitoClientSecretName } from './constructs/cognito-client.ts';
+import {
+  COGNITO_PASSKEY_MANAGEMENT_ENABLED_ENV,
+  cognitoAppClient,
+  cognitoClientSecretName,
+} from './constructs/cognito-client.ts';
 import { cognitoCustomDomain } from './constructs/cognito-domain.ts';
 import { LIGHT_DB, type LightDataStack } from './data-stack.ts';
 import { acknowledge } from './nag.ts';
@@ -239,6 +243,7 @@ export class LightWebStack extends Stack {
           COGNITO_DOMAIN: cognitoDomain,
           COGNITO_REGION: this.region,
           COGNITO_USER_POOL_ID: auth.userPool.userPoolId,
+          [COGNITO_PASSKEY_MANAGEMENT_ENABLED_ENV]: 'true',
           ...(googleOAuthSecret ? { GOOGLE_OAUTH_SECRET_ARN: googleOAuthSecret.secretArn } : {}),
         },
       },
