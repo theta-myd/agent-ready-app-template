@@ -2,7 +2,7 @@
 
 # ADR-0007: ローカル完結デスクトップ構成アーキテクチャ設計（Tauri v2 + SvelteKit 静的 SPA + 同梱 SQLite）
 
-- **関連 ADR:** [ADR-0001: Light 構成アーキテクチャ設計（GCP）](./0001-light-architecture.md) | [ADR-0002: Standard 構成アーキテクチャ設計（GCP）](./0002-standard-architecture.md) | [ADR-0003: Light 構成アーキテクチャ設計（AWS）](./0003-aws-light-architecture.md) | [ADR-0005: Light 構成アーキテクチャ設計（Azure）](./0005-azure-light-architecture.md)
+- **関連 ADR:** [ADR-0001: Light（GCP）](./0001-light-architecture.md) | [ADR-0002: Standard（GCP）](./0002-standard-architecture.md) | [ADR-0003: Light（AWS）](./0003-aws-light-architecture.md) | [ADR-0004: Standard（AWS）](./0004-aws-standard-architecture.md) | [ADR-0005: Light（Azure）](./0005-azure-light-architecture.md) | [ADR-0006: Standard（Azure）](./0006-azure-standard-architecture.md)
 - **実装トラッキング:** [Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226)（ADR） | [Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227)（`apps/desktop-local/` & CI） | [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228)（`scaffold` / `init` & ドキュメント）
 
 ---
@@ -18,8 +18,8 @@
    - `apps/web/` は SvelteKit SSR（`load()` / フォーム `actions`、`hooks.server.ts`、Better Auth、クラウド DB）を前提としている。これを SSR / Tauri IPC の両対応にすると全ルートに分岐が入り込み、AI エージェントにとっての可読性と単純さが損なわれる。
    - リモートラッパー（`apps/desktop/`）とローカル完結アプリでは **WebView の信頼境界（Trust Boundary）が真逆**（外部 URL・IPC 禁止 vs 同梱 SPA・スコープ付き IPC 許可）であるため、同一 Tauri クレートに混在させるとセキュリティレビューが複雑化し、リモートページへの意図しない IPC 露出リスクが高まる。
 3. **モノレポ内での一元管理:** 別テンプレートリポジトリに分離すると、ツールチェーン・Dependabot・セキュリティポリシー・UI 更新の追従が止まりやすい。本モノレポ内に `apps/desktop-local/` として配置し、`scripts/scaffold.ts` / `scripts/init.ts` で不要部分を刈り取りつつ `apps/desktop-local/` パスをそのまま維持することで、保守を一元化しパス書き換えの複雑さを避ける。
-4. **企業向けローカルログインと将来の RDB 差し替え:** クラウド OAuth を使わない企業向けアプリでもユーザー認証は必要となることが多く、将来的には組み込み SQLite ではなくローカル／社内 RDB（PostgreSQL・SQL Server・MySQL 等）へ接続を差し替える可能性がある。同時に、**リリースビルドには固定テストパスワードを絶対に含めない**こと。
-5. **ネイティブデスクトップ機能の基準:** CRUD・テーマ・i18n・サードパーティライセンス表示に加え、WebView に広範なファイルシステム権限を渡さずに安全なネイティブファイルダイアログ（JSON エクスポート／インポート）の実装例を備えること。
+4. **企業向けローカルログインと将来の RDB 差し替え:** クラウド OAuth を使わない企業向けアプリでもユーザー認証は必要となることが多く、将来的には組み込み SQLite ではなくローカル／社内 RDB（PostgreSQL・SQL Server・MySQL 等）へ接続を差し替える可能性がある。同時に、**リリースビルドには固定の既定認証情報（ハードコード認証情報）を絶対に含めない**こと。
+5. **ネイティブデスクトップ機能の基準とエージェント向け検証容易性:** CRUD・テーマ・i18n・サードパーティライセンス表示に加え、WebView に広範なファイルシステム権限を渡さずに安全なネイティブファイルダイアログ（JSON エクスポート／インポート）の実装例を備えること。さらに、ヘッドレスブラウザでの UI 検証や並列 worktree 開発でローカル DB・開発ポートが衝突しないこと。
 
 ---
 
@@ -28,15 +28,17 @@
 | レイヤー | 採用技術・方針 | 選定理由 |
 | :--- | :--- | :--- |
 | **モノレポ・Scaffold 配置パス** | **`apps/desktop-local/`**（`scaffold --target=desktop-local` / `init --target=desktop-local` 実行後も **`apps/desktop-local/` のまま維持**） | テンプレート内および生成後リポジトリの双方でリモートラッパー（`apps/desktop/`）との区別を明確に保ち、ディレクトリリネームや CI パス書き換えを不要にする。生成後リポジトリにはクラウド関連ファイル（`infra/`・`compose.yaml`・`apps/web/`・`apps/api/`・`apps/desktop/`）を含めない。既存のクラウド系ターゲット（`web`・`desktop`・`both`）選択時は `apps/desktop-local/` を除外する。 |
-| **デスクトップランタイム** | **Tauri v2**（単一ネイティブバイナリ、`WebviewUrl::App("index.html")`） | 静的フロントエンド資産を Tauri のカスタムプロトコル経由で単一バイナリに埋め込む。Sidecar プロセスもローカル TCP ポートも不要で、配布サイズが小さく起動が高速。 |
+| **デスクトップランタイム** | **Tauri v2**（単一ネイティブバイナリ、`WebviewUrl::App("index.html".into())`） | 静的フロントエンド資産を Tauri のカスタムプロトコル経由で単一バイナリに埋め込む。Sidecar プロセスもローカル TCP ポートも不要で、配布サイズが小さく起動が高速。 |
 | **フロントエンド** | **Svelte 5 + SvelteKit 3**（`@sveltejs/adapter-static`、`ssr = false`、`fallback: 'index.html'`）+ **Tailwind v4** + **shadcn-svelte**（`sidebar-07` / `login-03`）+ `mode-watcher` + **Paraglide**（EN/JA）+ **Biome** | `apps/web/` と同じルーティング（`src/routes/`）・UI・i18n・リンタ・Svelte ローカルスキルのメンタルモデルを維持したまま、Tauri 埋め込み用の純粋な静的資産を出力できる。 |
 | **UI コンポーネント配置** | **`apps/desktop-local/` 内に独立して保持**（共有 `packages/ui` ワークスペースは作らない） | `scaffold --target=desktop-local` で単体リポジトリを切り出した際にワークスペース参照の複雑さを持ち込まず、自己完結した構成を保つため。 |
-| **組み込みデータストア** | **`rusqlite`（`bundled` feature）**、DB ファイルは `app.path().app_data_dir()` 配下に配置 | SQLite を Rust バイナリへ静的に組み込むため OS の `libsqlite3` に依存しない。WAL モード・外部キー制約・シンプルな同期トランザクションで堅牢に動作する。 |
-| **ストレージ抽象化** | **Rust の Repository trait**（`UserRepository` / `TodoRepository`）＋ 既定実装 `SqliteStore` | Tauri コマンド・認証ロジック・Svelte UI を SQLite から疎結合にし、派生アプリでローカル／社内 RDB（`sqlx` + PostgreSQL / SQL Server / MySQL 等）へ差し替える際の影響範囲を Repository 層のみに限定する。 |
-| **ローカル認証とセッション** | **`users` テーブル ＋ Argon2id（`argon2` クレート）** ＋ **Rust インメモリ `tauri::State<AuthState>`** | OWASP 推奨の Argon2id でソルト付きパスワードハッシュを保存。セッションは WebView（`localStorage` 等）を信頼せず Rust 側メモリのみで保持し、クライアントから `user_id` を偽装できないようにする。 |
-| **Debug / Release 認証ブートストラップ** | **Debug（`cfg!(debug_assertions)`）:** `users` が空なら開発用テストユーザーを自動シード<br>**Release（`cfg!(not(debug_assertions))`）:** 自動シード一切なし、`users` が空なら **初回セットアップ画面** を表示 | `bun run dev` 時は即ログインして検証できる開発体験を確保しつつ、`bun run build` された配布バイナリに固定認証情報が混入するリスクを構造的に排除する。 |
-| **ネイティブファイルダイアログ（入出力）** | **`tauri-plugin-dialog`** を Rust 専用コマンド（`export_todos_json` / `import_todos_json`）内でのみ呼び出す | ファイル読み書き・サイズ上限チェック・JSON スキーマ検証・トランザクション保存をすべて Rust 側に閉じ、**WebView には `tauri-plugin-fs` 権限を一切付与しない**。 |
-| **WebView 信頼境界と ID ガード** | 同梱アセットのみロード（外部 `http(s)` リンクは `tauri-plugin-opener` でレート制限付き OS ブラウザ起動）、厳格な SPA CSP、最小限の Capability、リリース時の `com.example.*` バンドル ID 拒否ガード | `apps/desktop/` と同等のセキュリティ規律をローカル完結構成向けに適用。リモート OAuth が存在しないため Deep Link OAuth ブリッジと `APP_URL` 検証は持たない。 |
+| **IPC クライアント境界とモックモード** | **単一 IPC モジュール（`src/lib/ipc/client.ts` + `types.ts`）** ＋ dev/test 用インメモリモックフォールバック ＋ 共通 JSON 契約フィクスチャ | `@tauri-apps/api/core`（`invoke`）の呼び出しを 1 モジュールに閉じ込めることで、ネイティブシェルを起動せずに通常ブラウザや Vitest で UI を検証可能にする。あわせて JSON ラウンドトリップテストで Rust / TypeScript 間の DTO 乖離を CI で即検知する。 |
+| **組み込みデータストアと配置先** | **`rusqlite`（`bundled` feature）**、DB ファイルは **`app.path().app_local_data_dir()/app.db`**（Debug 限定で `DESKTOP_LOCAL_DATA_DIR` 上書き可） | SQLite を Rust バイナリへ静的に組み込み OS の `libsqlite3` に依存しない。Windows のローミングプロファイル／ネットワークリダイレクト先（`app_data_dir()`）では WAL モードが非推奨かつ破損・ロック障害のリスクがあるため、`app_local_data_dir()`（Windows では `%LOCALAPPDATA%`）を使用する。 |
+| **ストレージ抽象化とマイグレーション** | **Rust の Repository trait**（`UserRepository` / `TodoRepository`）＋ 既定実装 `SqliteStore` ＋ `src-tauri/migrations/YYYYMMDDNNNN_*.sql` | コマンド・認証・UI を SQLite から疎結合にし、企業向け派生アプリでローカル／社内 RDB へ差し替え可能にする。マイグレーション命名は `apps/api/migrations/` と揃えて並列ブランチ衝突を防ぎ、バイナリが未知の新しいスキーマバージョンの DB は起動を拒否する。 |
+| **ローカル認証とセッション** | **`users` テーブル ＋ Argon2id（`argon2` クレート・OWASP 既定パラメータ・PHC 形式）** ＋ **Rust インメモリ `tauri::State<AuthState>`** ＋ プロセス内失敗回数制限 | OWASP 推奨の Argon2id でソルト付きパスワードハッシュを保存。セッションは WebView ストレージを信頼せず Rust メモリ（`tauri::State`）のみで保持し、`user_id` 偽装を防止する。スターター範囲はローカル単一アカウント（`setup_initial_user`・`login`・`logout`・`change_password`）。 |
+| **Debug / Release 認証ブートストラップ** | 開発用テストユーザーのシードは **条件コンパイル（`#[cfg(debug_assertions)]`）** で隔離。**Release ビルド**ではシードコード自体をコンパイルから除外し、`users` が空なら **初回セットアップ画面** を表示 | 最適化によるデッドコード削除に頼らず、リリースバイナリに既定認証情報リテラルが一切含まれないことをビルドレベル（＋CI 検査）で保証する。`tauri build --debug` のバンドルは配布不可とする。 |
+| **コマンドのスレッド実行方針** | 認証（Argon2id）とネイティブファイルダイアログ（`export_todos_json` / `import_todos_json`）は **`async` Tauri コマンド**とし、`Mutex<Connection>` ガードを `.await` 跨ぎで保持しない | Argon2id ハッシュ計算中の UI フリーズや、`tauri-plugin-dialog` ブロッキング API をメインスレッドで呼ぶことによるデッドロックを防止する。 |
+| **ネイティブファイルダイアログ（入出力）** | **`tauri-plugin-dialog`** を非同期 Rust コマンド（`export_todos_json` / `import_todos_json`）内でのみ呼び出し、読み込みストリーム自体を `1 MiB` 上限で制限 | ファイル読み書き・ストリーム読み込み上限（`File::take`）・JSON スキーマ検証・トランザクション保存をすべて Rust 側に閉じ、**WebView には `tauri-plugin-fs` 権限を一切付与しない**。 |
+| **WebView 信頼境界と ID ガード** | 同梱アセットのみロード（外部 `http(s)` リンクは `tauri-plugin-opener` でレート制限付き OS ブラウザ起動）、厳格な SPA CSP（ビルド済みバンドルで `mode-watcher` 込み検証）、最小限の Capability、リリース時の `com.example.*` バンドル ID 拒否ガード | `apps/desktop/` と同等のセキュリティ規律をローカル完結構成向けに適用。リモート OAuth が存在しないため Deep Link OAuth ブリッジと `APP_URL` 検証は持たない。 |
 | **ライセンス管理 & CI** | Rust クレート分は **`cargo-about`**（`resources/licenses.html`）、フロントエンド npm 分はビルド時生成＋アプリ内 `/licenses` 画面、専用 CI **`.github/workflows/desktop-local-ci.yml`** | 既存の `apps/web`・`apps/desktop` と同じ水準のライセンス表記と差分検知 CI を維持する。 |
 
 ---
@@ -63,20 +65,27 @@
 - **概要:** `apps/api/` と同じく `sqlx` を組み込み SQLite に採用する案。
 - **不採用理由:** ローカル単一 SQLite ファイル用途では `rusqlite`（`bundled`）の方がコンパイル時間・依存関係ともに軽量で、OS の `libsqlite3` にも依存しない。Repository trait で抽象化しているため、将来ネットワーク越し RDB へ移行したい派生アプリは `sqlx` 実装へ無理なく差し替えられる。
 
+### 3.6 `scaffold` 実行時に `apps/desktop-local/` を `apps/desktop/` へ正規化（リネーム）する案
+- **概要:** `scaffold --target=desktop-local` / `init --target=desktop-local` 実行時に `apps/desktop-local/` を `apps/desktop/` へリネームする方式。
+- **不採用理由:** `scaffold` は既存ファイルを既定でスキップする動作のため、リモートラッパー（`--target=desktop`）とローカル完結版（`--target=desktop-local`）が同じ `apps/desktop/` パスを使うと、既存ツリーへの追加実行時に 2 つの非互換な Tauri クレートが混ざるリスクがある。`apps/desktop-local/` をそのまま維持すればパス衝突や CI／マニフェスト書き換えを無くせ、ディレクトリ名だけで構成が明確になる。
+
 ---
 
-## 4. データモデル・Repository 抽象化・認証フロー
+## 4. データモデル・Repository 抽象化・スレッド設計・認証フロー
 
-### 4.1 SQLite スキーマ（`SqliteStore`）
+### 4.1 SQLite 配置先・マイグレーション・スキーマ（`SqliteStore`）
 
-SQLite ファイルは Tauri の OS 標準アプリデータディレクトリ（`app.path().app_data_dir()/app.db`）に作成し、接続時に `PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;` を適用します。スキーマ更新は `schema_migrations` テーブルで起動時に冪等適用します。
+- **データベース配置先:** **`app.path().app_local_data_dir()/app.db`**（Windows: `%LOCALAPPDATA%\<identifier>\app.db`、macOS: `~/Library/Application Support/<identifier>/app.db`、Linux: `$XDG_DATA_HOME/<identifier>/app.db`）。Windows 企業環境でローミングプロファイルやフォルダーリダイレクトが有効な場合でも、ネットワークストレージ上に WAL モード SQLite が配置されないよう `app_local_data_dir()` を採用します。
+- **並列 worktree・テスト分離:** `#[cfg(debug_assertions)]` のみで環境変数 `DESKTOP_LOCAL_DATA_DIR=<dir>` による DB ディレクトリ上書きを許可します（ユニットテストでは `:memory:` またはテストごとの一時ディレクトリを使用）。リリースビルドではこの上書き機能自体をコンパイルから除外し、外部環境変数による本番データ先差し替えを防ぎます。
+- **接続時 PRAGMA:** `PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;` を適用します。
+- **マイグレーション配置・採番・未知バージョン拒否:**
+  - マイグレーション SQL は **`apps/desktop-local/src-tauri/migrations/`** に配置し、`apps/api/migrations/` と同じ **`YYYYMMDDNNNN_<slug>.sql`** 命名規則（例: `202612020001_create_initial_tables.sql`）を採用して `include_str!` でコンパイル時に順序付き登録します。
+  - 適用済みバージョンは `schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)` に数値の `YYYYMMDDNNNN` として記録し、並列ブランチ間での連番衝突を防ぎます。
+  - **新しいスキーマバージョンの拒否:** 起動時に `schema_migrations` の `MAX(version)` がバイナリの既知最大バージョンを上回る場合は、未対応スキーマとして**起動をフェイルクローズで拒否**し、対処可能なエラーを表示します。
+
+初期マイグレーション（`202612020001_create_initial_tables.sql`）:
 
 ```sql
-CREATE TABLE IF NOT EXISTS schema_migrations (
-  version INTEGER PRIMARY KEY,
-  applied_at TEXT NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -103,33 +112,42 @@ CREATE INDEX IF NOT EXISTS idx_todos_user_created ON todos (user_id, created_at 
 
 永続化処理はすべて `src-tauri/src/repo/` の Rust trait 経由で行います。
 
-- **`UserRepository`**: `count_users`, `find_by_email`, `find_by_id`, `create_user`
+- **`UserRepository`**: `count_users`, `find_by_email`, `find_by_id`, `create_user`, `update_password_hash`
 - **`TodoRepository`**: `list_by_user`, `create`, `toggle`, `update_title`, `delete`, `import_batch`
 
 既定実装 `SqliteStore` は `Mutex<rusqlite::Connection>`（`bundled` SQLite）で両 trait を実装します。社内 RDB 等へ移行する派生プロジェクトは、`lib.rs` のストア組み立て部分のみを RDB 実装へ差し替えます。
 
-### 4.3 認証状態遷移とリリース安全性
+### 4.3 認証スコープ・パラメータ・状態遷移・リリース安全性
 
-フロントエンドは起動時に `auth_status` を呼び出し、`shadcn-svelte` の `login-03` カード UI で状態に応じた画面を表示します。
+- **スターターの認証スコープ:** ローカル単一アカウント認証（初回のみの `setup_initial_user`・`login`・`logout`・認証済みユーザーによる `change_password`）。複数ユーザー管理 UI や管理者画面は派生プロジェクトに委ねつつ、拡張しやすいよう `role` カラム・`user_id` 外部キー・`UserRepository::create_user` を最初から備えます。
+- **パスワード紛失時の復旧方針:** クラウドメールや IdP によるリセット経路がない既定 SQLite 構成では、`app_local_data_dir()` 配下のローカル DB ファイル（`app.db`・`app.db-wal`・`app.db-shm`）を削除／初期化して初回セットアップをやり直す手順を明文化します（社内 RDB や IdP へ差し替える企業向け派生アプリでは管理者側のパスワードリセットフローに委譲します）。
+- **Argon2id パラメータ:** `argon2` クレートの `Algorithm::Argon2id`・`Version::V0x13`・`Params::DEFAULT`（メモリ `19 MiB`・反復 `2` 回・並列度 `1`、OWASP 推奨下限に合致）を使用し、ハッシュごとに 16 バイトの CSPRNG ソルトを生成して標準 PHC 文字列（`$argon2id$v=19$...`）で保存します。
+- **ログイン失敗のレート制限:** `AuthState` にプロセス内メモリで失敗回数トラッカーを持ち（例: 連続 5 回失敗でクールダウン）、エラーメッセージはメール未登録／パスワード不一致で統一します。
+- **コンパイル時の Debug / Release 分離:**
+  - **Debug ビルド（`#[cfg(debug_assertions)]`）:** シードモジュールおよび開発用既定認証情報定数を `#[cfg(debug_assertions)]` で条件コンパイルします。`count_users() == 0` の場合、開発用テストアカウント（開発専用環境変数 `DESKTOP_LOCAL_DEV_EMAIL` / `DESKTOP_LOCAL_DEV_PASSWORD` で上書き可能、`/login` に debug 限定ヒント表示）を自動シードします。
+  - **Release ビルド（`#[cfg(not(debug_assertions))]`）:** シードモジュール自体を**コンパイルから完全に除外**し、リリースバイナリに既定認証情報リテラルが含まれないことを保証します（#227 の CI バイナリ検査で検証）。`count_users() == 0` のときは `auth_status` が `{ state: "setup_required" }` を返し、`/login` に**初回セットアップ画面**（メール・表示名・最小文字数要件を満たすパスワード）を表示して `setup_initial_user` を実行します（`count_users() > 0` 後の再実行は原子的に拒否）。
+  - **Debug バンドルの配布禁止:** `tauri build --debug` は `debug_assertions = true` でビルドされるため、リリース配布物として配布してはなりません（既存の `apps/desktop/` 方針と同一）。
+- **セッション管理:**
+  - `login(email, password)` は Argon2id で検証し、`AuthenticatedUser { id, email, display_name, role }` を `tauri::State<AuthState>` に格納して公開プロフィールのみ返却します（`password_hash` は決して返さない）。
+  - `change_password(current_password, new_password)` はログイン済みセッションを要求し、現在のパスワードを再検証したうえでハッシュを更新します。
+  - `logout()` で `AuthState` をクリアします。
+  - すべての Todo 操作・エクスポート／インポートコマンドは `AuthState` から `AuthenticatedUser` を取得し、未認証なら `Unauthorized` を返却し、`TodoRepository` へ必ず Rust 側の `user.id` を渡します。
 
-1. **起動時ブートストラップ:**
-   - **Debug ビルド（`cfg!(debug_assertions)`）:** `count_users() == 0` の場合、開発用テストアカウント（例: `demo@example.com`、Argon2id ハッシュ化済み。`/login` に debug 限定ヒントを表示、環境変数で上書き可能）を自動シードします。
-   - **Release ビルド（`cfg!(not(debug_assertions))`）:** アカウントの自動シードや固定パスワードの埋め込みは**一切行いません**。`count_users() == 0` のときは `auth_status` が `{ state: "setup_required" }` を返し、**初回セットアップ画面**（メール・表示名・最小文字数要件を満たすパスワード）から `setup_initial_user` を実行します（`count_users() > 0` になった後の再実行は原子的に拒否）。
-2. **ログイン・セッション管理:**
-   - `login(email, password)` は Argon2id で検証（不一致時はアカウント列挙を防ぐ統一エラーメッセージを返却）し、`AuthenticatedUser { id, email, display_name, role }` を `tauri::State<AuthState>` に格納して公開プロフィールのみ返却します（`password_hash` は決して返さない）。
-   - `logout()` で `AuthState` をクリアします。
-   - すべての Todo 操作・エクスポート／インポートコマンドは `AuthState` から `AuthenticatedUser` を取得し、未認証なら `Unauthorized` を返却し、`TodoRepository` へ必ず Rust 側の `user.id` を渡します。
-
-### 4.4 Tauri コマンド一覧と JSON エクスポート／インポート仕様
+### 4.4 Tauri コマンド一覧・スレッド方針・JSON エクスポート／インポート仕様
 
 すべてのコマンドは `build.rs` / `generate_handler!` で明示登録します。
 
-- **認証:** `auth_status`, `setup_initial_user`, `login`, `logout`
+- **認証:** `auth_status`, `setup_initial_user`（`async`）, `login`（`async`）, `change_password`（`async`）, `logout`
 - **Todo:** `list_todos`, `create_todo`, `toggle_todo`, `update_todo_title`, `delete_todo`
-- **ネイティブファイルダイアログ:** `export_todos_json`, `import_todos_json`
-- **アプリ情報:** `get_app_info`（バージョン・ビルドモード・DB パス状態など。秘密情報は含めない）
+- **ネイティブファイルダイアログ:** `export_todos_json`（`async`）, `import_todos_json`（`async`）
+- **アプリ情報:** `get_app_info`（バージョン・ビルドモード・DB ディレクトリ状態など。秘密情報は含めない）
 
-JSON エクスポート／インポートはバージョン付きエンベロープを使用します。
+**スレッド・ロック方針:**
+- Tauri の同期コマンドはメインスレッドで実行され、`tauri-plugin-dialog` のブロッキング API はメインスレッドでの呼び出しが禁止されています。
+- そのため、Argon2id を伴う認証コマンド（`setup_initial_user`・`login`・`change_password`）およびファイルダイアログコマンド（`export_todos_json`・`import_todos_json`）は必ず **`async` コマンド**とし、Argon2id 計算やファイル I/O は `tauri::async_runtime::spawn_blocking` に逃がし、`tauri-plugin-dialog` は非同期コールバック（`oneshot` チャネル橋渡し）で呼び出します。
+- `Mutex<rusqlite::Connection>` のロックガードは最小限の DB 操作のみに留め、**`.await`・Argon2id 計算・ダイアログ待機を跨いで絶対に保持しません**。
+
+**JSON エクスポート／インポート仕様:**
 
 ```json
 {
@@ -142,36 +160,70 @@ JSON エクスポート／インポートはバージョン付きエンベロー
 ```
 
 `import_todos_json` は SQLite トランザクション書き込み前に Rust 側で厳格に検証します。
-- ファイルサイズ上限 `1 MiB` を超過するファイルは読み込み前に拒否。
+- **ストリーム読み込み上限（`1 MiB`）:** `fs::metadata().len()` だけに依存せず、`std::io::Read::take(1_048_576 + 1)` で読み込みバイト数自体を上限付きに制限し、`1 MiB` を超えるファイルは即座に拒否します。
 - 未対応の `schemaVersion` は拒否。
 - 1 回あたり最大 `1,000` 件、各タイトルは前後空白トリム後に空文字不可・`200` 文字以内を検証。
-- 取り込み時は現在ログイン中の `user_id` に紐づく新規 UUID を採番し、他ユーザーのデータ衝突・上書きを防止。
+- **追記（Append-only）仕様:** 取り込み時は現在ログイン中の `user_id` に紐づく新規 UUID を採番するため、同じ JSON ファイルを再インポートすると重複排除や上書きは行わず新規レコードとして追記されます。
 
 ---
 
-## 5. セキュリティ設計と信頼境界の比較
+## 5. セキュリティ設計・フロントエンド検証性・信頼境界の比較
+
+### 5.1 信頼境界の比較
 
 | 観点 | `apps/desktop/`（リモート WebView ラッパー） | `apps/desktop-local/`（ローカル完結アプリ） |
 | :--- | :--- | :--- |
-| **WebView の読み込み先** | 外部 `APP_URL`（`https://...`） | 同梱静的アセットのみ（`WebviewUrl::App("index.html")`） |
-| **Tauri IPC 権限** | **全面禁止**（コマンド 0 件、`remote` 権限なし） | 同梱ローカルオリジン（`main` ウィンドウ）のみに**最小限スコープ付与** |
+| **WebView の読み込み先** | 外部 `APP_URL`（`https://...`） | 同梱静的アセットのみ（`WebviewUrl::App("index.html".into())`） |
+| **Tauri IPC 権限** | **全面禁止**（コマンド 0 件、`remote` 権限なし） | 同梱ローカルオリジン（`main` ウィンドウ）のみに**最小限スコープ付与**（明示コマンド ＋ `core:window` / `core:event` 最小権限） |
 | **ナビゲーション制御** | `APP_URL` オリジンのみ許可、外部リンク・IdP OAuth は OS ブラウザへ委譲、Deep Link 受信 | 同梱アセットオリジンのみ許可、外部 `http(s)` リンクは `tauri-plugin-opener` でレート制限付き OS ブラウザ起動、Deep Link 不要 |
-| **CSP** | `default-src 'none'; style-src 'self'; ...`（静的セットアップ画面専用） | 厳格な SPA 用 CSP（`default-src 'self'; script-src 'self'`、`'unsafe-eval'`・`*`・外部オリジン禁止、実装時に最小範囲へ絞り込み） |
-| **ファイルシステムアクセス** | なし | WebView 権限なし。ファイル読み書きは Rust の `export_todos_json` / `import_todos_json` 内で `tauri-plugin-dialog` 経由のみ |
-| **認証** | クラウド OAuth（Google / Cognito / Entra ID）＋ Better Auth | ローカル `users` テーブル（Argon2id）＋ Rust `AuthState`（Debug のみテストシード、Release は初回セットアップ） |
+| **CSP** | `default-src 'none'; style-src 'self'; ...`（静的セットアップ画面専用） | 厳格な SPA 用 CSP（`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'` はランタイム／UI 要件時のみ、`'unsafe-eval'`・`*`・外部オリジン禁止） |
+| **ファイルシステムアクセス** | なし | WebView 権限なし。ファイル読み書きは非同期 Rust コマンド `export_todos_json` / `import_todos_json` 内で `tauri-plugin-dialog` 経由のみ |
+| **認証** | クラウド OAuth（Google / Cognito / Entra ID）＋ Better Auth | ローカル `users` テーブル（Argon2id）＋ Rust `AuthState` ＋ 失敗レート制限（条件コンパイルによる Debug 限定シード、Release は初回セットアップ） |
 | **リリース ID ガード** | `com.example.*` ID とプレースホルダ Deep Link スキームを拒否 | `com.example.*` バンドル ID をコンパイル時（`build.rs`）および起動時（`lib.rs`）に拒否 |
 
-**ローカルディスク上の脅威モデル補足:** 単一ワークステーション環境では、`app_data_dir()` 配下の SQLite ファイル保護は OS ユーザー権限およびフルディスク暗号化（FileVault / BitLocker 等）に依存します。より高い機密要件を持つ企業向け派生アプリでは、`rusqlite` の `bundled-sqlcipher` feature と OS キーチェーン鍵管理を組み合わせることで、Repository trait やフロントエンドを変えずに DB 暗号化を追加できます。
+### 5.2 CSP とインラインスクリプトの検証ゲート（`mode-watcher` & SvelteKit）
+
+SvelteKit の `@sveltejs/adapter-static` が生成する `index.html` のインラインブートストラップスクリプトは Tauri がビルド時に CSP ハッシュを自動付与する一方、`mode-watcher` の `<ModeWatcher />` が実行時に `<head>` へ動的挿入する `<script>` はビルド時ハッシュの対象外になります。この問題は `vite dev` では顕在化せずビルド済みバンドルでのみ発生するため、**Issue #227 の明示的な検証ゲート**とします。
+
+- 実行時の動的インラインスクリプト挿入に依存しないテーマ初期化（バンドル済みスクリプト等）を採用し、`script-src 'self'` に `'unsafe-inline'` を足さずに動作させること。
+- #227 の完了前に、ビルド済みデスクトップバンドル上でダーク／ライト／システムテーマの永続化、テーマフラッシュ無し、CSP エラーゼロを確認すること。
+
+### 5.3 ローカルディスク上の機密性・完全性の脅威モデル
+
+単一ワークステーション環境において、ローカル認証は**アプリケーションレベルのユーザー分離**を提供するものであり、`app_local_data_dir()/app.db` への読み書き権限を持つローカル OS アカウントに対する暗号学的境界ではありません（当該 OS ユーザーはアプリ外から SQLite ファイルを閲覧・改ざん可能です）。したがって保存時の機密性・完全性は OS ユーザー分離およびフルディスク暗号化（FileVault / BitLocker）に依存します。より強いローカル改ざん耐性や DB 単位の暗号化が必要な企業向け派生アプリでは、`rusqlite` の `bundled-sqlcipher` と OS キーチェーン鍵管理を組み合わせるか、Repository trait の裏側をサーバー側認証・認可を持つ社内 RDB へ差し替えます。
+
+### 5.4 エージェント向け UI 検証性・開発ポート分離・CI レイヤー
+
+UI 確認のたびに Rust / Tauri ビルドを要求せず、`apps/web/` と同等の高速なフィードバックループを維持するため、以下を標準とします。
+
+- **単一 IPC クライアント境界（`apps/desktop-local/src/lib/ipc/client.ts` + `types.ts`）:** `@tauri-apps/api/core`（`invoke`）の import をこの 1 モジュールに限定し、すべてのルート・コンポーネントは `client.ts` の型付きヘルパー経由で呼び出します。
+- **ブラウザ／モックトランスポート（`DEV`・テスト限定）:** Tauri 外（`window.__TAURI_INTERNALS__` が無い環境、`bun run dev:web` や Vitest）では `import.meta.env.DEV || import.meta.env.MODE === 'test'` 配下でのみインメモリモックトランスポートへフォールバックします（本番ビルドからはツリーシェイクで除外）。これによりエージェントやヘッドレス CI が通常ブラウザ／Vitest でログイン・初回セットアップ・Todo CRUD・テーマ・i18n を検証できます。
+- **Rust / TypeScript 型契約の同期:** `src/lib/ipc/types.ts` の手書き DTO と Rust の `serde` 構造体（`#[serde(rename_all = "camelCase")]`）を、共通 JSON 契約フィクスチャのラウンドトリップテスト（`cargo test`・`vitest` 両方で実行）によって同期保証します（追加コード生成ツールチェーン不要でドリフトを CI で即検知）。
+- **並列 worktree 向け開発ポート分離:** `apps/desktop-local` の既定 Vite 開発ポートは **`5174`**（`apps/web` の `5173` と分離）とし、`DESKTOP_LOCAL_DEV_PORT`（`apps/desktop-local/.env.example` に記載）で上書き可能にします。Debug 限定の `DESKTOP_LOCAL_DATA_DIR` と組み合わせることで、`apps/web` や複数の `apps/desktop-local` worktree を衝突なく並列起動できます。
+- **CI レイヤー（`.github/workflows/desktop-local-ci.yml`）:**
+  1. **フロントエンド:** `bun run lint`（Biome）、`bun run check`（`svelte-check`）、`bun run test:unit`（モック IPC 境界 ＋ DTO 契約フィクスチャに対する Vitest）、`bun run build`（`adapter-static` による `vite build`）、フロントエンド npm ライセンス差分検査。
+  2. **Rust:** `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test --all-targets`（インメモリ SQLite リポジトリ、マイグレーションおよび未知新バージョン拒否、Argon2id 認証・レート制限・ブートストラップ、上限付き JSON 入出力、DTO フィクスチャ、ナビゲーション／CSP／Capability／ID ガード）、`cargo-about` ライセンス差分検査、およびリリースバイナリに開発シード識別子が含まれないことの検査。
 
 ---
 
 ## 6. モノレポ・Scaffold・Init 統合方針
 
+OKF v0.3 ガバナンスおよび本リポジトリの既存 `scaffold` / `init` 契約に従い、以下の統合方針をとります。
+
 - **テンプレートリポジトリ構成:** `apps/desktop-local/` を `apps/web/`・`apps/api/`・`apps/desktop/` と並置し、専用 CI `.github/workflows/desktop-local-ci.yml` および Dependabot 設定（Bun / Cargo）を追加します。
-- **`bun run scaffold --target=desktop-local` / `bun run init --target=desktop-local`:**
-  - `--cloud`・`--variant` の指定を不要とします。
-  - `infra/`・`compose.yaml`・`apps/web/`・`apps/api/`・`apps/desktop/` およびクラウド系 CI ワークフローを除外します。
-  - 生成・初期化先でも **`apps/desktop-local/` のまま維持** し（ディレクトリリネームや CI パス書き換えを行わず `.github/workflows/desktop-local-ci.yml` をそのまま利用）、`--name <slug>` 指定時はパッケージ名／クレート名・`productName`・バンドル ID を更新します（リリースビルド時の `com.example.*` 拒否ガードは維持）。
+- **`scripts/init.ts` への `--target` フラグ新設:**
+  - 現行の `scripts/init.ts` は `--variant`・`--cloud`・`--name`・`--keep-api`・`--dry-run`・`--yes` を受け取り、`--target` フラグを持っていません。Issue #228 で **`--target <cloud|desktop-local>`**（または `scaffold` に揃えた `web|desktop|both|desktop-local`。省略時は既存のクラウド構成フローとして `--variant` / `--cloud` を要求し、`apps/desktop-local/` と `.github/workflows/desktop-local-ci.yml` を削除）を新設します。
+- **`--target=desktop-local` 時のフラグ組み合わせルール（`scaffold` / `init` 共通）:**
+  - `--cloud`・`--variant`・`--keep-api` を `--target=desktop-local` と同時に指定した場合は、暗黙に無視せず**明示的な CLI エラーで拒否（フェイルファスト）**します。
+  - `scaffold` では `--with-ci`（`.gitleaks.toml`、`apps/desktop-local` 向け `.github/dependabot.yml`、`.github/workflows/secret-scan.yml`、`.github/workflows/desktop-local-ci.yml` を配置）、`--with-docs`（`AGENTS.md`・`GEMINI.md`・`CLAUDE.md`・`docs/` を配置）、`--name <slug>`・`--dir`・`--force`・`--dry-run`・`--yes` をすべてサポートします。
+- **`scaffold --target=desktop-local` が書き込むファイル一覧:**
+  - 必須出力: `apps/desktop-local/**`（`apps/desktop-local/` パスのまま維持）、`.bun-version`、`.agents/skills/arat-feedback/SKILL.md`（＋`.claude/skills/arat-feedback` シンボリックリンク）、ルート `AGENTS.md` 内の管理セクション（既存の `AGENTS.md` 内容は保持）。
+  - 出力しないファイル: ルート `package.json`・ルート `.gitignore`・`compose.yaml`・`infra/`・`proto/`・`apps/web/`・`apps/api/`・`apps/desktop/`。
+  - 任意出力: `--with-ci` 指定時の CI ファイル群、`--with-docs` 指定時のドキュメント群。
+  - `--name <slug>` 指定時は `apps/desktop-local/` 内のパッケージ名／クレート名・`productName`・バンドル ID を更新します（リリースビルド時の `com.example.*` 拒否ガードは維持）。
+- **追加共存と冪等性の保証:**
+  - 既存の `scaffold` 保証を引き継ぎ、同一条件での 2 回目実行では何も変更せず（`--force` 無しで既存ファイルをスキップ）、`--dry-run` は書き込みを行わずに予定ファイルと競合を一覧報告します。
+  - `apps/desktop-local/` と `.github/workflows/desktop-local-ci.yml` は `apps/web/`・`apps/desktop/`・`apps/api/` とパスが衝突しないため、既に `web` / `desktop` / `both` を含むツリーへ `scaffold --target=desktop-local` を追加実行する（または逆順に実行する）**追加共存をサポート**します（両方で `--with-ci` を使う場合、`.github/dependabot.yml` などの共通ルートファイルは競合スキップとなるため必要に応じて手動マージします）。
 - **既存のクラウド系ターゲット（`web`・`desktop`・`both`）:** `apps/desktop-local/` および `.github/workflows/desktop-local-ci.yml` を自動で除外します。
 - **Lockstep バージョン同期:** `AGENTS.md` のリリースチェックリストに `apps/desktop-local/package.json`・`apps/desktop-local/src-tauri/Cargo.toml`・`apps/desktop-local/src-tauri/tauri.conf.json` を追加します。
 
@@ -180,6 +232,11 @@ JSON エクスポート／インポートはバージョン付きエンベロー
 ## 7. 実装および昇格計画
 
 1. **ADR レビュー（[Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226)）:** 本 ADR（`draft` / `proposed`）をレビュー・マージする。
-2. **本体実装（[Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227)）:** `apps/desktop-local/` および `.github/workflows/desktop-local-ci.yml` を実装し、ログイン／初回セットアップ、SQLite Todo CRUD、ネイティブダイアログ JSON エクスポート／インポート、リリース ID ガード、Rust／フロントエンドのライセンス検証を完了させる。
-3. **CLI・ドキュメント統合（[Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228)）:** `scripts/scaffold.ts`・`scripts/init.ts` へ `--target=desktop-local` を統合し、テスト・Dependabot・Lockstep バージョン管理・`README.md` / `docs/ja/README.md` を更新する。
-4. **`stable` / `accepted` への昇格:** #227・#228 の実装および CI 通過後、デスクトップ実機で Debug ログイン・Release 初回セットアップ・Todo CRUD・JSON 入出力を人間が検証したうえで `status: stable` / `x-adr-status: accepted` へ昇格する。
+2. **本体実装（[Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227)）:** `apps/desktop-local/` および `.github/workflows/desktop-local-ci.yml` を実装し、以下を検証する。
+   - 非同期認証（`setup_initial_user`・`login`・`change_password`・`logout`、Argon2id ＋ 失敗レート制限）と `#[cfg(debug_assertions)]` による条件コンパイル隔離（＋リリースバイナリのシード不在 CI 検査）。
+   - `app_local_data_dir()` SQLite ストア、`migrations/YYYYMMDDNNNN_*.sql`、未知新バージョン拒否、Debug 限定の `DESKTOP_LOCAL_DATA_DIR`・`DESKTOP_LOCAL_DEV_PORT` 上書き。
+   - 単一 IPC クライアント境界（`src/lib/ipc/client.ts`）＋ モックモード ＋ Rust / TS DTO 契約フィクスチャテスト。
+   - 非同期ネイティブファイルダイアログ JSON 入出力（`1 MiB` ストリーム読み込み上限・追記仕様検証）と `tauri-plugin-fs` 非露出。
+   - ビルド済みバンドルでの CSP ＋ `mode-watcher` 検証（CSP エラーゼロ・テーマフラッシュ無し）、リリース ID ガード、Rust／フロントエンドのライセンス差分検査。
+3. **CLI・ドキュメント統合（[Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228)）:** `scripts/scaffold.ts`・`scripts/init.ts` へ `--target=desktop-local` を統合し（フェイルファストなフラグ検証・冪等性・`--dry-run`・追加共存テストを含む）、Dependabot・Lockstep バージョン管理・`README.md` / `docs/ja/README.md` を更新する。
+4. **`stable` / `accepted` への昇格:** #227・#228 の実装および CI 通過後、デスクトップ実機で Debug ログイン・Release 初回セットアップ・パスワード変更・Todo CRUD・JSON 入出力・ビルド済みバンドルのダークモード動作を人間が検証したうえで `status: stable` / `x-adr-status: accepted` へ昇格する。
