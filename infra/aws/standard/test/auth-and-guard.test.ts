@@ -29,8 +29,13 @@ describe('Cognito auth hardening, custom domain ordering, and PasswordLoginGuard
       GenerateSecret: true,
       ExplicitAuthFlows: ['ALLOW_USER_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
       AllowedOAuthFlows: ['code'],
-      AllowedOAuthScopes: ['openid', 'profile', 'email'],
+      AllowedOAuthScopes: ['openid', 'profile', 'email', 'aws.cognito.signin.user.admin'],
     });
+    const [[, devClient]] = resources(stacks.AgentReadyAppDevService, 'AWS::Cognito::UserPoolClient');
+    expect(devClient.Properties.CallbackURLs).toHaveLength(3);
+    expect(JSON.stringify(devClient.Properties.CallbackURLs[0])).toContain('/api/auth/callback/cognito');
+    expect(JSON.stringify(devClient.Properties.CallbackURLs[1])).toContain('/account/passkey');
+    expect(JSON.stringify(devClient.Properties.CallbackURLs[2])).toContain('/account/passkey/callback');
     stacks.AgentReadyAppDevService.hasResourceProperties('AWS::Cognito::ManagedLoginBranding', {
       Settings: { categories: { global: { colorSchemeMode: 'DYNAMIC' } } },
     });
@@ -62,6 +67,15 @@ describe('Cognito auth hardening, custom domain ordering, and PasswordLoginGuard
     // Cognito custom domain depends on parent app A record; AppTaskDef depends on auth.<domain> alias
     expect(createdAfter(service, cognitoDomainId).has(parentAliasId as string)).toBe(true);
     expect(createdAfter(service, appTaskDefId as string).has(authAliasId as string)).toBe(true);
+
+    service.hasResourceProperties('AWS::Cognito::UserPoolClient', {
+      AllowedOAuthScopes: ['openid', 'profile', 'email', 'aws.cognito.signin.user.admin'],
+      CallbackURLs: [
+        'https://app.example.com/api/auth/callback/cognito',
+        'https://app.example.com/account/passkey',
+        'https://app.example.com/account/passkey/callback',
+      ],
+    });
   });
 
   it('rejects prod synthesis when custom domain is omitted', () => {

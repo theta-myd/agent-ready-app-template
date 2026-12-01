@@ -136,7 +136,17 @@ describe('dev default (wafMode=none, no custom domain)', () => {
     const [[, client]] = resources(web, 'AWS::Cognito::UserPoolClient');
     expect(client.Properties.GenerateSecret).toBe(true);
     expect(client.Properties.ExplicitAuthFlows).toEqual(['ALLOW_USER_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH']);
-    expect(JSON.stringify(client.Properties.CallbackURLs)).toContain('/api/auth/callback/cognito');
+    expect(client.Properties.AllowedOAuthFlows).toEqual(['code']);
+    expect(client.Properties.AllowedOAuthScopes).toEqual([
+      'openid',
+      'profile',
+      'email',
+      'aws.cognito.signin.user.admin',
+    ]);
+    expect(client.Properties.CallbackURLs).toHaveLength(3);
+    expect(JSON.stringify(client.Properties.CallbackURLs[0])).toContain('/api/auth/callback/cognito');
+    expect(JSON.stringify(client.Properties.CallbackURLs[1])).toContain('/account/passkey');
+    expect(JSON.stringify(client.Properties.CallbackURLs[2])).toContain('/account/passkey/callback');
     expect(JSON.stringify(client.Properties.LogoutURLs)).toContain('/login');
 
     web.hasResourceProperties('AWS::Cognito::ManagedLoginBranding', {
@@ -175,6 +185,7 @@ describe('dev default (wafMode=none, no custom domain)', () => {
       ORIGIN_PARAMETER: '/agent-ready-light-dev/origin',
       COGNITO_CLIENT_ID_PARAMETER: '/agent-ready-light-dev/cognito-client-id',
       COGNITO_CLIENT_SECRET_ID: 'agent-ready-light-dev/cognito-client-secret',
+      COGNITO_PASSKEY_MANAGEMENT_ENABLED: 'true',
     });
     expect(JSON.stringify(vars)).not.toMatch(/resolve:secretsmanager|SecretString/);
     expect(Object.keys(vars).filter((k) => k.startsWith('AWS_'))).toEqual([]);
@@ -321,6 +332,15 @@ describe('custom domain, prod hardening, PasswordLoginGuard, and GitHub OIDC', (
     const [[aliasId]] = resources(web, 'AWS::Route53::RecordSet').filter(([id]) => id.startsWith('AliasRecord'));
     const [[cognitoDomainId]] = resources(web, 'AWS::Cognito::UserPoolDomain');
     expect(createdAfter(web, cognitoDomainId).has(aliasId)).toBe(true);
+
+    web.hasResourceProperties('AWS::Cognito::UserPoolClient', {
+      AllowedOAuthScopes: ['openid', 'profile', 'email', 'aws.cognito.signin.user.admin'],
+      CallbackURLs: [
+        'https://app.example.com/api/auth/callback/cognito',
+        'https://app.example.com/account/passkey',
+        'https://app.example.com/account/passkey/callback',
+      ],
+    });
 
     // Prod DSQL retains and enables deletion protection
     const [[, prodCluster]] = resources(stacks.AgentReadyLightProdData, 'AWS::DSQL::Cluster');

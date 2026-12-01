@@ -182,6 +182,7 @@ describe('AWS Standard CDK stacks (dev & prod)', () => {
     expect(appEnv.PORT).toBe(String(APP_PORT));
     expect(appEnv.AUTH_ACCESS_MODE).toBe('allowlist');
     expect(appEnv.ENABLE_E2E_PASSWORD_AUTH).toBe('false');
+    expect(appEnv.COGNITO_PASSKEY_MANAGEMENT_ENABLED).toBe('true');
     expect(appEnv.PGSSLROOTCERT).toBe(RDS_ROOT_CERT);
     expect(appEnv.ADDRESS_HEADER).toBe('x-client-ip');
     expect(appEnv.HOST_HEADER).toBe('x-viewer-host');
