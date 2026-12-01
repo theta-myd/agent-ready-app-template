@@ -52,6 +52,26 @@ bun install
 bun run --bun dev
 ```
 
+#### AWS Light (Local PostgreSQL 18)
+
+When using the AWS Light datastore (`LIGHT_DATASTORE=dsql` with `DATABASE_AUTH=local`), apply the built-in schema migrations (`public.todos`, its index, and `public.__schema_migrations`) to the local PostgreSQL container before starting the dev server or running DB-backed E2E tests:
+
+```bash
+# 1. Start local PostgreSQL 18 (local Aurora DSQL substitute) from repo root
+docker compose --profile aws-light up -d postgres-dsql
+
+# 2. Configure environment variables (set LIGHT_DATASTORE=dsql, DATABASE_AUTH=local,
+#    and DATABASE_URL pointing at the local PostgreSQL container)
+cp .env.example .env
+
+# 3. Install dependencies and apply the AWS Light schema migrations
+bun install
+bun run db:migrate:local
+
+# 4. Run the dev server (or DB-backed E2E tests)
+bun run --bun dev
+```
+
 ### Standard Mode
 
 ```bash

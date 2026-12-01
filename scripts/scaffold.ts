@@ -1513,9 +1513,16 @@ async function main(): Promise<void> {
 			}
 			console.log(`  ${step++}. Start local ${localDatastoreLabel}:`);
 			console.log('       docker compose up -d');
-			console.log(
-				`  ${step++}. Copy apps/web/.env.example to apps/web/.env and start ${options.variant === 'standard' ? 'the Rust API + SvelteKit dev server' : 'the SvelteKit dev server'}.`
-			);
+			if (options.variant === 'light' && options.cloud === 'aws') {
+				console.log(
+					`  ${step++}. Copy apps/web/.env.example to apps/web/.env, apply the local schema migrations, and start the SvelteKit dev server (from apps/web):`
+				);
+				console.log('       bun run db:migrate:local && bun run --bun dev');
+			} else {
+				console.log(
+					`  ${step++}. Copy apps/web/.env.example to apps/web/.env and start ${options.variant === 'standard' ? 'the Rust API + SvelteKit dev server' : 'the SvelteKit dev server'}.`
+				);
+			}
 			if (options.cloud === 'aws') {
 				console.log(`  ${step++}. Verify promoted AWS CDK infrastructure:`);
 				console.log('       cd infra && bun install && bun run check && bun run test && bun run synth');
