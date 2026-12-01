@@ -8,14 +8,14 @@ on:
       - "package.json"
       - "compose.yaml"
       - "docker/**"
-      - ".github/workflows/scripts-ci.yml"
+      - ".github/workflows/**"
   pull_request:
     paths:
       - "scripts/**"
       - "package.json"
       - "compose.yaml"
       - "docker/**"
-      - ".github/workflows/scripts-ci.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
@@ -31,10 +31,58 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Verify GitHub Actions are pinned to commit SHAs
+        run: |
+          bun -e '
+          import { readdirSync, readFileSync } from "node:fs";
+          import { join } from "node:path";
+
+          const dir = ".github/workflows";
+          const shaRe = /@[0-9a-f]{40}$/;
+          let failed = false;
+
+          for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
+            const path = join(dir, file);
+            const raw = readFileSync(path, "utf8");
+            const lines = raw.split(/\r?\n/);
+            const doc = Bun.YAML.parse(raw) as {
+              jobs?: Record<string, { uses?: string; steps?: Array<{ uses?: string }> }>;
+            };
+
+            const refs: string[] = [];
+            for (const job of Object.values(doc?.jobs ?? {})) {
+              if (typeof job?.uses === "string") refs.push(job.uses);
+              for (const step of job?.steps ?? []) {
+                if (typeof step?.uses === "string") refs.push(step.uses);
+              }
+            }
+
+            let searchFrom = 0;
+            for (const ref of refs) {
+              const lineIdx = lines.findIndex(
+                (l, i) => i >= searchFrom && /^\s*(?:-\s+)?uses:\s*/.test(l) && l.includes(ref),
+              );
+              const lineNo = lineIdx >= 0 ? lineIdx + 1 : 1;
+              if (lineIdx >= 0) searchFrom = lineIdx + 1;
+
+              if (ref.startsWith("./")) continue;
+              if (!shaRe.test(ref)) {
+                console.error(
+                  `::error file=${path},line=${lineNo}::Unpinned GitHub Action "${ref}". Pin to a full 40-character commit SHA (e.g. owner/repo@<40-hex-sha> # vX.Y.Z).`,
+                );
+                failed = true;
+              }
+            }
+          }
+
+          if (failed) process.exit(1);
+          console.log("All third-party GitHub Actions in .github/workflows/ are pinned to 40-character commit SHAs.");
+          '
 
       - name: Run Scaffold CLI Tests
         run: bun run test:scaffold
