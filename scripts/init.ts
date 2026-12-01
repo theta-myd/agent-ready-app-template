@@ -1875,6 +1875,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 						if (scripts) {
 							delete scripts['build:lambda'];
 							delete scripts['bundle:lambda'];
+							delete scripts['smoke:lambda'];
 							delete scripts['db:migrate:local'];
 						}
 						const deps = pkg.dependencies as Record<string, string> | undefined;
@@ -2278,6 +2279,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 						if (options.cloud !== 'aws' && scripts) {
 							delete scripts['build:lambda'];
 							delete scripts['bundle:lambda'];
+							delete scripts['smoke:lambda'];
 							delete scripts['db:migrate:local'];
 						}
 						const deps = pkg.dependencies as Record<string, string> | undefined;

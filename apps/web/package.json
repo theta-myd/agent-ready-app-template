@@ -14,6 +14,8 @@
 		"build": "bun scripts/generate-licenses.ts && vite build && bun scripts/generate-licenses.ts --txt build/licenses.txt",
 		"build:lambda": "SVELTEKIT_ADAPTER=node bun scripts/generate-licenses.ts && SVELTEKIT_ADAPTER=node vite build && bun scripts/generate-licenses.ts --txt build/licenses.txt",
 		"bundle:lambda": "bun run build:lambda && bun scripts/bundle-lambda.ts",
+		"smoke:bun": "bun scripts/smoke-bundle.ts --target=bun",
+		"smoke:lambda": "bun scripts/smoke-bundle.ts --target=lambda",
 		"db:migrate:local": "bun scripts/migrate-local.ts",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
