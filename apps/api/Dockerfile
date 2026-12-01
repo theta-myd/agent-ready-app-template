@@ -3,7 +3,7 @@
 # Build from the repository root so both `proto/` and `apps/api/` are in context:
 #   docker build -f apps/api/Dockerfile -t agent-ready-app-api .
 
-FROM rust:1.99.1-bookworm AS builder
+FROM rust:1.100.0-bookworm AS builder
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev \
