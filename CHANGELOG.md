@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
+Adds live-verified **Amazon Cognito self-service passkey management** across AWS Light, AWS Standard, `apps/web`, and Tauri Desktop ([#173](https://github.com/theta-mynd/agent-ready-app-template/issues/173)), hardens authentication endpoints, OAuth token storage, desktop release builds, and CI/CD supply-chain pinning, expands CI coverage with Standard full-stack E2E tests, bundle smoke tests, Proto stub checks, and Rust OSS license notices, and resolves scaffolding and local-dev alignment bugs.
+
+### Added
+
+- **Amazon Cognito Self-Service Passkey Management ([#173](https://github.com/theta-mynd/agent-ready-app-template/issues/173), [#185](https://github.com/theta-mynd/agent-ready-app-template/issues/185), [#186](https://github.com/theta-mynd/agent-ready-app-template/issues/186), [#187](https://github.com/theta-mynd/agent-ready-app-template/issues/187), [#188](https://github.com/theta-mynd/agent-ready-app-template/pull/188), [#206](https://github.com/theta-mynd/agent-ready-app-template/pull/206)):**
+  - Aligned both `infra/aws/light/` and `infra/aws/standard/` Cognito App Clients (`cognito-client.ts`) with `aws.cognito.signin.user.admin`, `/account/passkey` and `/account/passkey/callback` callback URLs, and `COGNITO_PASSKEY_MANAGEMENT_ENABLED=true`, updating `ADR-0003` / `ADR-0004` (and synchronized `docs/ja/` mirrors).
+  - Added `/account/passkey` and `/account/passkey/callback` in `apps/web` using an on-demand step-up OAuth flow (`scope=aws.cognito.signin.user.admin`, PKCE `S256`, short-lived `Path=/account/passkey` `HttpOnly` AES-256-GCM cookies), Managed Login v2 `/passkeys/add` enrollment with a single-use pending cookie, verified `ListWebAuthnCredentials` / `DeleteWebAuthnCredential` calls over plain `fetch` (`application/x-amz-json-1.1`), fail-closed Cognito `sub` binding, per-user rate limiting, `POST /logout` passkey cookie cleanup, and localized `en`/`ja` UI.
+  - Updated the Tauri desktop shell (`apps/desktop/src-tauri/src/navigation.rs` and `nav-user.svelte`) to open `/account/passkey` and subpaths in the OS browser rather than the embedded WebView.
+  - Live-verified all end-to-end flows and edge cases (`scope` without `openid`, plain-`fetch` list/delete, `/passkeys/add`, passkey-only sign-in, password + TOTP fallback after deleting the last passkey, `?result=invalid_session`, `POST /logout`, and `sub_mismatch`) against a deployed Cognito User Pool in `ap-northeast-1`.
+- **Rust Third-Party License Notices (`apps/api/`, `apps/desktop/`, [#177](https://github.com/theta-mynd/agent-ready-app-template/pull/177)):**
+  - Added `cargo-about` third-party license generation and verification checks for both the Rust Connect RPC API and the Tauri desktop binary.
+- **AWS Light Local Migration Script (`apps/web/`, [#182](https://github.com/theta-mynd/agent-ready-app-template/pull/182)):**
+  - Added `bun run db:migrate:local` (`apps/web/scripts/migrate-local.ts`) to apply the AWS Light schema against the local PostgreSQL 18 substitute container.
+- **Packaged Bundle Smoke Tests (`apps/web/`, [#183](https://github.com/theta-mynd/agent-ready-app-template/pull/183)):**
+  - Added `bun run smoke:bun` and `bun run smoke:lambda` (`apps/web/scripts/smoke-bundle.ts`) to smoke-test packaged Bun and Lambda Web Functions bundles before deploy.
+- **Expanded CI Coverage (`.github/workflows/`, [#167](https://github.com/theta-mynd/agent-ready-app-template/pull/167), [#178](https://github.com/theta-mynd/agent-ready-app-template/pull/178)):**
+  - Added a Standard full-stack E2E CI job running the SvelteKit BFF + Rust Connect RPC API + PostgreSQL 18 together.
+  - Added `Proto Stubs CI` to verify committed TypeScript Connect stubs stay in sync with `proto/`.
+- **Claude Code Skill Discovery (`apps/web/`, `scripts/`, [#168](https://github.com/theta-mynd/agent-ready-app-template/pull/168)):**
+  - Added relative symlinks under `.claude/skills/` pointing to canonical `.agents/skills/` definitions (including scaffolded `arat-feedback`) so bundled Agent Skills are auto-discovered by Claude Code.
+
+### Security
+
+- **Auth Endpoint Restriction & OAuth Token Protection (`apps/web/`, [#165](https://github.com/theta-mynd/agent-ready-app-template/pull/165)):**
+  - Restricted exposed `/api/auth/*` HTTP paths to an explicit allowlist and protected stored OAuth tokens in Better Auth.
+- **Tauri Desktop Release Guardrails (`apps/desktop/`, [#164](https://github.com/theta-mynd/agent-ready-app-template/pull/164)):**
+  - Refused Tauri release builds when the template placeholder bundle ID (`com.example.agent-ready-app`) or default deep-link scheme (`agentreadyapp`) has not been customized.
+- **Supply-Chain & Deployment Hardening (`.github/workflows/`, [#166](https://github.com/theta-mynd/agent-ready-app-template/pull/166), [#181](https://github.com/theta-mynd/agent-ready-app-template/pull/181), [#184](https://github.com/theta-mynd/agent-ready-app-template/pull/184)):**
+  - Restricted production deploy workflows to the repository default branch.
+  - Pinned all third-party GitHub Actions to immutable commit SHAs.
+  - Pinned Bun, Rust, and Bicep toolchains and extended Dependabot coverage across stacks.
+
+### Fixed
+
+- **Desktop OS-Browser OAuth Callback Bridge & Env Declarations (`apps/desktop/`, `apps/web/`, [#180](https://github.com/theta-mynd/agent-ready-app-template/pull/180)):**
+  - Added the server-side desktop OAuth callback bridge to hand off OS-browser OAuth callbacks cleanly back to the Tauri WebView via custom Deep Link scheme, and declared missing server environment variables.
+- **Mobile Sidebar Navigation (`apps/web/`, [#171](https://github.com/theta-mynd/agent-ready-app-template/issues/171), [#174](https://github.com/theta-mynd/agent-ready-app-template/pull/174)):**
+  - Closed the mobile sidebar sheet automatically after a navigation link is selected.
+- **Web Test Isolation & Health Check (`apps/web/`, [#157](https://github.com/theta-mynd/agent-ready-app-template/pull/157), [#159](https://github.com/theta-mynd/agent-ready-app-template/pull/159)):**
+  - Isolated `env.test.ts` from a local `apps/web/.env` file and verified the served architecture variant in the E2E `/api/health` smoke test.
+- **Initializer & Scaffold CLI Fixes (`scripts/`, [#143](https://github.com/theta-mynd/agent-ready-app-template/pull/143), [#156](https://github.com/theta-mynd/agent-ready-app-template/pull/156), [#158](https://github.com/theta-mynd/agent-ready-app-template/pull/158), [#160](https://github.com/theta-mynd/agent-ready-app-template/pull/160), [#161](https://github.com/theta-mynd/agent-ready-app-template/pull/161), [#169](https://github.com/theta-mynd/agent-ready-app-template/pull/169), [#170](https://github.com/theta-mynd/agent-ready-app-template/pull/170), [#179](https://github.com/theta-mynd/agent-ready-app-template/pull/179)):**
+  - Kept `apps/web/bun.lock` in sync during `init` and `scaffold`, kept generated/renamed files Biome-formatted, copied target-matched `.github/dependabot.yml` with `--with-ci`, rewrote Rust API crate imports when `--name` renames the package, and aligned local compose hints, API port, AWS Light PostgreSQL defaults, and Standard `AUTH_DATABASE_URL` / `INTERNAL_API_JWT_SECRET` defaults across AWS and Azure variants.
+
 ## [0.6.2] - 2026-11-30
 
 Hardens the Tauri desktop WebView trust boundary ([GHSA-3pcr-x8h5-xm33](https://github.com/theta-mynd/agent-ready-app-template/security/advisories/GHSA-3pcr-x8h5-xm33), `f0d411d`), ends Amazon Cognito Managed Login sessions on sign-out ([#144](https://github.com/theta-mynd/agent-ready-app-template/pull/144)), and lists all supported clouds in the `arat-feedback` skill template ([#142](https://github.com/theta-mynd/agent-ready-app-template/pull/142)).
@@ -188,7 +233,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.5.1...v0.6.0
