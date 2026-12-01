@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-01
+
+Documents the shared `draw.io` diagramming toolchain and official GCP, AWS, and Microsoft Azure MCP servers and agent plugins under `docs/architecture/TOOLING.md` (with synchronized Japanese mirror `docs/ja/architecture/TOOLING.md`) so contributors and coding agents can reproduce a consistent architecture design and diagramming setup ([#220](https://github.com/theta-mynd/agent-ready-app-template/issues/220), [#221](https://github.com/theta-mynd/agent-ready-app-template/pull/221)).
+
+### Added
+
+- **Architecture Design & Diagramming Tooling Guide (`docs/architecture/`, `docs/ja/architecture/`, `AGENTS.md`, `GEMINI.md`, [#220](https://github.com/theta-mynd/agent-ready-app-template/issues/220), [#221](https://github.com/theta-mynd/agent-ready-app-template/pull/221)):**
+  - Added `docs/architecture/TOOLING.md` and synchronized Japanese mirror `docs/ja/architecture/TOOLING.md` covering the shared `draw.io` Desktop CLI + `jgraph/drawio-mcp` `drawio` skill (`find-shapes.js` for `gcp2`/`aws4`/`azure2` icons, XML repair pass, inline `data:image/svg+xml` embedding, and editable `-x -f svg -e` export), Google Cloud (`google-cloud-developer` plugin + Developer Knowledge MCP + `gcloud`/Terraform), AWS (official AWS MCP Server via `mcp-proxy-for-aws` + `uvx`, SigV4/IAM condition-key notes, AWS CLI/CDK), Microsoft Azure (`microsoft-learn`, `bicep-mcp` / `Azure.Bicep.McpServer`, `azure-mcp` / `@azure/mcp`, Azure CLI/Bicep), and troubleshooting.
+  - Linked `TOOLING.md` from `docs/architecture/README.md` and `docs/ja/architecture/README.md`, updated `AGENTS.md` §2 mirror scope to `docs/architecture/*.md` <-> `docs/ja/architecture/*.md`, and added the AWS MCP note and `TOOLING.md` reference to `GEMINI.md`.
+
 ## [0.7.1] - 2026-12-01
 
 Migrates AWS Light Lambda runtimes to **Node.js 26 (`nodejs26.x` ARM64)** alongside `aws-cdk-lib` `2.278.0` ([#211](https://github.com/theta-mynd/agent-ready-app-template/issues/211), [#214](https://github.com/theta-mynd/agent-ready-app-template/pull/214)), bumps pinned **Bun (`1.4.5`)** and **Rust (`1.100.0`)** toolchains in lockstep ([#210](https://github.com/theta-mynd/agent-ready-app-template/issues/210), [#213](https://github.com/theta-mynd/agent-ready-app-template/pull/213)), upgrades SHA-pinned GitHub Actions and web/AWS CDK dependencies, and configures Dependabot to ignore TypeScript `7.0.x` in `/apps/web` until `7.1.0` stable ([#209](https://github.com/theta-mynd/agent-ready-app-template/issues/209), [#212](https://github.com/theta-mynd/agent-ready-app-template/pull/212)).
@@ -251,7 +261,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.1...v0.6.2
