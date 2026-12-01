@@ -584,8 +584,9 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, '.github/dependabot.yml'))).toBe(true);
 			const awsWebDependabot = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
 			expect(awsWebDependabot).toContain('package-ecosystem: "github-actions"');
-			expect(awsWebDependabot).toContain('package-ecosystem: "npm"\n    directory: "/infra"');
-			expect(awsWebDependabot).toContain('directory: "/apps/web"');
+			expect(awsWebDependabot).toContain('package-ecosystem: "bun"\n    directory: "/infra"');
+			expect(awsWebDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/web"');
+			expect(awsWebDependabot).not.toContain('package-ecosystem: "npm"');
 			expect(awsWebDependabot).not.toContain('directory: "/apps/desktop"');
 			expect(awsWebDependabot).not.toContain('directory: "/apps/api"');
 			expect(existsSync(join(destDir, 'apps/web/.gitignore'))).toBe(true);
@@ -653,9 +654,10 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-standard.yml'))).toBe(true);
 			expect(existsSync(join(destDir, '.github/dependabot.yml'))).toBe(true);
 			const awsStdDependabot = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
-			expect(awsStdDependabot).toContain('package-ecosystem: "npm"\n    directory: "/infra"');
-			expect(awsStdDependabot).toContain('directory: "/apps/web"');
-			expect(awsStdDependabot).toContain('directory: "/apps/desktop"');
+			expect(awsStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/infra"');
+			expect(awsStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/web"');
+			expect(awsStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/desktop"');
+			expect(awsStdDependabot).not.toContain('package-ecosystem: "npm"');
 			expect(awsStdDependabot).toContain('directory: "/apps/api"');
 			expect(awsStdDependabot).toContain('directory: "/apps/desktop/src-tauri"');
 			expect(existsSync(join(destDir, '.github/workflows/deploy-aws-light.yml'))).toBe(false);
@@ -1092,9 +1094,10 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			});
 			const gcpWebDependabot = readFileSync(join(gcpWebDir, '.github/dependabot.yml'), 'utf8');
 			expect(gcpWebDependabot).toContain('package-ecosystem: "github-actions"');
-			expect(gcpWebDependabot).not.toContain('package-ecosystem: "npm"\n    directory: "/"');
+			expect(gcpWebDependabot).not.toContain('package-ecosystem: "bun"\n    directory: "/"');
+			expect(gcpWebDependabot).not.toContain('package-ecosystem: "npm"');
 			expect(gcpWebDependabot).toContain('package-ecosystem: "terraform"\n    directory: "/infra"');
-			expect(gcpWebDependabot).toContain('package-ecosystem: "npm"\n    directory: "/apps/web"');
+			expect(gcpWebDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/web"');
 			expect(gcpWebDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
 			expect(gcpWebDependabot).not.toContain('directory: "/apps/desktop"');
 			expect(gcpWebDependabot).not.toContain('directory: "/apps/desktop/src-tauri"');
@@ -1121,7 +1124,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				'utf8'
 			);
 			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "terraform"\n    directory: "/infra"');
-			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "npm"\n    directory: "/apps/web"');
+			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/web"');
 			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
 			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "cargo"\n    directory: "/apps/api"');
 			expect(gcpKeepApiDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/api"');
@@ -1146,8 +1149,9 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			});
 			const desktopDependabot = readFileSync(join(desktopDir, '.github/dependabot.yml'), 'utf8');
 			expect(desktopDependabot).toContain('package-ecosystem: "github-actions"');
-			expect(desktopDependabot).not.toContain('package-ecosystem: "npm"\n    directory: "/"');
-			expect(desktopDependabot).toContain('directory: "/apps/desktop"');
+			expect(desktopDependabot).not.toContain('package-ecosystem: "bun"\n    directory: "/"');
+			expect(desktopDependabot).not.toContain('package-ecosystem: "npm"');
+			expect(desktopDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/desktop"');
 			expect(desktopDependabot).toContain('directory: "/apps/desktop/src-tauri"');
 			expect(desktopDependabot).not.toContain('directory: "/infra"');
 			expect(desktopDependabot).not.toContain('directory: "/apps/web"');
@@ -1255,7 +1259,7 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			const action = res.actions.find((entry) => entry.relPath === '.github/dependabot.yml');
 			expect(action?.kind).toBe('skip');
 			expect(action?.detail).toContain('could not merge automatically');
-			expect(action?.detail).toContain('npm /apps/desktop');
+			expect(action?.detail).toContain('bun /apps/desktop');
 			expect(action?.detail).toContain('cargo /apps/desktop/src-tauri');
 			expect(readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8')).toBe(custom);
 		} finally {

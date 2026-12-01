@@ -18,7 +18,7 @@ Tauri v2 desktop wrapper for [`apps/web`](../web/README.md) in the **Light** arc
   - **macOS:** Xcode Command Line Tools
   - **Linux:** `libwebkit2gtk-4.1-dev` and standard Tauri v2 system packages
 
-> **Toolchain bumps:** Dependabot monitors Dockerfiles (`docker` ecosystem) and Cargo/npm manifests, but does not update `rust-toolchain.toml` or `.bun-version`. When upgrading Rust, update [`src-tauri/rust-toolchain.toml`](./src-tauri/rust-toolchain.toml) together with `apps/api/rust-toolchain.toml`, `apps/api/Dockerfile`, and the `dtolnay/rust-toolchain` `toolchain:` inputs in `.github/workflows/{desktop-ci,rust-api-ci,web-app-ci}.yml`. When upgrading Bun, update root `.bun-version` together with `apps/web/Dockerfile`.
+> **Toolchain bumps:** Dependabot monitors Dockerfiles (`docker` ecosystem) and Cargo/Bun manifests, but does not update `rust-toolchain.toml` or `.bun-version`. When upgrading Rust, update [`src-tauri/rust-toolchain.toml`](./src-tauri/rust-toolchain.toml) together with `apps/api/rust-toolchain.toml`, `apps/api/Dockerfile`, and the `dtolnay/rust-toolchain` `toolchain:` inputs in `.github/workflows/{desktop-ci,rust-api-ci,web-app-ci}.yml`. When upgrading Bun, update root `.bun-version` together with `apps/web/Dockerfile`.
 
 ## Local Development
 

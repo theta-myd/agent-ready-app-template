@@ -2492,7 +2492,7 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 	if (existsSync(dependabotPath)) {
 		const keepApi = options.variant === 'standard' || options.keepApi;
 		const infraEcosystem =
-			options.cloud === 'aws' ? 'npm' : options.cloud === 'gcp' ? 'terraform' : null;
+			options.cloud === 'aws' ? 'bun' : options.cloud === 'gcp' ? 'terraform' : null;
 		addWrite(
 			'.github/dependabot.yml',
 			infraEcosystem
@@ -2509,12 +2509,12 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 
 				const entries = [formatEntry('github-actions', '/')];
 				if (existsSync(join(root, 'package.json'))) {
-					entries.push(formatEntry('npm', '/'));
+					entries.push(formatEntry('bun', '/'));
 				}
 				if (infraEcosystem) {
 					entries.push(formatEntry(infraEcosystem, '/infra'));
 				}
-				entries.push(formatEntry('npm', '/apps/web'), formatEntry('npm', '/apps/desktop'));
+				entries.push(formatEntry('bun', '/apps/web'), formatEntry('bun', '/apps/desktop'));
 				if (keepApi) {
 					entries.push(formatEntry('cargo', '/apps/api'));
 				}

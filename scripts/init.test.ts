@@ -353,7 +353,10 @@ describe('scripts/init end-to-end repository transformations', () => {
 			expect(existsSync(join(tempRoot, '.github/workflows/deploy-azure-standard.yml'))).toBe(false);
 			const gcpStdDependabot = readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8');
 			expect(gcpStdDependabot).toContain('package-ecosystem: "terraform"');
-			expect(gcpStdDependabot).toContain('package-ecosystem: "npm"\n    directory: "/"');
+			expect(gcpStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/"');
+			expect(gcpStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/web"');
+			expect(gcpStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/apps/desktop"');
+			expect(gcpStdDependabot).not.toContain('package-ecosystem: "npm"');
 			expect(gcpStdDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
 			expect(gcpStdDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/api"');
 			expect(existsSync(join(tempRoot, '.bun-version'))).toBe(true);
@@ -713,7 +716,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 				readFileSync(join(tempRoot, '.github/workflows/deploy-aws-light.yml'), 'utf8')
 			).not.toContain('infra/aws/light');
 			const awsLightDependabot = readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8');
-			expect(awsLightDependabot).toContain('package-ecosystem: "npm"\n    directory: "/infra"');
+			expect(awsLightDependabot).toContain('package-ecosystem: "bun"\n    directory: "/infra"');
+			expect(awsLightDependabot).not.toContain('package-ecosystem: "npm"');
 			expect(awsLightDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
 			expect(awsLightDependabot).not.toContain('directory: "/apps/api"');
 
@@ -894,7 +898,8 @@ describe('scripts/init end-to-end repository transformations', () => {
 				readFileSync(join(tempRoot, '.github/workflows/deploy-aws-standard.yml'), 'utf8')
 			).not.toContain('infra/aws/standard');
 			const awsStdDependabot = readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8');
-			expect(awsStdDependabot).toContain('package-ecosystem: "npm"\n    directory: "/infra"');
+			expect(awsStdDependabot).toContain('package-ecosystem: "bun"\n    directory: "/infra"');
+			expect(awsStdDependabot).not.toContain('package-ecosystem: "npm"');
 			expect(awsStdDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/web"');
 			expect(awsStdDependabot).toContain('package-ecosystem: "docker"\n    directory: "/apps/api"');
 

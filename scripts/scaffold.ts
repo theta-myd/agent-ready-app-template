@@ -740,9 +740,13 @@ export function filterDependabotConfigForStaging(
 		if (block.directories.includes('/')) {
 			if (
 				ecosystem === 'github-actions' ||
-				(ecosystem === 'npm' && existsSync(join(stagingDir, 'package.json'))) ||
+				((ecosystem === 'bun' || ecosystem === 'npm') &&
+					existsSync(join(stagingDir, 'package.json'))) ||
 				(ecosystem === 'docker' && existsSync(join(stagingDir, 'Dockerfile'))) ||
-				(ecosystem !== undefined && ecosystem !== 'npm' && ecosystem !== 'docker')
+				(ecosystem !== undefined &&
+					ecosystem !== 'bun' &&
+					ecosystem !== 'npm' &&
+					ecosystem !== 'docker')
 			) {
 				keptBlocks.push(block.text);
 			}
