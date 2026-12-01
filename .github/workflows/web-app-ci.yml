@@ -67,6 +67,31 @@ jobs:
       - name: Run Playwright Mock Screens
         run: bun run test:mock
 
+      - name: Smoke-Test Bun Container Build
+        run: bun run smoke:bun
+
+      - name: Check AWS Light Lambda Bundle Script
+        id: check-lambda
+        run: |
+          if [ -f "scripts/bundle-lambda.ts" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::apps/web/scripts/bundle-lambda.ts not found; skipping AWS Light Lambda bundle smoke test."
+          fi
+
+      - name: Setup Node.js 24 (Lambda Web Functions Runtime)
+        if: steps.check-lambda.outputs.exists == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Build & Smoke-Test Lambda Web Function Bundle
+        if: steps.check-lambda.outputs.exists == 'true'
+        run: |
+          bun run bundle:lambda
+          bun run smoke:lambda -- --require-node24
+
   standard-e2e:
     name: Standard E2E (BFF + Rust API + PostgreSQL)
     runs-on: ubuntu-latest
