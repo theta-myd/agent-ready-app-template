@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-01
+
+Migrates AWS Light Lambda runtimes to **Node.js 26 (`nodejs26.x` ARM64)** alongside `aws-cdk-lib` `2.278.0` ([#211](https://github.com/theta-mynd/agent-ready-app-template/issues/211), [#214](https://github.com/theta-mynd/agent-ready-app-template/pull/214)), bumps pinned **Bun (`1.4.5`)** and **Rust (`1.100.0`)** toolchains in lockstep ([#210](https://github.com/theta-mynd/agent-ready-app-template/issues/210), [#213](https://github.com/theta-mynd/agent-ready-app-template/pull/213)), upgrades SHA-pinned GitHub Actions and web/AWS CDK dependencies, and configures Dependabot to ignore TypeScript `7.0.x` in `/apps/web` until `7.1.0` stable ([#209](https://github.com/theta-mynd/agent-ready-app-template/issues/209), [#212](https://github.com/theta-mynd/agent-ready-app-template/pull/212)).
+
+### Changed
+
+- **AWS Light `nodejs26.x` Runtime Migration & CDK Upgrade (`infra/aws/light/`, `infra/aws/standard/`, `apps/web/`, `.github/workflows/`, `docs/`, [#195](https://github.com/theta-mynd/agent-ready-app-template/pull/195), [#211](https://github.com/theta-mynd/agent-ready-app-template/issues/211), [#214](https://github.com/theta-mynd/agent-ready-app-template/pull/214)):**
+  - Migrated AWS Light Lambda Web Function (`WEB_RUNTIME`) and `DbJob` Event Function from `nodejs24.x` to `nodejs26.x` (`Runtime.NODEJS_26_X`, ARM64 / AL2023), resolving `cdk-nag` `AwsSolutions-L1`.
+  - Upgraded `aws-cdk-lib` from `2.275.0` to `2.278.0` across both `infra/aws/light/` and `infra/aws/standard/` (picking up the `minimatch` `11.0.8` CVE-2026-118764 fix).
+  - Updated Lambda bundle smoke tests (`apps/web/scripts/smoke-bundle.ts`, unit tests, `web-app-ci.yml`, `deploy-aws-light.yml`) to validate against Node.js 26 (`--require-node26`), and synchronized EN/JA docs, OKF v0.3 ADRs (`ADR-0003`, `ADR-0004`, `index.md`, `log.md`), and `docs/architecture/aws/light-architecture.drawio(.svg)`.
+- **Pinned Toolchain Updates (`.bun-version`, `apps/`, `.github/workflows/`, [#210](https://github.com/theta-mynd/agent-ready-app-template/issues/210), [#213](https://github.com/theta-mynd/agent-ready-app-template/pull/213)):**
+  - Bumped pinned Bun toolchain from `1.4.4` to `1.4.5` across `.bun-version`, `apps/web/Dockerfile`, and `apps/web/README.md`.
+  - Bumped pinned Rust toolchain from `1.99.1` to `1.100.0` across `apps/api/rust-toolchain.toml`, `apps/desktop/src-tauri/rust-toolchain.toml`, `apps/api/Dockerfile`, `web-app-ci.yml`, `rust-api-ci.yml`, and `desktop-ci.yml`.
+- **Dependabot & Dependency Updates (`.github/`, `apps/web/`, `infra/aws/`, `scripts/`):**
+  - Configured Dependabot in `.github/dependabot.yml` and `scripts/init.ts` to ignore TypeScript `7.0.x` in `/apps/web` until TypeScript `7.1.0` stable is released ([#209](https://github.com/theta-mynd/agent-ready-app-template/issues/209), [#212](https://github.com/theta-mynd/agent-ready-app-template/pull/212)).
+  - Upgraded SHA-pinned GitHub Actions to Node.js 24 runtimes: `azure/login` `2.3.1` → `3.1.0` ([#190](https://github.com/theta-mynd/agent-ready-app-template/pull/190)), `docker/setup-qemu-action` `3.7.0` → `4.4.0` ([#193](https://github.com/theta-mynd/agent-ready-app-template/pull/193)), and `aws-actions/configure-aws-credentials` `4.3.1` → `6.3.1` ([#199](https://github.com/theta-mynd/agent-ready-app-template/pull/199)).
+  - Upgraded web and AWS CDK dependencies: `tailwind-variants` `3.3.1` → `4.1.0` ([#194](https://github.com/theta-mynd/agent-ready-app-template/pull/194)), `@lucide/svelte` `1.82.0` → `1.83.0` ([#217](https://github.com/theta-mynd/agent-ready-app-template/pull/217)), `cdk-nag` `3.0.2` → `3.1.0` ([#192](https://github.com/theta-mynd/agent-ready-app-template/pull/192), [#203](https://github.com/theta-mynd/agent-ready-app-template/pull/203)), `aws-cdk` `2.1148.0` → `2.1149.0` ([#204](https://github.com/theta-mynd/agent-ready-app-template/pull/204), [#205](https://github.com/theta-mynd/agent-ready-app-template/pull/205)), `@biomejs/biome` `2.6.6` → `2.6.9` ([#191](https://github.com/theta-mynd/agent-ready-app-template/pull/191), [#202](https://github.com/theta-mynd/agent-ready-app-template/pull/202)), `@types/node` `26.6.6` → `26.6.11` ([#200](https://github.com/theta-mynd/agent-ready-app-template/pull/200), [#216](https://github.com/theta-mynd/agent-ready-app-template/pull/216)), and `vitest` `5.1.0` → `5.1.2` ([#198](https://github.com/theta-mynd/agent-ready-app-template/pull/198), [#215](https://github.com/theta-mynd/agent-ready-app-template/pull/215)).
+
 ## [0.7.0] - 2026-12-01
 
 Adds live-verified **Amazon Cognito self-service passkey management** across AWS Light, AWS Standard, `apps/web`, and Tauri Desktop ([#173](https://github.com/theta-mynd/agent-ready-app-template/issues/173)), hardens authentication endpoints, OAuth token storage, desktop release builds, and CI/CD supply-chain pinning, expands CI coverage with Standard full-stack E2E tests, bundle smoke tests, Proto stub checks, and Rust OSS license notices, and resolves scaffolding and local-dev alignment bugs.
@@ -233,7 +251,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.0...v0.6.1
