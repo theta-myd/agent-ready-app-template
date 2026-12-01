@@ -31,7 +31,7 @@
 
 - **編集可能な構成図:** [aws/light-architecture.drawio](../../architecture/aws/light-architecture.drawio)
 - **ADR（日本語ミラー）:** [ADR-0003: Light 構成アーキテクチャ設計（AWS）](../adr/0003-aws-light-architecture.md)
-- **概要:** 月額 `$10` 未満（アイドル `~$0.80–$1.40`、低利用 `~$1–$6`）、`ap-northeast-1`、VPC/NAT/ALB なし、**Amazon CloudFront** + **CloudFront Functions** + **OAC（`always-amz-auth`, Lambda@Edge 不要）**（既定は Pay-as-you-go WAF なし、任意で Flat-Rate Free `$0` WAF 込みまたは従量 WAF）、**AWS Lambda Web Functions**（`nodejs24.x` ARM64, SvelteKit `adapter-node` zip, Scale-to-Zero）、**Better Auth Stateless JWE Cookie** + **Amazon Cognito Managed Login**（Essentials, MFA 必須: TOTP + パスキー、`/login` は環境変数で Cognito / Google OAuth を動的切替）、**Amazon Aurora DSQL**（永年無料 100k DPU + 1 GB、パスワードレス IAM 認証、アプリデータ専用）、Secrets Manager、`infra/aws/light/` AWS CDK。
+- **概要:** 月額 `$10` 未満（アイドル `~$0.80–$1.40`、低利用 `~$1–$6`）、`ap-northeast-1`、VPC/NAT/ALB なし、**Amazon CloudFront** + **CloudFront Functions** + **OAC（`always-amz-auth`, Lambda@Edge 不要）**（既定は Pay-as-you-go WAF なし、任意で Flat-Rate Free `$0` WAF 込みまたは従量 WAF）、**AWS Lambda Web Functions**（`nodejs26.x` ARM64, SvelteKit `adapter-node` zip, Scale-to-Zero）、**Better Auth Stateless JWE Cookie** + **Amazon Cognito Managed Login**（Essentials, MFA 必須: TOTP + パスキー、`/login` は環境変数で Cognito / Google OAuth を動的切替）、**Amazon Aurora DSQL**（永年無料 100k DPU + 1 GB、パスワードレス IAM 認証、アプリデータ専用）、Secrets Manager、`infra/aws/light/` AWS CDK。
 
 ### Standard 構成
 

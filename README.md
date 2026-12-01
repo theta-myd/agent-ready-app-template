@@ -138,7 +138,7 @@ For workloads requiring a dedicated backend API and relational database with Row
 ![AWS Light Architecture](./docs/architecture/aws/light-architecture.drawio.svg)
 
 - **Cost target:** **<$10/month** (typically **$0–$3/month** at low traffic) with zero VPC / NAT Gateway / always-on compute
-- **Edge & Compute (`apps/web` + `apps/web/lambda/`):** **Amazon CloudFront** (CloudFront Function header forwarding + optional WAF via `wafMode`: `none` / `flat-rate-free` / `pay-as-you-go`) → **AWS Lambda Web Functions** (`nodejs24.x` ARM64, `@sveltejs/adapter-node`, IAM SigV4 OAC) + dedicated **Lambda `db-job`** for DSQL bootstrap & migrations
+- **Edge & Compute (`apps/web` + `apps/web/lambda/`):** **Amazon CloudFront** (CloudFront Function header forwarding + optional WAF via `wafMode`: `none` / `flat-rate-free` / `pay-as-you-go`) → **AWS Lambda Web Functions** (`nodejs26.x` ARM64, `@sveltejs/adapter-node`, IAM SigV4 OAC) + dedicated **Lambda `db-job`** for DSQL bootstrap & migrations
 - **Authentication:** `better-auth` in **Stateless JWE Cookie** mode + **Amazon Cognito Managed Login v2** (Essentials, MFA required: TOTP + Passkey; optional Google OAuth 2.0 toggle)
 - **Datastore:** **Amazon Aurora DSQL** (scale-to-zero distributed PostgreSQL with IAM token auth via `@aws-sdk/dsql-signer` and OCC retry; local dev uses PostgreSQL 18 via `docker compose --profile aws-light up -d postgres-dsql`)
 - **Infra & Guardrails (`infra/aws/light`):** Standalone TypeScript **AWS CDK** (`Data`, `Edge`, `Auth`, `Web`, `Budget`, `GithubOidc`), `cdk-nag` checks, AWS Secrets Manager + SSM Parameter Store, keyless GitHub OIDC, and `$10/mo` AWS Budgets alerts

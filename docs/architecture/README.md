@@ -31,7 +31,7 @@ Architecture Decision Records (ADRs) are maintained in [../adr/index.md](../adr/
 
 - **Editable Diagram:** [aws/light-architecture.drawio](./aws/light-architecture.drawio)
 - **ADR (OKF v0.3):** [ADR-0003: Light Architecture Design (AWS)](../adr/0003-aws-light-architecture.md)
-- **Summary:** `<$10/month` (`~$0.80–$1.40` idle, `~$1–$6` light), `ap-northeast-1`, zero VPC/NAT/ALB, **Amazon CloudFront** + **CloudFront Functions** + **OAC (`always-amz-auth`, no Lambda@Edge)** (default Pay-as-you-go WAF off, optional Flat-Rate Free `$0` with WAF or Pay-as-you-go WAF), **AWS Lambda Web Functions** (`nodejs24.x` ARM64, SvelteKit `adapter-node` zip, scale-to-zero), **Better Auth Stateless JWE Cookie** + **Amazon Cognito Managed Login** (Essentials, MFA required: TOTP + Passkey; `/login` dynamically toggles Cognito and/or Google OAuth), **Amazon Aurora DSQL** (Always Free 100k DPU + 1 GB, passwordless IAM auth, app data only), Secrets Manager, and `infra/aws/light/` AWS CDK.
+- **Summary:** `<$10/month` (`~$0.80–$1.40` idle, `~$1–$6` light), `ap-northeast-1`, zero VPC/NAT/ALB, **Amazon CloudFront** + **CloudFront Functions** + **OAC (`always-amz-auth`, no Lambda@Edge)** (default Pay-as-you-go WAF off, optional Flat-Rate Free `$0` with WAF or Pay-as-you-go WAF), **AWS Lambda Web Functions** (`nodejs26.x` ARM64, SvelteKit `adapter-node` zip, scale-to-zero), **Better Auth Stateless JWE Cookie** + **Amazon Cognito Managed Login** (Essentials, MFA required: TOTP + Passkey; `/login` dynamically toggles Cognito and/or Google OAuth), **Amazon Aurora DSQL** (Always Free 100k DPU + 1 GB, passwordless IAM auth, app data only), Secrets Manager, and `infra/aws/light/` AWS CDK.
 
 ### Standard Architecture
 

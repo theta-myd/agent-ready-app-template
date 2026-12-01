@@ -1,5 +1,5 @@
 /**
- * Packages the AWS Lambda Web Functions (`nodejs24.x` ARM64) & `db-job` deployment artifact.
+ * Packages the AWS Lambda Web Functions (`nodejs26.x` ARM64) & `db-job` deployment artifact.
  *
  * Output layout:
  * - `.lambda/package/index.js`     Lambda Web Function entrypoint (`lambda/index.ts`)

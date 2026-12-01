@@ -84,17 +84,17 @@ jobs:
             echo "::notice::apps/web/scripts/bundle-lambda.ts not found; skipping AWS Light Lambda bundle smoke test."
           fi
 
-      - name: Setup Node.js 24 (Lambda Web Functions Runtime)
+      - name: Setup Node.js 26 (Lambda Web Functions Runtime)
         if: steps.check-lambda.outputs.exists == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       - name: Build & Smoke-Test Lambda Web Function Bundle
         if: steps.check-lambda.outputs.exists == 'true'
         run: |
           bun run bundle:lambda
-          bun run smoke:lambda -- --require-node24
+          bun run smoke:lambda -- --require-node26
 
   standard-e2e:
     name: Standard E2E (BFF + Rust API + PostgreSQL)
