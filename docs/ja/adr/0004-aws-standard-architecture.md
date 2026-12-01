@@ -118,7 +118,7 @@ Browser / Tauri
 ### 5.1 マルチプロバイダログイン（`/login`）と Cognito ドメイン構築順
 
 - `/login` は [ADR-0003](./0003-aws-light-architecture.md) と同じく環境変数に応じて **Cognito** / **Google OAuth** ボタンを動的に表示・非表示切替します。
-- 独自ドメインなし（`dev` 既定）では `AuthStack` が prefix domain を作成し、`ServiceStack` が CloudFront URL のコールバックで App Client を作成します。独自ドメインあり（`prod` 必須）では `EdgeStack`（`us-east-1`）で `<domain>` と `auth.<domain>` の ACM 証明書を作成し、`ServiceStack` 内で親アプリ Alias 作成後に Cognito カスタムドメイン `auth.<domain>` を `DependsOn` で生成、`appTask` をその Alias の後に順序付けます。
+- 独自ドメインなし（`dev` 既定）では `AuthStack` が prefix domain を作成し、`ServiceStack` が CloudFront URL 上のコールバック（`/api/auth/callback/cognito`・`/account/passkey`・`/account/passkey/callback`）で App Client を作成します。独自ドメインあり（`prod` 必須）では `EdgeStack`（`us-east-1`）で `<domain>` と `auth.<domain>` の ACM 証明書を作成し、`ServiceStack` 内で親アプリ Alias 作成後に Cognito カスタムドメイン `auth.<domain>` を `DependsOn` で生成、`appTask` をその Alias の後に順序付けます。
 - WAF は `DataProtectionConfig` と `RedactedFields` により `cookie`・`authorization` の値をログおよび sampled requests の双方で `REDACTED` に置換します。
 
 ### 5.2 Allowlist・E2E 認証・ローカル開発

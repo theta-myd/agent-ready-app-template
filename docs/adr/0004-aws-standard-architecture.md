@@ -27,7 +27,7 @@ x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-11-29T20:45:00+09:00"
+  at: "2026-12-01T12:55:00+09:00"
 verified:
   - by: "human:theta"
     at: "2026-11-29T20:41:00+09:00"
@@ -229,7 +229,7 @@ Every tenant-scoped table enforces `ENABLE` & `FORCE ROW LEVEL SECURITY` with fa
 
 - **Dynamic `/login` buttons:** Identical to [ADR-0003](./0003-aws-light-architecture.md) — `apps/web` renders **Cognito** and/or **Google OAuth** buttons dynamically from configured environment variables so either provider (or both) can be enabled on AWS or GCP.
 - **Cognito Managed Login domain strategy:**
-  - Without custom domain (`dev` default): `AuthStack` creates the prefix domain `<prefix>-<account>.auth.<region>.amazoncognito.com`, and `ServiceStack` creates the App Client with callback `https://<distribution>.cloudfront.net/api/auth/callback/cognito` (no cycle because `appTask` depends on `CognitoAppClient` after `Distribution`).
+  - Without custom domain (`dev` default): `AuthStack` creates the prefix domain `<prefix>-<account>.auth.<region>.amazoncognito.com`, and `ServiceStack` creates the App Client with callbacks on `https://<distribution>.cloudfront.net` (`/api/auth/callback/cognito`, `/account/passkey`, and `/account/passkey/callback`; no cycle because `appTask` depends on `CognitoAppClient` after `Distribution`).
   - With custom domain (`prod` required so CloudFront -> Internal ALB is end-to-end HTTPS): `EdgeStack` (`us-east-1`) creates both `<domain>` and `auth.<domain>` ACM certificates; `ServiceStack` creates the app Route 53 alias first, then Cognito custom domain `auth.<domain>` (`DependsOn` the parent alias, as required by Cognito), and sequences `appTask` after the `auth.<domain>` alias so new tasks never resolve a missing auth domain.
 - **WAF log & sampled request hygiene:** `WebAcl` redacts `cookie` and `authorization` headers in both CloudWatch Logs (`redactedFields`) and sampled requests (`dataProtectionConfig` substituting `REDACTED`).
 
