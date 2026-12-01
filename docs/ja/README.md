@@ -138,7 +138,7 @@ bun run init -- --variant=light --cloud=gcp --keep-api --yes
 ![AWS Light Architecture](../architecture/aws/light-architecture.drawio.svg)
 
 - **コスト目標:** **月額 $10 未満**（小規模運用で **$0〜$3/月**）。VPC / NAT Gateway / 常時稼働リソースを排除
-- **Edge & Compute (`apps/web` + `apps/web/lambda/`):** **Amazon CloudFront**（CloudFront Function によるヘッダー転送 + `wafMode` で `none` / `flat-rate-free` / `pay-as-you-go` を選択可能） → **AWS Lambda Web Functions**（`nodejs24.x` ARM64、`@sveltejs/adapter-node`、IAM SigV4 OAC）＋ DSQL 初期化・マイグレーション専用の **Lambda `db-job`**
+- **Edge & Compute (`apps/web` + `apps/web/lambda/`):** **Amazon CloudFront**（CloudFront Function によるヘッダー転送 + `wafMode` で `none` / `flat-rate-free` / `pay-as-you-go` を選択可能） → **AWS Lambda Web Functions**（`nodejs26.x` ARM64、`@sveltejs/adapter-node`、IAM SigV4 OAC）＋ DSQL 初期化・マイグレーション専用の **Lambda `db-job`**
 - **認証:** `better-auth`（**Stateless JWE Cookie モード**）＋ **Amazon Cognito Managed Login v2**（Essentials、MFA 必須: TOTP + Passkey、Google OAuth 2.0 併用可）
 - **データストア:** **Amazon Aurora DSQL**（Scale-to-Zero 分散 PostgreSQL、`@aws-sdk/dsql-signer` による IAM トークン認証＋OCC リトライ対応。ローカル開発は `docker compose --profile aws-light up -d postgres-dsql` で PostgreSQL 18 を代替利用）
 - **Infra & 安全装置 (`infra/aws/light`):** スタンドアロン TypeScript **AWS CDK**（`Data`, `Edge`, `Auth`, `Web`, `Budget`, `GithubOidc`）、`cdk-nag` 検査、Secrets Manager + SSM Parameter Store、鍵なし GitHub OIDC、月額 `$10` の AWS Budgets アラート

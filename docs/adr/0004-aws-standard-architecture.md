@@ -27,7 +27,7 @@ x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-12-01T12:55:00+09:00"
+  at: "2026-12-01T16:25:00+09:00"
 verified:
   - by: "human:theta"
     at: "2026-11-29T20:41:00+09:00"
@@ -103,7 +103,7 @@ sources:
 | :--- | :--- | :--- |
 | **Target Monthly Cost (`ap-northeast-1`)** | `<$10/month` (`~$0.80–$1.40` idle, `~$1–$6` light) | `~$85–$95/month` (`dev` cost-minimized) / `~$300+/month` (`prod` 2-AZ HA) |
 | **Edge & Ingress** | CloudFront + CF Function + OAC (`always-amz-auth`) -> Lambda Web Function | CloudFront + WAF + CF Function + **VPC Origin** -> **Internal ALB** (no Public IP) |
-| **Compute Topology** | 1 Lambda Web Function (`nodejs24.x` ARM64, scale-to-zero) + 1 Event Function (`db-job`) | 2 **ECS Fargate ARM64** services (`apps/web` + internal `apps/api` via **ECS Service Connect**) + one-off Fargate tasks (`db-bootstrap`, `api-migrate`) |
+| **Compute Topology** | 1 Lambda Web Function (`nodejs26.x` ARM64, scale-to-zero) + 1 Event Function (`db-job`) | 2 **ECS Fargate ARM64** services (`apps/web` + internal `apps/api` via **ECS Service Connect**) + one-off Fargate tasks (`db-bootstrap`, `api-migrate`) |
 | **Backend Language & RPC** | TypeScript inside SvelteKit BFF (`adapter-node`) | Shared cloud-agnostic `apps/web` (`adapter-bun`) -> **Rust** `apps/api/` (Connect RPC + Axum + `sqlx`) |
 | **Database** | Amazon Aurora DSQL (VPC-less, IAM auth, app data only) | **Amazon Aurora PostgreSQL 18 Serverless v2** (`PRIVATE_ISOLATED` subnet, `minAcu: 0` dev / `0.5` prod) |
 | **Auth & Sessions** | Better Auth Stateless JWE Cookie + Cognito Managed Login (+ optional Google OAuth) | Better Auth **PostgreSQL DB sessions** (`auth` schema, instant per-device revoke) + **Cognito Managed Login** (+ optional Google OAuth) |

@@ -4,8 +4,8 @@
  * Targets:
  * - `--target=lambda` (default): verifies `.lambda/package/` + `.lambda/app.zip` artifacts,
  *   extracts `.lambda/app.zip` (the file that is uploaded) into a temporary directory outside the
- *   project and starts its `index.js` there under Node.js 24+ (matching Lambda Web Functions
- *   `nodejs24.x`), so a module that is missing from the zip is not resolved from
+ *   project and starts its `index.js` there under Node.js 26+ (matching Lambda Web Functions
+ *   `nodejs26.x`), so a module that is missing from the zip is not resolved from
  *   `apps/web/node_modules`. Uses CloudFront viewer headers (`x-viewer-host`, `x-viewer-proto`,
  *   `x-client-ip`) and plain smoke env vars (zero AWS calls), and validates health/security
  *   headers, CSRF origin checks, licenses artifact, and graceful SIGTERM shutdown within the
@@ -34,7 +34,7 @@ export type SmokeTarget = 'lambda' | 'bun';
 
 export interface CliOptions {
 	target: SmokeTarget;
-	requireNode24: boolean;
+	requireNode26: boolean;
 }
 
 export interface TargetHeaderConfig {
@@ -93,13 +93,13 @@ const MINIMAL_HOST_ENV_KEYS = [
 
 export function parseSmokeArgs(argv: readonly string[]): CliOptions {
 	let target: SmokeTarget = 'lambda';
-	let requireNode24 = false;
+	let requireNode26 = false;
 
 	for (let i = 0; i < argv.length; i += 1) {
 		const arg = argv[i];
 		if (arg === '--') continue;
-		if (arg === '--require-node24') {
-			requireNode24 = true;
+		if (arg === '--require-node26') {
+			requireNode26 = true;
 			continue;
 		}
 		if (arg === '--target') {
@@ -123,11 +123,11 @@ export function parseSmokeArgs(argv: readonly string[]): CliOptions {
 			continue;
 		}
 		throw new Error(
-			`Unknown argument "${arg}". Supported flags: --target=lambda|bun, --require-node24.`
+			`Unknown argument "${arg}". Supported flags: --target=lambda|bun, --require-node26.`
 		);
 	}
 
-	return { target, requireNode24 };
+	return { target, requireNode26 };
 }
 
 export function parseNodeMajorVersion(versionOutput: string | null | undefined): number | null {
@@ -141,7 +141,7 @@ export function parseNodeMajorVersion(versionOutput: string | null | undefined):
 export interface RuntimeSelection {
 	command: string[];
 	runtimeLabel: string;
-	isNode24Plus: boolean;
+	isNode26Plus: boolean;
 	warning?: string;
 }
 
@@ -154,13 +154,13 @@ function defaultProbeNodeVersion(): string | null {
 }
 
 /**
- * Selects the Node.js 24+ runtime matching AWS Lambda Web Functions (`nodejs24.x`).
- * Falls back to `bun` only when `requireNode24` is false and Node 24+ is unavailable locally.
+ * Selects the Node.js 26+ runtime matching AWS Lambda Web Functions (`nodejs26.x`).
+ * Falls back to `bun` only when `requireNode26` is false and Node 26+ is unavailable locally.
  */
 export function selectLambdaRuntime(
 	entrypoint: string,
 	options: {
-		requireNode24?: boolean;
+		requireNode26?: boolean;
 		probeNodeVersion?: () => string | null;
 		bunExecutable?: string;
 	} = {}
@@ -169,28 +169,28 @@ export function selectLambdaRuntime(
 	const rawVersion = probe();
 	const major = parseNodeMajorVersion(rawVersion);
 
-	if (major !== null && major >= 24) {
+	if (major !== null && major >= 26) {
 		const normalizedVersion = rawVersion?.trim() ?? `v${major}`;
 		return {
 			command: ['node', entrypoint],
 			runtimeLabel: `node ${normalizedVersion}`,
-			isNode24Plus: true
+			isNode26Plus: true
 		};
 	}
 
 	const detected = rawVersion ? rawVersion.trim() : 'not found on PATH';
-	if (options.requireNode24) {
+	if (options.requireNode26) {
 		throw new Error(
-			`Node.js >= 24 is required for Lambda bundle smoke test (--require-node24), but detected: ${detected}.`
+			`Node.js >= 26 is required for Lambda bundle smoke test (--require-node26), but detected: ${detected}.`
 		);
 	}
 
 	const bunBin = options.bunExecutable ?? 'bun';
 	return {
 		command: [bunBin, entrypoint],
-		runtimeLabel: `${bunBin} (fallback; node >= 24 unavailable)`,
-		isNode24Plus: false,
-		warning: `Node.js >= 24 not available (${detected}); falling back to ${bunBin}. Pass --require-node24 in CI to enforce Node.js 24+ parity.`
+		runtimeLabel: `${bunBin} (fallback; node >= 26 unavailable)`,
+		isNode26Plus: false,
+		warning: `Node.js >= 26 not available (${detected}); falling back to ${bunBin}. Pass --require-node26 in CI to enforce Node.js 26+ parity.`
 	};
 }
 
@@ -711,7 +711,7 @@ async function sendSigtermAndMeasure(
 export async function runSmokeTest(options: CliOptions & { rootDir?: string }): Promise<void> {
 	const scriptDir = dirname(fileURLToPath(import.meta.url));
 	const rootDir = options.rootDir ?? resolve(scriptDir, '..');
-	const { target, requireNode24 } = options;
+	const { target, requireNode26 } = options;
 
 	// 1. Verify build/package artifacts & third-party licenses file
 	const artifacts = verifyArtifacts(rootDir, target);
@@ -732,7 +732,7 @@ export async function runSmokeTest(options: CliOptions & { rootDir?: string }): 
 		// Run what is uploaded: extract `.lambda/app.zip` outside the project, so a bare import that
 		// is not inside the zip fails here (as it would on Lambda) instead of being resolved from
 		// `apps/web/node_modules` or picking up `apps/web/package.json`.
-		const selection = selectLambdaRuntime('index.js', { requireNode24 });
+		const selection = selectLambdaRuntime('index.js', { requireNode26 });
 		if (selection.warning) {
 			console.warn(`[smoke:${target}] WARN ${selection.warning}`);
 		}

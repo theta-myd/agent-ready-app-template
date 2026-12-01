@@ -84,14 +84,14 @@ jobs:
           bun install --frozen-lockfile
           bun run bundle:lambda
 
-      - name: Setup Node.js 24 (Lambda Web Functions Runtime)
+      - name: Setup Node.js 26 (Lambda Web Functions Runtime)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       - name: Smoke-Test Lambda Web Function Bundle
         working-directory: apps/web
-        run: bun run smoke:lambda -- --require-node24
+        run: bun run smoke:lambda -- --require-node26
 
       - name: Install AWS Light CDK Dependencies
         working-directory: infra/aws/light

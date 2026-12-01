@@ -227,10 +227,10 @@ describe('dev default (wafMode=none, no custom domain)', () => {
     web.resourceCountIs('AWS::PricingPlanManager::Subscription', 0);
   });
 
-  it('configures DbJob Lambda (ARM64 nodejs24.x outside VPC) with dsql:DbConnectAdmin and AWS Budget alerts', () => {
+  it('configures DbJob Lambda (ARM64 nodejs26.x outside VPC) with dsql:DbConnectAdmin and AWS Budget alerts', () => {
     const [[, job]] = resources(web, 'AWS::Lambda::Function');
     expect(job.Properties).toMatchObject({
-      Runtime: 'nodejs24.x',
+      Runtime: 'nodejs26.x',
       Architectures: ['arm64'],
       Handler: 'job.handler',
       Code: { S3Key: 'app/0123abc.zip' },
@@ -369,7 +369,7 @@ describe('custom domain, prod hardening, PasswordLoginGuard, and GitHub OIDC', (
       functionName: 'fn',
       buildConfig: {
         codeConfig: { s3Object: { bucket: 'b', key: 'app/a.zip' } },
-        runtimeConfig: { runtime: 'nodejs24.x' },
+        runtimeConfig: { runtime: 'nodejs26.x' },
       },
       serviceConfig: {
         executionRoleArn: 'arn:aws:iam::123456789012:role/r',
@@ -378,7 +378,7 @@ describe('custom domain, prod hardening, PasswordLoginGuard, and GitHub OIDC', (
     });
     new CfnFunction(stack, 'BadJob', {
       role: 'arn:aws:iam::123456789012:role/r',
-      runtime: 'nodejs24.x',
+      runtime: 'nodejs26.x',
       handler: 'job.handler',
       code: { s3Bucket: 'b', s3Key: 'app/a.zip' },
       environment: { variables: { JOB_ALLOW_SEED: 'true' } },
@@ -397,7 +397,7 @@ describe('custom domain, prod hardening, PasswordLoginGuard, and GitHub OIDC', (
         functionName: 'fn',
         buildConfig: {
           codeConfig: { s3Object: { bucket: 'b', key: 'app/a.zip' } },
-          runtimeConfig: { runtime: 'nodejs24.x' },
+          runtimeConfig: { runtime: 'nodejs26.x' },
         },
         serviceConfig: {
           executionRoleArn: 'arn:aws:iam::123456789012:role/r',
@@ -412,7 +412,7 @@ describe('custom domain, prod hardening, PasswordLoginGuard, and GitHub OIDC', (
     revision(prod, 'MockOff', { ENABLE_MOCK_SCREENS: 'false', APP_STAGE: 'prod' });
     new CfnFunction(prod, 'MockJob', {
       role: 'arn:aws:iam::123456789012:role/r',
-      runtime: 'nodejs24.x',
+      runtime: 'nodejs26.x',
       handler: 'job.handler',
       code: { s3Bucket: 'b', s3Key: 'app/a.zip' },
       environment: { variables: { ENABLE_MOCK_SCREENS: 'true', APP_STAGE: 'prod' } },

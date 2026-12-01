@@ -18,7 +18,7 @@
 | :--- | :--- | :--- |
 | **月額コスト目安（`ap-northeast-1`）** | `$10` 未満（アイドル `~$0.80–$1.40`、低利用 `~$1–$6`） | `~$85–$95/月`（`dev` 最小構成）/ `~$300+/月`（`prod` 2AZ HA） |
 | **エッジ & 入口経路** | CloudFront + CF Function + OAC（`always-amz-auth`）→ Lambda Web Function | CloudFront + WAF + CF Function + **VPC Origin** → **内部 ALB**（Public IP なし） |
-| **コンピュート構成** | Lambda Web Function（`nodejs24.x` ARM64, Scale-to-Zero）+ `db-job` | **ECS Fargate ARM64** 2 サービス（`apps/web` + **ECS Service Connect** 経由の内部 `apps/api`）+ 単発 Fargate タスク（`db-bootstrap`, `api-migrate`） |
+| **コンピュート構成** | Lambda Web Function（`nodejs26.x` ARM64, Scale-to-Zero）+ `db-job` | **ECS Fargate ARM64** 2 サービス（`apps/web` + **ECS Service Connect** 経由の内部 `apps/api`）+ 単発 Fargate タスク（`db-bootstrap`, `api-migrate`） |
 | **バックエンド & RPC** | SvelteKit BFF 内 TypeScript（`adapter-node`） | クラウド非依存の `apps/web`（`adapter-bun`）→ **Rust** `apps/api/`（Connect RPC + Axum + `sqlx`） |
 | **データベース** | Amazon Aurora DSQL（VPC レス、IAM 認証、アプリデータのみ） | **Amazon Aurora PostgreSQL 18 Serverless v2**（`PRIVATE_ISOLATED`、`dev`: `minAcu: 0` / `prod`: `0.5`） |
 | **認証 & セッション** | Better Auth Stateless JWE Cookie + Cognito Managed Login（+ 任意 Google OAuth） | Better Auth **PostgreSQL DB セッション**（`auth` スキーマ、即時失効）+ **Cognito Managed Login**（+ 任意 Google OAuth） |

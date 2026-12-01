@@ -3,7 +3,7 @@
     <mxCell id="0"/>
     <mxCell id="1" parent="0"/>
 
-    <mxCell id="title_banner" value="&lt;b style=&quot;font-size:16px;&quot;&gt;agent-ready-app-template — Light Architecture (AWS)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#475569;&quot;&gt;Target: &amp;lt;$10/month | Scale-to-Zero (No VPC / No NAT / No ALB) | Region: ap-northeast-1 | CloudFront + OAC (always-amz-auth) + Lambda Web Functions (nodejs24.x ARM64) + Aurora DSQL + Cognito / Google OAuth&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#cbd5e1;align=left;spacingLeft=16;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="1">
+    <mxCell id="title_banner" value="&lt;b style=&quot;font-size:16px;&quot;&gt;agent-ready-app-template — Light Architecture (AWS)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#475569;&quot;&gt;Target: &amp;lt;$10/month | Scale-to-Zero (No VPC / No NAT / No ALB) | Region: ap-northeast-1 | CloudFront + OAC (always-amz-auth) + Lambda Web Functions (nodejs26.x ARM64) + Aurora DSQL + Cognito / Google OAuth&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#cbd5e1;align=left;spacingLeft=16;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="1">
       <mxGeometry x="30" y="15" width="1460" height="58" as="geometry"/>
     </mxCell>
 
@@ -86,7 +86,7 @@
     <mxCell id="lw_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#ED7100;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.lambda;" vertex="1" parent="lambda_web_box">
       <mxGeometry x="16" y="38" width="36" height="36" as="geometry"/>
     </mxCell>
-    <mxCell id="lw_meta" value="&lt;b&gt;HomeRegion | authType: IamAuth (OAC Only)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10.5px;color:#475569;&quot;&gt;nodejs24.x ARM64 | Scale-to-Zero | Up to 64 conc/env&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="lambda_web_box">
+    <mxCell id="lw_meta" value="&lt;b&gt;HomeRegion | authType: IamAuth (OAC Only)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10.5px;color:#475569;&quot;&gt;nodejs26.x ARM64 | Scale-to-Zero | Up to 64 conc/env&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="lambda_web_box">
       <mxGeometry x="60" y="36" width="306" height="40" as="geometry"/>
     </mxCell>
     <mxCell id="app_frontend" value="&lt;b&gt;Frontend &amp;amp; SSR (Svelte 5 + SvelteKit 3)&lt;/b&gt;&lt;br&gt;@sveltejs/adapter-node zip bundle&lt;br&gt;shadcn-svelte: sidebar-07 (Home) / login-03 (Login)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#0f172a;" vertex="1" parent="lambda_web_box">
@@ -105,7 +105,7 @@
     <mxCell id="db_job_icon" value="" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#ED7100;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.lambda_function;" vertex="1" parent="db_job_box">
       <mxGeometry x="18" y="45" width="34" height="34" as="geometry"/>
     </mxCell>
-    <mxCell id="db_job_meta" value="&lt;b&gt;db-job Lambda (nodejs24.x ARM64, No VPC)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10.5px;color:#475569;&quot;&gt;dsql:DbConnectAdmin | Deploy-time only&lt;br&gt;CREATE ROLE app + AWS IAM GRANT + DSQL-safe migrate&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="db_job_box">
+    <mxCell id="db_job_meta" value="&lt;b&gt;db-job Lambda (nodejs26.x ARM64, No VPC)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:10.5px;color:#475569;&quot;&gt;dsql:DbConnectAdmin | Deploy-time only&lt;br&gt;CREATE ROLE app + AWS IAM GRANT + DSQL-safe migrate&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="db_job_box">
       <mxGeometry x="62" y="34" width="306" height="60" as="geometry"/>
     </mxCell>
 

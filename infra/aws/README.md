@@ -4,7 +4,7 @@ AWS CDK (TypeScript executed with `bun`) Infrastructure as Code for Amazon Web S
 
 | Variant | Directory | Primary Stack | Monthly Cost Target | Status |
 |---|---|---|---|---|
-| **Light** (default) | [`./light/`](./light/README.md) | CloudFront + OAC (`always-amz-auth`) + Lambda Web Functions (`nodejs24.x` ARM64) + Amazon Aurora DSQL (IAM auth, zero VPC) + Amazon Cognito Managed Login (MFA + Passkey) + Secrets Manager + SSM + AWS Budgets + GitHub OIDC | `<$10/month` (scale-to-zero, idle `~$0.80–$1.40/month` with default `wafMode = "none"`) | Implemented ([ADR-0003](../../docs/adr/0003-aws-light-architecture.md)) |
+| **Light** (default) | [`./light/`](./light/README.md) | CloudFront + OAC (`always-amz-auth`) + Lambda Web Functions (`nodejs26.x` ARM64) + Amazon Aurora DSQL (IAM auth, zero VPC) + Amazon Cognito Managed Login (MFA + Passkey) + Secrets Manager + SSM + AWS Budgets + GitHub OIDC | `<$10/month` (scale-to-zero, idle `~$0.80–$1.40/month` with default `wafMode = "none"`) | Implemented ([ADR-0003](../../docs/adr/0003-aws-light-architecture.md)) |
 | **Standard** | `./standard/` *(upcoming)* | CloudFront + VPC Origins + Internal ALB + Amazon ECS Fargate (`app` + `api` Rust Connect RPC) + Aurora PostgreSQL Serverless v2 (RLS) + Amazon Cognito Managed Login + GitHub OIDC | Multi-AZ production baseline ([ADR-0004](../../docs/adr/0004-aws-standard-architecture.md)) | Tracked in [#54](https://github.com/theta-mynd/agent-ready-app-template/issues/54) / [#85](https://github.com/theta-mynd/agent-ready-app-template/issues/85) |
 
 ## Quick Links

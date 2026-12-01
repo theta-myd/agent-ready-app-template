@@ -89,51 +89,51 @@ function makeMinimalZip(entries: ZipFixtureEntry[]): Uint8Array {
 }
 
 describe('smoke-bundle CLI parsing and runtime selection', () => {
-	it('parses --target and --require-node24 flags and rejects invalid inputs', () => {
-		expect(parseSmokeArgs([])).toEqual({ target: 'lambda', requireNode24: false });
-		expect(parseSmokeArgs(['--target=bun'])).toEqual({ target: 'bun', requireNode24: false });
-		expect(parseSmokeArgs(['--', '--target', 'lambda', '--require-node24'])).toEqual({
+	it('parses --target and --require-node26 flags and rejects invalid inputs', () => {
+		expect(parseSmokeArgs([])).toEqual({ target: 'lambda', requireNode26: false });
+		expect(parseSmokeArgs(['--target=bun'])).toEqual({ target: 'bun', requireNode26: false });
+		expect(parseSmokeArgs(['--', '--target', 'lambda', '--require-node26'])).toEqual({
 			target: 'lambda',
-			requireNode24: true
+			requireNode26: true
 		});
 		expect(() => parseSmokeArgs(['--target=cloudflare'])).toThrow('Unsupported --target');
 		expect(() => parseSmokeArgs(['--unknown'])).toThrow('Unknown argument');
 	});
 
-	it('parses Node.js major versions and selects Node >= 24 when available', () => {
+	it('parses Node.js major versions and selects Node >= 26 when available', () => {
 		expect(parseNodeMajorVersion('v24.3.0')).toBe(24);
 		expect(parseNodeMajorVersion('v26.13.0\n')).toBe(26);
 		expect(parseNodeMajorVersion('22.14.0')).toBe(22);
 		expect(parseNodeMajorVersion('invalid')).toBeNull();
 		expect(parseNodeMajorVersion(null)).toBeNull();
 
-		const node24 = selectLambdaRuntime('/app/.lambda/package/index.js', {
-			probeNodeVersion: () => 'v24.1.0'
+		const node26 = selectLambdaRuntime('/app/.lambda/package/index.js', {
+			probeNodeVersion: () => 'v26.13.0'
 		});
-		expect(node24).toEqual({
+		expect(node26).toEqual({
 			command: ['node', '/app/.lambda/package/index.js'],
-			runtimeLabel: 'node v24.1.0',
-			isNode24Plus: true
+			runtimeLabel: 'node v26.13.0',
+			isNode26Plus: true
 		});
 
 		const fallback = selectLambdaRuntime('/app/.lambda/package/index.js', {
-			probeNodeVersion: () => 'v20.18.0',
+			probeNodeVersion: () => 'v24.3.0',
 			bunExecutable: 'bun'
 		});
-		expect(fallback.isNode24Plus).toBe(false);
+		expect(fallback.isNode26Plus).toBe(false);
 		expect(fallback.command).toEqual(['bun', '/app/.lambda/package/index.js']);
-		expect(fallback.warning).toContain('v20.18.0');
+		expect(fallback.warning).toContain('v24.3.0');
 
 		expect(() =>
 			selectLambdaRuntime('/app/.lambda/package/index.js', {
-				requireNode24: true,
-				probeNodeVersion: () => 'v22.0.0'
+				requireNode26: true,
+				probeNodeVersion: () => 'v24.3.0'
 			})
-		).toThrow('Node.js >= 24 is required');
+		).toThrow('Node.js >= 26 is required');
 
 		expect(() =>
 			selectLambdaRuntime('/app/.lambda/package/index.js', {
-				requireNode24: true,
+				requireNode26: true,
 				probeNodeVersion: () => null
 			})
 		).toThrow('not found on PATH');

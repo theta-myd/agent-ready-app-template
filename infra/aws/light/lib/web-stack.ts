@@ -69,8 +69,8 @@ export interface LightWebStackProps extends StackProps {
   readonly authCertificate?: ICertificate;
 }
 
-/** Lambda Web Functions runtime (Node.js 24 on ARM64). */
-export const WEB_RUNTIME = 'nodejs24.x';
+/** Lambda Web Functions runtime (Node.js 26 on ARM64). */
+export const WEB_RUNTIME = 'nodejs26.x';
 
 /** Endpoint name within the Lambda Web Function. */
 export const ENDPOINT_NAME = 'app';
@@ -461,7 +461,7 @@ export class LightWebStack extends Stack {
     const jobFunction = new LambdaFunction(this, 'DbJob', {
       functionName: `${config.prefix}-db-job`,
       description: 'Aurora DSQL bootstrap (app role + AWS IAM GRANT) and schema migration job',
-      runtime: Runtime.NODEJS_24_X,
+      runtime: Runtime.NODEJS_26_X,
       architecture: Architecture.ARM_64,
       code: Code.fromBucketV2(data.codeBucket, props.jobCodeKey),
       handler: 'job.handler',
