@@ -19,6 +19,7 @@ import {
 	upstreamFeedbackSkillContent
 } from './upstream-feedback.ts';
 
+export type InitTarget = 'cloud' | 'desktop-local';
 export type ArchitectureVariant = 'light' | 'standard';
 export type CloudProvider = 'gcp' | 'aws' | 'azure';
 
@@ -44,10 +45,11 @@ export interface SyncWebLockfileResult {
 }
 
 export interface InitOptions {
-	variant: ArchitectureVariant;
-	cloud: CloudProvider;
+	target?: InitTarget;
+	variant?: ArchitectureVariant;
+	cloud?: CloudProvider;
 	name?: string;
-	keepApi: boolean;
+	keepApi?: boolean;
 	dryRun: boolean;
 	yes: boolean;
 	rootDir: string;
@@ -60,6 +62,7 @@ export interface InitOptions {
 }
 
 export interface ParsedCliArgs {
+	target?: string;
 	variant?: string;
 	cloud?: string;
 	name?: string;
@@ -78,24 +81,29 @@ export interface PlannedAction {
 }
 
 const APP_NAME_PATTERN = /^[a-z][a-z0-9-]{2,17}$/;
+const SUPPORTED_TARGETS: readonly InitTarget[] = ['cloud', 'desktop-local'];
 const SUPPORTED_CLOUDS: readonly CloudProvider[] = ['gcp', 'aws', 'azure'];
 
 const HELP_TEXT = `Usage: bun run init -- [options]
 
-Initialize this repository from agent-ready-app-template into a focused Light or Standard project.
+Initialize this repository from agent-ready-app-template into a focused Cloud (Light/Standard)
+or standalone Desktop Local project.
 
 Options:
-  --variant <light|standard>  Target architecture variant (prompted interactively if omitted)
-  --cloud <gcp|aws|azure>     Target cloud provider (default: gcp)
-  --name <slug>               Optional app slug (3-18 lowercase alphanumeric/hyphen chars, e.g. my-app)
-  --keep-api                  With --variant=light, keep apps/api/ and proto/ as reference examples
-  --dry-run                   Preview planned file changes without modifying anything
-  -y, --yes                   Skip interactive confirmation prompt
-  --root <path>               Override repository root directory (primarily for testing)
-  -h, --help                  Show this help message
+  --target <cloud|desktop-local>  Target application shape (default: cloud)
+  --variant <light|standard>      Target architecture variant for --target=cloud (prompted if omitted)
+  --cloud <gcp|aws|azure>         Target cloud provider for --target=cloud (default: gcp)
+  --name <slug>                   Optional app slug (3-18 lowercase alphanumeric/hyphen chars, e.g. my-app)
+  --keep-api                      With --variant=light, keep apps/api/ and proto/ as reference examples
+  --dry-run                       Preview planned file changes without modifying anything
+  -y, --yes                       Skip interactive confirmation prompt
+  --root <path>                   Override repository root directory (primarily for testing)
+  -h, --help                      Show this help message
 
 Examples:
   bun run init
+  bun run init -- --target=desktop-local --name=my-local-app --dry-run
+  bun run init -- --target=desktop-local --name=my-local-app --yes
   bun run init -- --variant=standard --cloud=gcp --name=my-saas-app --dry-run
   bun run init -- --variant=standard --cloud=gcp --name=my-saas-app --yes
   bun run init -- --variant=light --cloud=gcp --name=my-lean-app --yes
@@ -125,6 +133,10 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
 			parsed.yes = true;
 		} else if (arg === '--keep-api') {
 			parsed.keepApi = true;
+		} else if (arg.startsWith('--target=')) {
+			parsed.target = arg.slice('--target='.length);
+		} else if (arg === '--target') {
+			parsed.target = argv[++i];
 		} else if (arg.startsWith('--variant=')) {
 			parsed.variant = arg.slice('--variant='.length);
 		} else if (arg === '--variant') {
@@ -147,6 +159,34 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
 	}
 
 	return parsed;
+}
+
+export function validateInitTarget(target: string | undefined): InitTarget {
+	const normalized = (target ?? 'cloud').trim().toLowerCase();
+	if ((SUPPORTED_TARGETS as readonly string[]).includes(normalized)) {
+		return normalized as InitTarget;
+	}
+	throw new Error(
+		`Invalid --target "${target}". Expected "cloud" or "desktop-local".`
+	);
+}
+
+export function assertValidInitFlagCombination(
+	target: InitTarget,
+	flags: { cloud?: string; variant?: string; keepApi?: boolean }
+): void {
+	if (target !== 'desktop-local') {
+		return;
+	}
+	const invalid: string[] = [];
+	if (flags.cloud !== undefined) invalid.push('--cloud');
+	if (flags.variant !== undefined) invalid.push('--variant');
+	if (flags.keepApi) invalid.push('--keep-api');
+	if (invalid.length > 0) {
+		throw new Error(
+			`${invalid.join(', ')} cannot be combined with --target=desktop-local (standalone local desktop app has no cloud provider, architecture variant, or backend API).`
+		);
+	}
 }
 
 export function validateAppName(name: string): string {
@@ -1564,6 +1604,27 @@ function updateJsonFile(filePath: string, mutator: (data: Record<string, unknown
 	writeFileSync(filePath, `${JSON.stringify(parsed, null, indent)}\n`, 'utf8');
 }
 
+/**
+ * Sets string properties of a JSON file by editing the first `"key": "..."` line of each key in
+ * place, leaving every other byte untouched (callers pass keys whose first occurrence is the
+ * top-level one).
+ *
+ * `updateJsonFile` re-serializes the whole document, which expands short arrays onto several
+ * lines. `apps/desktop-local/` lints its JSON with Biome (`bun run lint`, also run by
+ * `desktop-local-ci.yml`), so a re-serialized file there fails the format check.
+ */
+function setJsonStringProperties(filePath: string, values: Record<string, string>): void {
+	let src = readFileSync(filePath, 'utf8');
+	for (const [key, value] of Object.entries(values)) {
+		const pattern = new RegExp(
+			`^(\\s*${JSON.stringify(key)}\\s*:\\s*)"(?:[^"\\\\]|\\\\.)*"`,
+			'm'
+		);
+		src = src.replace(pattern, (_match, prefix: string) => `${prefix}${JSON.stringify(value)}`);
+	}
+	writeFileSync(filePath, src, 'utf8');
+}
+
 function defaultWebLockfileRunner(cmd: string[], cwd: string): WebLockfileCommandResult {
 	try {
 		const proc = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' });
@@ -1722,8 +1783,263 @@ function promoteInfraDirectory(
 	}
 }
 
-export function buildInitPlan(options: InitOptions): PlannedAction[] {
-	const root = resolve(options.rootDir);
+function formatDependabotEntry(
+	ecosystem: string,
+	directory: string,
+	extraLines: string[] = []
+): string {
+	return [
+		`  - package-ecosystem: "${ecosystem}"`,
+		`    directory: "${directory}"`,
+		'    schedule:',
+		'      interval: "weekly"',
+		...extraLines
+	].join('\n');
+}
+
+const SVELTE_TYPESCRIPT_IGNORE_LINES = [
+	'    ignore:',
+	'      # TypeScript 7.0.x does not yet fully support TypeScript 6.x features required by SvelteKit / svelte-check; wait for 7.1.0 stable.',
+	'      - dependency-name: "typescript"',
+	'        versions: ["7.0.x"]'
+];
+
+function buildDesktopLocalInitPlan(root: string, options: InitOptions): PlannedAction[] {
+	const actions: PlannedAction[] = [];
+
+	const addDelete = (relPath: string, detail: string) => {
+		const fullPath = join(root, relPath);
+		if (existsSync(fullPath)) {
+			actions.push({
+				kind: 'delete',
+				path: relPath,
+				detail,
+				execute: () => rmSync(fullPath, { recursive: true, force: true })
+			});
+		}
+	};
+
+	const addWrite = (relPath: string, detail: string, execute: () => void) => {
+		actions.push({ kind: 'write', path: relPath, detail, execute });
+	};
+
+	// Remove cloud-backed apps, IaC, root cloud Compose stack, Docker/Protobuf definitions, and cloud workflows
+	addDelete('apps/web', 'Remove cloud web BFF application');
+	addDelete('apps/api', 'Remove Standard Rust Connect RPC API');
+	addDelete('apps/desktop', 'Remove cloud-backed Tauri desktop wrapper');
+	addDelete('infra', 'Remove cloud infrastructure-as-code directories (GCP/AWS/Azure)');
+	addDelete('compose.yaml', 'Remove root cloud emulator / PostgreSQL Compose stack');
+	addDelete('.dockerignore', 'Remove root cloud container Docker ignore file');
+	addDelete('docker', 'Remove Standard PostgreSQL RLS init scripts');
+	addDelete('proto', 'Remove Protobuf definitions');
+	addDelete('buf.yaml', 'Remove Buf workspace config');
+	addDelete('buf.gen.yaml', 'Remove Buf codegen config');
+
+	addDelete('.github/workflows/web-app-ci.yml', 'Remove cloud Web App CI workflow');
+	addDelete('.github/workflows/rust-api-ci.yml', 'Remove Rust API CI workflow');
+	addDelete('.github/workflows/proto-stubs-ci.yml', 'Remove TypeScript Connect stub sync CI workflow');
+	addDelete('.github/workflows/desktop-ci.yml', 'Remove cloud-backed Desktop CI workflow');
+	addDelete('.github/workflows/terraform-validate.yml', 'Remove GCP Terraform validate workflow');
+	addDelete('.github/workflows/deploy-gcp.yml', 'Remove GCP Light deploy workflow');
+	addDelete('.github/workflows/deploy-gcp-standard.yml', 'Remove GCP Standard deploy workflow');
+	addDelete('.github/workflows/aws-cdk-ci.yml', 'Remove AWS CDK CI workflow');
+	addDelete('.github/workflows/deploy-aws-light.yml', 'Remove AWS Light deploy workflow');
+	addDelete('.github/workflows/deploy-aws-standard.yml', 'Remove AWS Standard deploy workflow');
+	addDelete('.github/workflows/azure-bicep-ci.yml', 'Remove Azure Bicep CI workflow');
+	addDelete('.github/workflows/deploy-azure-light.yml', 'Remove Azure Light deploy workflow');
+	addDelete('.github/workflows/deploy-azure-standard.yml', 'Remove Azure Standard deploy workflow');
+	addDelete('.github/workflows/scripts-ci.yml', 'Remove template-repository scripts CI workflow');
+
+	const dependabotPath = join(root, '.github/dependabot.yml');
+	if (existsSync(dependabotPath)) {
+		addWrite(
+			'.github/dependabot.yml',
+			'Simplify Dependabot config for standalone desktop-local project',
+			() => {
+				const entries = [formatDependabotEntry('github-actions', '/')];
+				if (existsSync(join(root, 'package.json'))) {
+					entries.push(formatDependabotEntry('bun', '/'));
+				}
+				entries.push(
+					formatDependabotEntry('bun', '/apps/desktop-local', SVELTE_TYPESCRIPT_IGNORE_LINES),
+					formatDependabotEntry('cargo', '/apps/desktop-local/src-tauri')
+				);
+				writeFileSync(dependabotPath, `version: 2\nupdates:\n${entries.join('\n\n')}\n`, 'utf8');
+			}
+		);
+	}
+
+	// Upstream feedback Agent Skill + managed AGENTS.md section
+	const feedbackSkillFullPath = join(root, UPSTREAM_FEEDBACK_SKILL_PATH);
+	addWrite(
+		UPSTREAM_FEEDBACK_SKILL_PATH,
+		`Add ${UPSTREAM_FEEDBACK_SKILL_NAME} Agent Skill for upstream template feedback`,
+		() => writeTextFile(feedbackSkillFullPath, upstreamFeedbackSkillContent())
+	);
+
+	const agentsMdPath = join(root, 'AGENTS.md');
+	addWrite('AGENTS.md', 'Add/update managed upstream template feedback section', () => {
+		const existing = existsSync(agentsMdPath) ? readFileSync(agentsMdPath, 'utf8') : null;
+		writeTextFile(agentsMdPath, upsertManagedAgentsSection(existing));
+	});
+
+	// Optional application rename (--name=<slug>) using non-colliding -local identifiers
+	if (options.name) {
+		const slug = validateAppName(options.name);
+		const display = toDisplayName(slug);
+		const snake = toSnakeCase(slug);
+		const localPkgName = `${slug}-desktop-local`;
+		const localLibName = `${snake}_desktop_local_lib`;
+		const localDisplayName = `${display} Local`;
+		const localIdentifier = `com.example.${slug}-local`;
+
+		const localPkgPath = join(root, 'apps/desktop-local/package.json');
+		if (existsSync(localPkgPath)) {
+			addWrite(
+				'apps/desktop-local/package.json',
+				`Set desktop-local package name to "${localPkgName}"`,
+				() => {
+					setJsonStringProperties(localPkgPath, { name: localPkgName });
+				}
+			);
+		}
+
+		const localLockPath = join(root, 'apps/desktop-local/bun.lock');
+		if (existsSync(localLockPath)) {
+			addWrite(
+				'apps/desktop-local/bun.lock',
+				`Sync desktop-local lockfile package name to "${localPkgName}"`,
+				() => {
+					const src = readFileSync(localLockPath, 'utf8');
+					writeFileSync(
+						localLockPath,
+						src.replace('"name": "agent-ready-app-desktop-local"', `"name": "${localPkgName}"`),
+						'utf8'
+					);
+				}
+			);
+		}
+
+		const localCargoPath = join(root, 'apps/desktop-local/src-tauri/Cargo.toml');
+		if (existsSync(localCargoPath)) {
+			addWrite(
+				'apps/desktop-local/src-tauri/Cargo.toml',
+				`Update Tauri crate/lib names to "${localPkgName}"`,
+				() => {
+					const src = readFileSync(localCargoPath, 'utf8');
+					const updated = src
+						.replace(/^name = "agent-ready-app-desktop-local"/m, `name = "${localPkgName}"`)
+						.replace(/^name = "agent_ready_app_desktop_local_lib"/m, `name = "${localLibName}"`)
+						.replace(
+							/^description = "Cloud-free standalone local Tauri v2 desktop application for agent-ready-app"/m,
+							`description = "Cloud-free standalone local Tauri v2 desktop application for ${slug}"`
+						);
+					writeFileSync(localCargoPath, updated, 'utf8');
+				}
+			);
+		}
+
+		const localCargoLockPath = join(root, 'apps/desktop-local/src-tauri/Cargo.lock');
+		if (existsSync(localCargoLockPath)) {
+			addWrite(
+				'apps/desktop-local/src-tauri/Cargo.lock',
+				`Sync Tauri lockfile package name to "${localPkgName}"`,
+				() => {
+					const src = readFileSync(localCargoLockPath, 'utf8');
+					writeFileSync(
+						localCargoLockPath,
+						src.replace(/^name = "agent-ready-app-desktop-local"/m, `name = "${localPkgName}"`),
+						'utf8'
+					);
+				}
+			);
+		}
+
+		const localMainPath = join(root, 'apps/desktop-local/src-tauri/src/main.rs');
+		if (existsSync(localMainPath)) {
+			addWrite(
+				'apps/desktop-local/src-tauri/src/main.rs',
+				`Update Tauri entrypoint crate reference to "${localLibName}"`,
+				() => {
+					const src = readFileSync(localMainPath, 'utf8');
+					writeFileSync(
+						localMainPath,
+						src.replaceAll('agent_ready_app_desktop_local_lib', localLibName),
+						'utf8'
+					);
+				}
+			);
+		}
+
+		const localLibPath = join(root, 'apps/desktop-local/src-tauri/src/lib.rs');
+		if (existsSync(localLibPath)) {
+			addWrite(
+				'apps/desktop-local/src-tauri/src/lib.rs',
+				`Update fallback app title to "${localDisplayName}"`,
+				() => {
+					const src = readFileSync(localLibPath, 'utf8');
+					writeFileSync(
+						localLibPath,
+						src.replace(
+							'.unwrap_or("Agent Ready App Local")',
+							`.unwrap_or("${localDisplayName}")`
+						),
+						'utf8'
+					);
+				}
+			);
+		}
+
+		const localTauriConfPath = join(root, 'apps/desktop-local/src-tauri/tauri.conf.json');
+		if (existsSync(localTauriConfPath)) {
+			addWrite(
+				'apps/desktop-local/src-tauri/tauri.conf.json',
+				`Update Tauri productName ("${localDisplayName}") and identifier ("${localIdentifier}")`,
+				() => {
+					setJsonStringProperties(localTauriConfPath, {
+						productName: localDisplayName,
+						identifier: localIdentifier
+					});
+				}
+			);
+		}
+
+		for (const relMessagesPath of [
+			'apps/desktop-local/messages/en.json',
+			'apps/desktop-local/messages/ja.json'
+		]) {
+			const messagesPath = join(root, relMessagesPath);
+			if (existsSync(messagesPath)) {
+				addWrite(relMessagesPath, `Set localized app_name to "${localDisplayName}"`, () => {
+					setJsonStringProperties(messagesPath, { app_name: localDisplayName });
+				});
+			}
+		}
+	}
+
+	return actions;
+}
+
+export function buildInitPlan(rawOptions: InitOptions): PlannedAction[] {
+	const target = validateInitTarget(rawOptions.target);
+	assertValidInitFlagCombination(target, {
+		cloud: rawOptions.cloud,
+		variant: rawOptions.variant,
+		keepApi: Boolean(rawOptions.keepApi)
+	});
+
+	const root = resolve(rawOptions.rootDir);
+	if (target === 'desktop-local') {
+		return buildDesktopLocalInitPlan(root, rawOptions);
+	}
+
+	const options = {
+		...rawOptions,
+		target,
+		variant: validateVariant(rawOptions.variant),
+		cloud: validateCloud(rawOptions.cloud),
+		keepApi: Boolean(rawOptions.keepApi)
+	};
 	const actions: PlannedAction[] = [];
 
 	const addDelete = (relPath: string, detail: string) => {
@@ -2489,6 +2805,11 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 		}
 	}
 
+	addDelete('apps/desktop-local', 'Remove standalone local-only Tauri v2 desktop app');
+	addDelete(
+		'.github/workflows/desktop-local-ci.yml',
+		'Remove standalone local desktop CI workflow'
+	);
 	addDelete('.github/workflows/scripts-ci.yml', 'Remove template-repository scripts CI workflow');
 
 	if (existsSync(dependabotPath)) {
@@ -2501,40 +2822,26 @@ export function buildInitPlan(options: InitOptions): PlannedAction[] {
 				? `Simplify Dependabot config for promoted /infra directory (${infraEcosystem})`
 				: 'Simplify Dependabot config for Azure Bicep project',
 			() => {
-				const formatEntry = (ecosystem: string, directory: string, extraLines: string[] = []) =>
-					[
-						`  - package-ecosystem: "${ecosystem}"`,
-						`    directory: "${directory}"`,
-						'    schedule:',
-						'      interval: "weekly"',
-						...extraLines
-					].join('\n');
-
-				const entries = [formatEntry('github-actions', '/')];
+				const entries = [formatDependabotEntry('github-actions', '/')];
 				if (existsSync(join(root, 'package.json'))) {
-					entries.push(formatEntry('bun', '/'));
+					entries.push(formatDependabotEntry('bun', '/'));
 				}
 				if (infraEcosystem) {
-					entries.push(formatEntry(infraEcosystem, '/infra'));
+					entries.push(formatDependabotEntry(infraEcosystem, '/infra'));
 				}
 				entries.push(
-					formatEntry('bun', '/apps/web', [
-						'    ignore:',
-						'      # TypeScript 7.0.x does not yet fully support TypeScript 6.x features required by SvelteKit / svelte-check; wait for 7.1.0 stable.',
-						'      - dependency-name: "typescript"',
-						'        versions: ["7.0.x"]'
-					]),
-					formatEntry('bun', '/apps/desktop')
+					formatDependabotEntry('bun', '/apps/web', SVELTE_TYPESCRIPT_IGNORE_LINES),
+					formatDependabotEntry('bun', '/apps/desktop')
 				);
 				if (keepApi) {
-					entries.push(formatEntry('cargo', '/apps/api'));
+					entries.push(formatDependabotEntry('cargo', '/apps/api'));
 				}
-				entries.push(formatEntry('cargo', '/apps/desktop/src-tauri'));
+				entries.push(formatDependabotEntry('cargo', '/apps/desktop/src-tauri'));
 				if (existsSync(join(root, 'apps/web/Dockerfile'))) {
-					entries.push(formatEntry('docker', '/apps/web'));
+					entries.push(formatDependabotEntry('docker', '/apps/web'));
 				}
 				if (keepApi && existsSync(join(root, 'apps/api/Dockerfile'))) {
-					entries.push(formatEntry('docker', '/apps/api'));
+					entries.push(formatDependabotEntry('docker', '/apps/api'));
 				}
 				writeFileSync(dependabotPath, `version: 2\nupdates:\n${entries.join('\n\n')}\n`, 'utf8');
 			}
@@ -2978,20 +3285,84 @@ async function promptMissingOptions(
 	const isInteractive = Boolean(stdin.isTTY && stdout.isTTY);
 	const rootDir = resolve(parsed.rootDir ?? defaultRoot);
 
+	let targetStr = parsed.target;
 	let variantStr = parsed.variant;
 	let cloudStr = parsed.cloud;
 	let nameStr = parsed.name;
 	let keepApi = parsed.keepApi;
 
+	if (targetStr !== undefined) {
+		const validatedTarget = validateInitTarget(targetStr);
+		assertValidInitFlagCombination(validatedTarget, {
+			cloud: cloudStr,
+			variant: variantStr,
+			keepApi
+		});
+		if (validatedTarget === 'desktop-local') {
+			return {
+				target: 'desktop-local',
+				name: nameStr ? validateAppName(nameStr) : undefined,
+				dryRun: parsed.dryRun,
+				yes: parsed.yes,
+				rootDir
+			};
+		}
+	}
+
 	if (!variantStr) {
 		if (!isInteractive) {
 			throw new Error(
-				'Non-interactive shell requires --variant=light or --variant=standard. Run with --help for usage.'
+				'Non-interactive shell requires --variant=light, --variant=standard, or --target=desktop-local. Run with --help for usage.'
 			);
 		}
 		const rl = createInterface({ input: stdin, output: stdout });
 		try {
 			console.log('\nagent-ready-app-template initializer\n');
+
+			if (!targetStr && !cloudStr && !keepApi) {
+				console.log('  1) cloud         - Cloud Web + Desktop project (GCP / AWS / Azure)');
+				console.log(
+					'  2) desktop-local - Standalone local-only Tauri v2 desktop app (SQLite, no cloud)\n'
+				);
+				const targetAnswer = (
+					await rl.question('Choose project target [cloud/desktop-local] (default: cloud): ')
+				)
+					.trim()
+					.toLowerCase();
+				targetStr =
+					targetAnswer === '' || targetAnswer === '1'
+						? 'cloud'
+						: targetAnswer === '2'
+							? 'desktop-local'
+							: targetAnswer;
+			}
+
+			const chosenTarget = validateInitTarget(targetStr);
+			assertValidInitFlagCombination(chosenTarget, {
+				cloud: cloudStr,
+				variant: variantStr,
+				keepApi
+			});
+
+			if (chosenTarget === 'desktop-local') {
+				if (!nameStr) {
+					const nameAnswer = (
+						await rl.question(
+							'App slug (optional, 3-18 lowercase chars, Enter to keep agent-ready-app): '
+						)
+					).trim();
+					if (nameAnswer) {
+						nameStr = nameAnswer;
+					}
+				}
+				return {
+					target: 'desktop-local',
+					name: nameStr ? validateAppName(nameStr) : undefined,
+					dryRun: parsed.dryRun,
+					yes: parsed.yes,
+					rootDir
+				};
+			}
 
 			if (!cloudStr) {
 				console.log(
@@ -3066,11 +3437,14 @@ async function promptMissingOptions(
 		}
 	}
 
+	const target = validateInitTarget(targetStr);
+	assertValidInitFlagCombination(target, { cloud: cloudStr, variant: variantStr, keepApi });
 	const variant = validateVariant(variantStr);
 	const cloud = validateCloud(cloudStr);
 	const name = nameStr ? validateAppName(nameStr) : undefined;
 
 	return {
+		target,
 		variant,
 		cloud,
 		name,
@@ -3096,9 +3470,11 @@ async function main(): Promise<void> {
 		onWarning: (warning) => warnings.push(warning)
 	});
 
-	console.log(
-		`\nPlan for variant="${options.variant}", cloud="${options.cloud}"${options.name ? `, name="${options.name}"` : ''}${options.keepApi ? ' (--keep-api)' : ''}${options.dryRun ? ' [DRY RUN]' : ''}:`
-	);
+	const planSummary =
+		options.target === 'desktop-local'
+			? `target="desktop-local"${options.name ? `, name="${options.name}"` : ''}`
+			: `variant="${options.variant}", cloud="${options.cloud}"${options.name ? `, name="${options.name}"` : ''}${options.keepApi ? ' (--keep-api)' : ''}`;
+	console.log(`\nPlan for ${planSummary}${options.dryRun ? ' [DRY RUN]' : ''}:`);
 	console.log(`Target root: ${relative(process.cwd(), options.rootDir) || '.'}\n`);
 
 	for (const action of plan) {
@@ -3147,6 +3523,17 @@ async function main(): Promise<void> {
 
 	console.log('\nInitialization complete!\n');
 	console.log('Next steps:');
+	if (options.target === 'desktop-local') {
+		console.log('  1. Install & verify apps/desktop-local:');
+		console.log(
+			'       cd apps/desktop-local && bun install --frozen-lockfile && bun run check && bun run test:unit && bun run check:rust'
+		);
+		console.log('  2. Launch the local Tauri desktop app:');
+		console.log('       cd apps/desktop-local && bun run dev');
+		console.log('  3. (Optional) Start the local Petstore API container for the /pets sample:');
+		console.log('       cd apps/desktop-local && bun run petstore:up');
+		return;
+	}
 	if (warnings.length > 0) {
 		console.log(
 			'  1. Sync apps/web/bun.lock (and commit it before pushing to CI), then verify apps/web:'

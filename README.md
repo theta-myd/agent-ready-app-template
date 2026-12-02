@@ -4,7 +4,7 @@
 
 An **agent-ready** full-stack cloud web & desktop application template (**Light** `<$10/month` & **Standard** Rust Connect RPC + PostgreSQL 18 RLS) for **Google Cloud**, **AWS**, and **Microsoft Azure**, built around **Svelte 5 + SvelteKit 3** and **Tauri** — designed so AI coding agents skip repetitive architecture boilerplate and spend tokens on your product.
 
-> **Status:** **GCP** (Light & Standard), **AWS** (Light & Standard), and **Microsoft Azure** (Light: Container Apps Consumption + Cosmos DB Serverless + Entra ID; Standard: VNet Container Apps + internal Rust API + PostgreSQL 18 Flexible Server RLS) architectures are all implemented and **live-verified end-to-end** across app, IaC, CI/CD, and CLI (`--cloud=gcp|aws|azure`). Supports both `bunx` scaffolding for existing repositories and `bun run init` for new repositories. See [CHANGELOG.md](./CHANGELOG.md).
+> **Status:** **GCP** (Light & Standard), **AWS** (Light & Standard), **Microsoft Azure** (Light: Container Apps Consumption + Cosmos DB Serverless + Entra ID; Standard: VNet Container Apps + internal Rust API + PostgreSQL 18 Flexible Server RLS), and **Standalone Local Desktop** (`apps/desktop-local/`, cloud-free Tauri v2 + SQLite) architectures are all implemented and verified across app, IaC, CI/CD, and CLI (`--cloud=gcp|aws|azure`, `--target=desktop-local`). Supports both `bunx` scaffolding for existing repositories and `bun run init` for new repositories. See [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 
@@ -24,7 +24,7 @@ Asking an AI coding agent to build an application from scratch often burns token
 
 ### Option A: Add to an Existing Repository (`bunx` — No Clone Required)
 
-Run directly from the root of an existing (or empty) repository to place `web`, `desktop`, or `both` without overwriting existing files by default:
+Run directly from the root of an existing (or empty) repository to place `web`, `desktop`, `both`, or `desktop-local` without overwriting existing files by default:
 
 ```bash
 # Interactive mode (prompts for target, cloud, variant, app slug, and optional CI/docs)
@@ -42,28 +42,34 @@ bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --c
 # Place Azure Light web stack (apps/web + Cosmos DB + Azure Bicep infra/ + compose.yaml) with CI/CD
 bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=azure --name=my-app --with-ci --yes
 
-# Place the Tauri desktop wrapper only (apps/desktop/)
+# Place the cloud-backed Tauri desktop wrapper only (apps/desktop/)
 bunx github:theta-mynd/agent-ready-app-template --target=desktop --name=my-app --yes
+
+# Place the cloud-free standalone local Tauri desktop app (apps/desktop-local/ + SQLite; zero cloud files)
+bunx github:theta-mynd/agent-ready-app-template --target=desktop-local --name=my-app --with-ci --yes
 
 # Place both web (Azure Standard: apps/web + apps/api + Azure Bicep infra/ + proto/ + docker/) and desktop, plus CI/CD
 bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --cloud=azure --name=my-saas --with-ci --yes
 ```
 
 Key behaviors for existing repositories:
-- **Focused `infra/`:** Only the selected cloud & variant (e.g., `gcp/light`, `aws/standard`, or `azure/light`) is promoted directly under `infra/` — unused `aws/`, `azure/`, and `gcp/` subdirectories are omitted.
-- **Per-app `.gitignore`:** `apps/web/`, `apps/api/`, `apps/desktop/`, and `infra/` each carry their own `.gitignore` (dependencies, build output, generated code, `.env*`), so your root `.gitignore` is never modified.
+- **Focused `infra/` (or zero cloud files for `desktop-local`):** Cloud targets promote only the selected cloud & variant (e.g., `gcp/light`, `aws/standard`, or `azure/light`) directly under `infra/`; `--target=desktop-local` places only `apps/desktop-local/` (no `infra/`, root `compose.yaml`, `docker/`, or `proto/`), rejects `--cloud` / `--variant` / `--keep-api`, derives non-colliding `-local` package/bundle IDs from `--name`, and can be added side-by-side into an existing cloud repository (merging `.github/dependabot.yml` losslessly).
+- **Per-app `.gitignore`:** `apps/web/`, `apps/api/`, `apps/desktop/`, `apps/desktop-local/`, and `infra/` each carry their own `.gitignore` (dependencies, build output, generated code, `.env*`), so your root `.gitignore` is never modified.
 - **Safe conflict handling:** Existing files (such as `compose.yaml`) are skipped by default and listed in the summary; pass `--force` only if you want to overwrite them.
-- **Upstream feedback skill (always placed):** Places the `arat-feedback` Agent Skill (`.agents/skills/arat-feedback/SKILL.md`), links it at `.claude/skills/arat-feedback` for Claude Code (web targets also get `apps/web/.claude/skills/<name>` links to the bundled web skills; a directory copy is used where symlinks cannot be created), and appends/updates a managed section in `AGENTS.md` (preserving existing `AGENTS.md` content) instructing agents to use it for sanitized upstream issues after user approval.
+- **Upstream feedback skill (always placed):** Places the `arat-feedback` Agent Skill (`.agents/skills/arat-feedback/SKILL.md`), links it at `.claude/skills/arat-feedback` for Claude Code (web and `desktop-local` targets also get `apps/<app>/.claude/skills/<name>` links to the bundled Svelte skills; a directory copy is used where symlinks cannot be created), and appends/updates a managed section in `AGENTS.md` (preserving existing `AGENTS.md` content) instructing agents to use it for sanitized upstream issues after user approval.
 - **Opt-in root extras:** `.github/workflows/*` + `.github/dependabot.yml` + `.gitleaks.toml` (`--with-ci`) and full `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/` (`--with-docs`) are only copied when explicitly requested.
 - **Pin a version or branch:** Append `#vX.Y.Z` (or `#<branch>`) to `github:theta-mynd/agent-ready-app-template`.
 
 ### Option B: Create a New Repository from This Template (`bun run init`)
 
-After creating a repository from this template, run `bun run init` from the repository root to lock the project to **GCP, AWS, or Azure** and **Light or Standard**:
+After creating a repository from this template, run `bun run init` from the repository root to lock the project to **GCP, AWS, or Azure** (**Light** or **Standard**) or to a standalone **Desktop Local** repository (`--target=desktop-local`):
 
 ```bash
-# Interactive mode (prompts for cloud, variant, optional app slug, and options)
+# Interactive mode (prompts for target, cloud, variant, optional app slug, and options)
 bun run init
+
+# Standalone local desktop app only (keeps apps/desktop-local/ + desktop-local-ci.yml; removes cloud apps, infra/, compose.yaml, proto/)
+bun run init -- --target=desktop-local --name=my-local-app --yes
 
 # Preview changes without modifying files
 bun run init -- --variant=standard --cloud=gcp --name=my-saas-app --dry-run
@@ -190,7 +196,7 @@ For cloud-free, offline, or intranet desktop workloads where a single native bin
 - **Runtime (`apps/desktop-local`):** Single native **Tauri v2** binary embedding a **Svelte 5 + SvelteKit 3** static SPA (`@sveltejs/adapter-static`, `ssr = false`, `shadcn-svelte` `sidebar-07` / `login-03`, Paraglide EN/JA, CSP-safe `mode-watcher` with `disableHeadScriptInjection` + `static/theme-init.js`) — zero cloud resources, zero sidecars, and zero localhost HTTP ports in release builds
 - **Local Auth & Persistence:** Argon2id (`V0x13`, `Params::DEFAULT`, PHC) + Rust in-memory `AuthState` with serialized failed-attempt throttling (`#[cfg(debug_assertions)]` dev-only seeding vs. release First-Time Setup with zero seed literals in release binaries), backed by bundled **SQLite** (`rusqlite`, WAL, `app_local_data_dir()/app.db` isolated from debug `dev/app.db`) behind swappable `UserRepository` / `TodoRepository` traits and timestamped set-difference migrations
 - **Native File Dialogs & External REST API Sample:** Async `tauri-plugin-dialog` JSON Export/Import (`1 MiB` bounded read, append-only transactional insert, zero WebView `fs:` grants), plus a sibling `/pets` CRUD sample routed strictly through async Rust `reqwest` (`rustls-tls-native-roots`) behind a swappable `PetApiClient` trait targeting a local multi-arch Petstore container (`apps/desktop-local/compose.yaml`, `127.0.0.1:18080`, `bun run petstore:up`) by default with opt-in `DESKTOP_LOCAL_PETSTORE_API_URL` override and zero external origins in WebView `connect-src`
-- **Agent-Ready Testability:** Biome-enforced single IPC boundary (`src/lib/ipc/client.ts`) with dev/test `MockDesktopLocalClient` and shared Rust ↔ TypeScript JSON contract fixtures so Vitest, Playwright E2E, and `cargo test` run 100% offline. Run directly from `apps/desktop-local/` today (`bun run dev`); CLI `--target=desktop-local` integration for `scaffold` / `init` is tracked in [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228)
+- **Agent-Ready Testability & CLI Integration:** Biome-enforced single IPC boundary (`src/lib/ipc/client.ts`) with dev/test `MockDesktopLocalClient` and shared Rust ↔ TypeScript JSON contract fixtures so Vitest, Playwright E2E, and `cargo test` run 100% offline. Supported by both `bunx ... --target=desktop-local` and `bun run init -- --target=desktop-local` (with non-colliding `-local` identifiers when combined with `--name`).
 - **Design Docs:** [desktop-local/desktop-local-architecture.drawio](./docs/architecture/desktop-local/desktop-local-architecture.drawio) | [apps/desktop-local/README.md](./apps/desktop-local/README.md) | [ADR-0007](./docs/adr/0007-desktop-local-architecture.md)
 
 ---
@@ -232,9 +238,9 @@ agent-ready-app-template/
 │   └── ja/                    # Synchronized Japanese documentation mirrors
 ├── proto/                     # Buf v2 Protobuf definitions (TenantService, TodoService)
 ├── scripts/
-│   ├── init.ts                # Template initializer (`bun run init`) for GCP/AWS/Azure & Light/Standard
+│   ├── init.ts                # Template initializer (`bun run init`) for GCP/AWS/Azure (Light/Standard) & `desktop-local`
 │   ├── init.test.ts           # End-to-end matrix tests for `bun run init` (`bun run test:init`)
-│   ├── scaffold.ts            # `bunx` scaffold CLI for existing repositories (web / desktop / both)
+│   ├── scaffold.ts            # `bunx` scaffold CLI for existing repositories (web / desktop / both / desktop-local)
 │   ├── scaffold.test.ts       # Tests for `scripts/scaffold.ts` (`bun run test:scaffold`)
 │   └── upstream-feedback.ts   # Shared `arat-feedback` skill (`.agents/skills/arat-feedback/SKILL.md`) & managed `AGENTS.md` generator
 ├── AGENTS.md                  # Shared repository rules & release policy for AI agents

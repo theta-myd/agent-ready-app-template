@@ -44,6 +44,15 @@ updates:
     schedule:
       interval: "weekly"
 
+  - package-ecosystem: "bun"
+    directory: "/apps/desktop-local"
+    schedule:
+      interval: "weekly"
+    ignore:
+      # TypeScript 7.0.x does not yet fully support TypeScript 6.x features required by SvelteKit / svelte-check; wait for 7.1.0 stable.
+      - dependency-name: "typescript"
+        versions: ["7.0.x"]
+
   - package-ecosystem: "cargo"
     directory: "/apps/api"
     schedule:
@@ -51,6 +60,11 @@ updates:
 
   - package-ecosystem: "cargo"
     directory: "/apps/desktop/src-tauri"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "cargo"
+    directory: "/apps/desktop-local/src-tauri"
     schedule:
       interval: "weekly"
 
