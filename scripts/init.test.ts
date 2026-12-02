@@ -1808,6 +1808,18 @@ describe('scripts/init --target=desktop-local & cloud target separation', () => 
 				JSON.parse(readFileSync(join(tempRoot, 'apps/desktop-local/package.json'), 'utf8')).name
 			).toBe('agent-ready-app-desktop-local');
 
+			// apps/desktop-local lints its JSON with Biome, so renames must edit lines in place
+			// instead of re-serializing the file (which would expand short arrays).
+			const renamedJsonFiles = [
+				'apps/desktop-local/package.json',
+				'apps/desktop-local/src-tauri/tauri.conf.json',
+				'apps/desktop-local/messages/en.json',
+				'apps/desktop-local/messages/ja.json'
+			];
+			const jsonBeforeRename = new Map(
+				renamedJsonFiles.map((rel) => [rel, readFileSync(join(tempRoot, rel), 'utf8')])
+			);
+
 			// Apply desktop-local init
 			runInit({
 				target: 'desktop-local',
@@ -1816,6 +1828,17 @@ describe('scripts/init --target=desktop-local & cloud target separation', () => 
 				yes: true,
 				rootDir: tempRoot
 			});
+
+			for (const rel of renamedJsonFiles) {
+				const beforeLines = (jsonBeforeRename.get(rel) ?? '').split('\n');
+				const afterLines = readFileSync(join(tempRoot, rel), 'utf8').split('\n');
+				expect(afterLines.length).toBe(beforeLines.length);
+				const changedLines = afterLines.filter((line, index) => line !== beforeLines[index]);
+				expect(changedLines.length).toBeGreaterThan(0);
+				for (const line of changedLines) {
+					expect(line).toMatch(/^\s*"(name|productName|identifier|app_name)": "/);
+				}
+			}
 
 			// Cloud-only directories, files, and workflows are deleted
 			for (const removed of [

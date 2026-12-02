@@ -1604,6 +1604,27 @@ function updateJsonFile(filePath: string, mutator: (data: Record<string, unknown
 	writeFileSync(filePath, `${JSON.stringify(parsed, null, indent)}\n`, 'utf8');
 }
 
+/**
+ * Sets string properties of a JSON file by editing the first `"key": "..."` line of each key in
+ * place, leaving every other byte untouched (callers pass keys whose first occurrence is the
+ * top-level one).
+ *
+ * `updateJsonFile` re-serializes the whole document, which expands short arrays onto several
+ * lines. `apps/desktop-local/` lints its JSON with Biome (`bun run lint`, also run by
+ * `desktop-local-ci.yml`), so a re-serialized file there fails the format check.
+ */
+function setJsonStringProperties(filePath: string, values: Record<string, string>): void {
+	let src = readFileSync(filePath, 'utf8');
+	for (const [key, value] of Object.entries(values)) {
+		const pattern = new RegExp(
+			`^(\\s*${JSON.stringify(key)}\\s*:\\s*)"(?:[^"\\\\]|\\\\.)*"`,
+			'm'
+		);
+		src = src.replace(pattern, (_match, prefix: string) => `${prefix}${JSON.stringify(value)}`);
+	}
+	writeFileSync(filePath, src, 'utf8');
+}
+
 function defaultWebLockfileRunner(cmd: string[], cwd: string): WebLockfileCommandResult {
 	try {
 		const proc = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' });
@@ -1878,9 +1899,7 @@ function buildDesktopLocalInitPlan(root: string, options: InitOptions): PlannedA
 				'apps/desktop-local/package.json',
 				`Set desktop-local package name to "${localPkgName}"`,
 				() => {
-					updateJsonFile(localPkgPath, (pkg) => {
-						pkg.name = localPkgName;
-					});
+					setJsonStringProperties(localPkgPath, { name: localPkgName });
 				}
 			);
 		}
@@ -1977,9 +1996,9 @@ function buildDesktopLocalInitPlan(root: string, options: InitOptions): PlannedA
 				'apps/desktop-local/src-tauri/tauri.conf.json',
 				`Update Tauri productName ("${localDisplayName}") and identifier ("${localIdentifier}")`,
 				() => {
-					updateJsonFile(localTauriConfPath, (conf) => {
-						conf.productName = localDisplayName;
-						conf.identifier = localIdentifier;
+					setJsonStringProperties(localTauriConfPath, {
+						productName: localDisplayName,
+						identifier: localIdentifier
 					});
 				}
 			);
@@ -1992,11 +2011,7 @@ function buildDesktopLocalInitPlan(root: string, options: InitOptions): PlannedA
 			const messagesPath = join(root, relMessagesPath);
 			if (existsSync(messagesPath)) {
 				addWrite(relMessagesPath, `Set localized app_name to "${localDisplayName}"`, () => {
-					updateJsonFile(messagesPath, (messages) => {
-						if (typeof messages.app_name === 'string') {
-							messages.app_name = localDisplayName;
-						}
-					});
+					setJsonStringProperties(messagesPath, { app_name: localDisplayName });
 				});
 			}
 		}
