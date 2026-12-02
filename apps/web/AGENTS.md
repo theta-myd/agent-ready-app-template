@@ -8,7 +8,7 @@ This file defines app-scoped UI/UX, SvelteKit, security, and verification rules 
 
 ### Async & Mutating Action Buttons (Required)
 
-- **Show `<Spinner />` on every async or mutating action:** Every button that submits a form or triggers an async mutation (create, save/update, toggle, delete, tenant switch, sign-in, password/passkey actions) MUST show `shadcn-svelte`'s `<Spinner />` (`#lib/components/ui/spinner/index.js`) while pending and disable duplicate submissions.
+- **Show a spinner on every in-page async action:** Every button that runs an async action without leaving the page — a `use:enhance` form or a client-side call (create, save/update, toggle, delete, tenant switch, sign-in, passkey delete) — MUST show a spinner while pending and disable duplicate submissions. Use `shadcn-svelte`'s `<Spinner />` (`#lib/components/ui/spinner/index.js`) in new code; the sign-in form (`src/routes/login/login-form.svelte`) predates it and renders the equivalent `LoaderCircleIcon` with `animate-spin`. Plain `method="POST"` forms that navigate away (sign-out, the passkey enroll/authorize redirects) need no spinner.
 - **Prevent button width jitter (`stableSubmitLabel`):** For labeled buttons whose text switches while pending (e.g., `Add task` -> `Adding…`, `Save` -> `Saving…`), overlay the idle and pending labels inside the same CSS grid cell (`inline-grid place-items-center` with `col-start-1 row-start-1` and `invisible` toggling — see `stableSubmitLabel` in `src/routes/(app)/todos/+page.svelte`) so buttons never resize when clicked.
 - **Per-row pending tracking on lists:** Track row actions in a map (`pendingActions = $state<Record<string, 'toggle' | 'update' | 'delete'>>({})`) so only the active row's button spins while conflicting actions on that row stay disabled.
 - **Reliable cleanup with `use:enhance`:** Use SvelteKit progressive enhancement (`use:enhance` with `SubmitFunction`) and clear pending flags inside `try { ... } finally { ... }` so failed or cancelled submissions never leave a button stuck spinning.
@@ -47,6 +47,7 @@ Run these inside `apps/web/` before opening or updating a PR:
 bun run lint        # Biome lint & format check (use `bun run format` to autofix)
 bun run check       # Paraglide compile + client licenses + svelte-kit sync + svelte-check
 bun run test:unit   # Vitest unit tests
+bun run --bun build # Production build; both Playwright runs below serve ./build, so rebuild after every change
 bun run test:e2e    # Playwright E2E (override E2E_PORT if running parallel checkouts)
 bun run test:mock   # Mock-screen E2E (override E2E_MOCK_PORT if running parallel checkouts)
 ```

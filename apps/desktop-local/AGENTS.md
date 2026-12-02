@@ -1,6 +1,6 @@
 # apps/desktop-local — Agent & Contributor Guidelines
 
-This file defines app-scoped UI/UX, Tauri IPC, Rust backend, security, and verification rules for `apps/desktop-local/`. It is copied verbatim into downstream repositories by `bun run scaffold --target=desktop-local` so coding agents retain these conventions without needing the template repository's root docs.
+This file defines app-scoped UI/UX, Tauri IPC, Rust backend, security, and verification rules for `apps/desktop-local/`. It lives inside the app directory so that projects derived from this template keep these conventions without needing the template repository's root docs.
 
 ---
 
@@ -8,7 +8,7 @@ This file defines app-scoped UI/UX, Tauri IPC, Rust backend, security, and verif
 
 ### Async & Mutating Action Buttons (Required)
 
-- **Show `<Spinner />` on every async or mutating action:** Every button that invokes a mutating IPC command, native file dialog, authentication operation, or external API request (create, save/update, toggle, delete, Export/Import JSON, password update, list refresh) MUST show `shadcn-svelte`'s `<Spinner />` (`#lib/components/ui/spinner/index.js`) while pending and guard against duplicate clicks.
+- **Show a spinner on every in-page async action:** Every button that invokes a mutating IPC command, native file dialog, authentication operation, or external API request and stays on the screen (create, save/update, toggle, delete, Export/Import JSON, password update, sign-in, first-time setup, list refresh) MUST show a spinner while pending and guard against duplicate clicks. Use `shadcn-svelte`'s `<Spinner />` (`#lib/components/ui/spinner/index.js`) in new code; the sign-in / first-time setup screen (`src/routes/login/+page.svelte`) predates it and renders the equivalent `LoaderCircleIcon` with `animate-spin`. Sign-out navigates to `/login` right away and shows none.
 - **Prevent button width jitter (`stableSubmitLabel`):** For labeled buttons whose text switches while pending (e.g., `Add task` -> `Adding…`, `Save` -> `Saving…`, `Export JSON` -> `Exporting…`), overlay the idle and pending labels inside the same CSS grid cell (`inline-grid place-items-center` with `col-start-1 row-start-1` and `invisible` toggling — see `stableSubmitLabel` in `src/routes/(app)/todos/+page.svelte`) so button width never jumps.
 - **Per-row pending tracking on lists:** Track row actions in a map (`pendingActions = $state<Record<string, ...>>({})`) and always clear the key in `finally` so only the active row's button spins while conflicting actions on that row stay disabled.
 - **Guard filterable async lists against stale responses:** When a screen reloads on filter/tab switches, track a monotonic sequence counter (`loadSeq`) and ignore out-of-order responses.
