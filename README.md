@@ -20,6 +20,35 @@ Asking an AI coding agent to build an application from scratch often burns token
 
 ---
 
+## Sample UI
+
+Starter web screens built with `shadcn-svelte` (`sidebar-07` / `login-03`), `mode-watcher` (Light / Dark / System — the previews below follow your GitHub theme), and Paraglide JS (EN / JA):
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/web-overview-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="./docs/screenshots/web-overview-light.png" />
+        <img alt="Overview dashboard with sidebar-07 navigation and runtime status cards" src="./docs/screenshots/web-overview-light.png" />
+      </picture>
+      <br />
+      <sub><strong>Overview</strong> (<code>/</code>) — <code>sidebar-07</code> layout &amp; runtime cards</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/web-login-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="./docs/screenshots/web-login-light.png" />
+        <img alt="Multi-provider OAuth login screen with Cognito, Microsoft Entra ID, and Google sign-in" src="./docs/screenshots/web-login-light.png" />
+      </picture>
+      <br />
+      <sub><strong>Login</strong> (<code>/login</code>) — <code>login-03</code> &amp; multi-provider OAuth</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Quick Start
 
 ### Option A: Add to an Existing Repository (`bunx` — No Clone Required)
@@ -235,7 +264,8 @@ agent-ready-app-template/
 ├── docs/
 │   ├── adr/                   # OKF v0.3 Architecture Decision Records (English canonical)
 │   ├── architecture/          # .drawio / .drawio.svg architecture diagrams (gcp/, aws/, azure/, and desktop-local/)
-│   └── ja/                    # Synchronized Japanese documentation mirrors
+│   ├── ja/                    # Synchronized Japanese documentation mirrors
+│   └── screenshots/           # Light/Dark sample UI screenshots embedded in README.md
 ├── proto/                     # Buf v2 Protobuf definitions (TenantService, TodoService)
 ├── scripts/
 │   ├── init.ts                # Template initializer (`bun run init`) for GCP/AWS/Azure (Light/Standard) & `desktop-local`

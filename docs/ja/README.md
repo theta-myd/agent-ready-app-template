@@ -20,6 +20,35 @@ AI コーディングエージェントにゼロからアプリを作らせる�
 
 ---
 
+## サンプル UI
+
+`shadcn-svelte`（`sidebar-07` / `login-03`）・`mode-watcher`（Light / Dark / System 対応 — 下のプレビューは GitHub のテーマに自動連動します）・Paraglide JS（日英 i18n）で構成されたスターター Web 画面です：
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../screenshots/web-overview-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="../screenshots/web-overview-light.png" />
+        <img alt="sidebar-07 ナビゲーションとランタイムカードを備えた Overview 画面" src="../screenshots/web-overview-light.png" />
+      </picture>
+      <br />
+      <sub><strong>Overview</strong>（<code>/</code>）— <code>sidebar-07</code> レイアウト &amp; ステータスカード</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../screenshots/web-login-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="../screenshots/web-login-light.png" />
+        <img alt="Cognito / Microsoft Entra ID / Google OAuth に対応した Login 画面" src="../screenshots/web-login-light.png" />
+      </picture>
+      <br />
+      <sub><strong>Login</strong>（<code>/login</code>）— <code>login-03</code> &amp; マルチプロバイダー OAuth</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## クイックスタート
 
 ### 方法 A：既存リポジトリへ配置する（`bunx`・クローン不要）
@@ -235,7 +264,8 @@ agent-ready-app-template/
 ├── docs/
 │   ├── adr/                   # OKF v0.3 準拠 ADR（英語正本）
 │   ├── architecture/          # .drawio / .drawio.svg アーキテクチャ図（gcp/, aws/, azure/, desktop-local/）
-│   └── ja/                    # 主要人間向けドキュメントの日本語ミラー
+│   ├── ja/                    # 主要人間向けドキュメントの日本語ミラー
+│   └── screenshots/           # README.md に埋め込む Light/Dark サンプル UI スクリーンショット
 ├── proto/                     # Buf v2 Protobuf 定義（TenantService, TodoService）
 ├── scripts/
 │   ├── init.ts                # 構成切替スクリプト（`bun run init`、GCP/AWS/Azure の Light/Standard & `desktop-local` 対応）
