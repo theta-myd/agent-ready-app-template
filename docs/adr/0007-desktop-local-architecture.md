@@ -21,7 +21,7 @@ x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-12-02T11:05:00+09:00"
+  at: "2026-12-02T13:05:00+09:00"
 stale_after: "2027-06-02T00:00:00Z"
 sources:
   - id: tauri-v2-security
@@ -74,8 +74,9 @@ sources:
 
 # ADR-0007: Standalone Local Desktop Architecture (Tauri v2 + SvelteKit Static SPA + Bundled SQLite)
 
+- **Diagram:** [desktop-local/desktop-local-architecture.drawio.svg](../architecture/desktop-local/desktop-local-architecture.drawio.svg) (editable source: [desktop-local/desktop-local-architecture.drawio](../architecture/desktop-local/desktop-local-architecture.drawio))
 - **Related ADRs:** [ADR-0001: Light (GCP)](./0001-light-architecture.md) | [ADR-0002: Standard (GCP)](./0002-standard-architecture.md) | [ADR-0003: Light (AWS)](./0003-aws-light-architecture.md) | [ADR-0004: Standard (AWS)](./0004-aws-standard-architecture.md) | [ADR-0005: Light (Azure)](./0005-azure-light-architecture.md) | [ADR-0006: Standard (Azure)](./0006-azure-standard-architecture.md)
-- **Implementation Tracking:** [Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226) (ADR) | [Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227) (`apps/desktop-local/` & CI) | [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228) (`scaffold` / `init` & Docs) | [Issue #231](https://github.com/theta-mynd/agent-ready-app-template/issues/231) (External REST API CRUD Sample)
+- **Implementation Tracking:** [Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226) (ADR) | [Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227) (`apps/desktop-local/` & CI) | [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228) (`scaffold` / `init` & Docs) | [Issue #231](https://github.com/theta-mynd/agent-ready-app-template/issues/231) (External REST API CRUD Sample) | [Issue #233](https://github.com/theta-mynd/agent-ready-app-template/issues/233) (Architecture Diagram)
 
 ---
 

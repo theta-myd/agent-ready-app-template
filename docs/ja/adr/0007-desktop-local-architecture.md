@@ -2,8 +2,9 @@
 
 # ADR-0007: ローカル完結デスクトップ構成アーキテクチャ設計（Tauri v2 + SvelteKit 静的 SPA + 同梱 SQLite）
 
+- **構成図:** [desktop-local/desktop-local-architecture.drawio.svg](../../architecture/desktop-local/desktop-local-architecture.drawio.svg)（編集用原本: [desktop-local/desktop-local-architecture.drawio](../../architecture/desktop-local/desktop-local-architecture.drawio)）
 - **関連 ADR:** [ADR-0001: Light（GCP）](./0001-light-architecture.md) | [ADR-0002: Standard（GCP）](./0002-standard-architecture.md) | [ADR-0003: Light（AWS）](./0003-aws-light-architecture.md) | [ADR-0004: Standard（AWS）](./0004-aws-standard-architecture.md) | [ADR-0005: Light（Azure）](./0005-azure-light-architecture.md) | [ADR-0006: Standard（Azure）](./0006-azure-standard-architecture.md)
-- **実装トラッキング:** [Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226)（ADR） | [Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227)（`apps/desktop-local/` & CI） | [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228)（`scaffold` / `init` & ドキュメント） | [Issue #231](https://github.com/theta-mynd/agent-ready-app-template/issues/231)（外部 REST API CRUD サンプル）
+- **実装トラッキング:** [Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226)（ADR） | [Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227)（`apps/desktop-local/` & CI） | [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228)（`scaffold` / `init` & ドキュメント） | [Issue #231](https://github.com/theta-mynd/agent-ready-app-template/issues/231)（外部 REST API CRUD サンプル） | [Issue #233](https://github.com/theta-mynd/agent-ready-app-template/issues/233)（アーキテクチャ図）
 
 ---
 
