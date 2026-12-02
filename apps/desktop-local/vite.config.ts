@@ -21,16 +21,17 @@ function resolveDevPort(): number {
 const devPort = resolveDevPort();
 
 /**
- * Mock screens (`ENABLE_MOCK_SCREENS=true`, see "Mock Screens" in README.md) exist only in the dev
- * server. `vite build` always compiles `__MOCK_SCREENS__` to `false`, whatever the environment says,
- * so fixture states, the `/mock` index and the signed-in IPC mock are removed from the production
- * bundle (`bun run check:web-bundle` verifies it). Vitest starts with it off; tests stub the global.
+ * Mock screens (`ENABLE_MOCK_SCREENS=true`, see "Mock Screens" in README.md) exist only in the
+ * browser dev server (`mockEnabled()` also disables them inside the native Tauri shell). `vite build`
+ * always compiles `__MOCK_SCREENS__` to `false`, whatever the environment says, so fixture states,
+ * the `/mock` index and the signed-in IPC mock are removed from the production bundle
+ * (`bun run check:web-bundle` verifies it). Vitest starts with it off; tests stub the global.
  *
  * The flag is read from the shell or from `.env` (package scripts do not inherit `.env`, so it is
  * loaded here). The shell value wins.
  */
 function resolveMockScreens(command: 'build' | 'serve', mode: string): boolean {
-	const flag = loadEnv(mode, process.cwd(), 'ENABLE_MOCK_SCREENS').ENABLE_MOCK_SCREENS;
+	const flag = loadEnv(mode, import.meta.dirname, 'ENABLE_MOCK_SCREENS').ENABLE_MOCK_SCREENS;
 	const requested = flag?.trim().toLowerCase() === 'true';
 	if (requested && command === 'build') {
 		console.warn(

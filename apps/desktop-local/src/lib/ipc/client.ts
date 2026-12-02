@@ -9,6 +9,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { MOCK_SIGNED_OUT_PARAM } from '../mock.js';
 import { MockDesktopLocalClient } from './mock-store.js';
+import { isTauriRuntime } from './runtime.js';
 import type {
 	AppInfo,
 	AuthStatusResponse,
@@ -21,10 +22,6 @@ import type {
 	TodoItem,
 	UserProfile
 } from './types.js';
-
-function isTauriRuntime(): boolean {
-	return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 const tauriClient: DesktopLocalClient = {
 	authStatus: () => invoke<AuthStatusResponse>('auth_status'),

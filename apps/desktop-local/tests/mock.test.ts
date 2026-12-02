@@ -66,6 +66,14 @@ describe('mockEnabled', () => {
 		vi.stubGlobal('__MOCK_SCREENS__', false);
 		expect(mockEnabled()).toBe(false);
 	});
+
+	it('stays off inside the native Tauri runtime even when __MOCK_SCREENS__ is true', () => {
+		vi.stubGlobal('__MOCK_SCREENS__', true);
+		vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+		expect(mockEnabled()).toBe(false);
+		expect(mockState(states, makeEvent('?state=empty'))).toBeUndefined();
+		expect404(() => mockIndex(manifest), 'tauri runtime');
+	});
 });
 
 describe('mockState', () => {

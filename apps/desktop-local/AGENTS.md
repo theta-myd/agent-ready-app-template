@@ -32,7 +32,7 @@ This file defines app-scoped UI/UX, Tauri IPC, Rust backend, security, and verif
   2. `src-tauri/src/ipc_commands.rs` (`APP_COMMANDS`)
   3. `src-tauri/capabilities/default.json` (`allow-<command>` scoped to `windows: ["main"]`)
   4. `src/lib/ipc/client.ts` plus `src/lib/ipc/types.ts`, `src/lib/ipc/mock-store.ts`, `tests/contracts/ipc-fixtures.json`, `tests/ipc-contracts.test.ts`, and `src-tauri/src/dto.rs` round-trip tests
-- **Mock screens stay out of production builds:** `ENABLE_MOCK_SCREENS=true` (fixture states via `?state=`, the `/mock` index, `bun run test:mock`) works only in the Vite dev server; `vite build` compiles `__MOCK_SCREENS__` to `false`. Use fixtures (`src/lib/mock/*.ts`) only through the guarded call in a `+page.ts` load, `(__MOCK_SCREENS__ ? mockState(states, event) : undefined) ?? (await loadFromBackend())`, so the bundler can drop them, and keep `bun run check:web-bundle` passing (see "Mock Screens" in `README.md`).
+- **Mock screens stay out of production builds and the native Tauri shell:** `ENABLE_MOCK_SCREENS=true` (fixture states via `?state=`, the `/mock` index, `bun run test:mock`) works only in a plain browser running against the Vite dev server (`mockEnabled()` disables them in the Tauri runtime, and `vite build` compiles `__MOCK_SCREENS__` to `false`). Use fixtures (`src/lib/mock/*.ts`) only through the guarded call in a `+page.ts` load, `(__MOCK_SCREENS__ ? mockState(states, event) : undefined) ?? (await withAuthRedirect(() => loadFromBackend()))`, so the bundler can drop them, and keep `bun run check:web-bundle` passing (see "Mock Screens" in `README.md`).
 
 ---
 

@@ -1,16 +1,19 @@
 // Screen-state previews ("mock screens"): serve fixture data per UI state behind ENABLE_MOCK_SCREENS.
 //
 // A page load is written once, in a universal `+page.ts`, as
-// `(__MOCK_SCREENS__ ? mockState(states, event) : undefined) ?? (await loadFromBackend());`.
-// With the flag on, `?state=<id>` picks a fixture state (the first state when absent). With the flag off
-// (the default, and every production build), `?state=` is ignored and the page reads real data, and the
-// index page `/mock` is not found.
+// `(__MOCK_SCREENS__ ? mockState(states, event) : undefined) ?? (await withAuthRedirect(() => loadFromBackend()));`.
+// With the flag on (in a plain browser dev server), `?state=<id>` picks a fixture state (the first
+// state when absent). With the flag off (the default, the native Tauri shell, and every production
+// build), `?state=` is ignored and the page reads real data, and the index page `/mock` is not found.
 //
-// The flag only exists in the Vite dev server: `vite.config.ts` compiles `__MOCK_SCREENS__` to `false`
-// for `vite build`. The `__MOCK_SCREENS__ ? … : undefined` guard at each call site is what lets the
-// bundler drop this module and the fixtures from the production bundle, and
+// The flag only takes effect in a plain browser running against the Vite dev server: `vite.config.ts`
+// compiles `__MOCK_SCREENS__` to `false` for `vite build`, and `mockEnabled()` also checks
+// `!isTauriRuntime()` so `bun run dev` keeps serving real Rust/SQLite data even if `.env` has
+// `ENABLE_MOCK_SCREENS=true`. The `__MOCK_SCREENS__ ? … : undefined` guard at each call site is what
+// lets the bundler drop this module and the fixtures from the production bundle, and
 // `scripts/check-web-bundle.ts` fails the build check when it did not.
 import { error } from '@sveltejs/kit';
+import { isTauriRuntime } from './ipc/runtime.js';
 
 /** Value of a select field in a fixture. */
 export type Select = { value: string; options: { value: string; label: string }[] };
@@ -73,9 +76,12 @@ export const MOCK_STATE_ATTRIBUTE = 'data-mock-state';
  */
 export const MOCK_SIGNED_OUT_PARAM = 'mockSignedOut';
 
-/** Whether mock screens are on: only in the dev server started with `ENABLE_MOCK_SCREENS=true`. */
+/**
+ * Whether mock screens are active: only in a plain browser against the Vite dev server started
+ * with `ENABLE_MOCK_SCREENS=true` (disabled in the native Tauri shell and in all production builds).
+ */
 export function mockEnabled(): boolean {
-	return __MOCK_SCREENS__;
+	return __MOCK_SCREENS__ && !isTauriRuntime();
 }
 
 /** The parts of a URL this module reads. A load event's `url` and `page.url` both have them. */
