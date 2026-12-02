@@ -99,5 +99,8 @@ jobs:
       - name: Run Scaffold CLI Tests
         run: bun run test:scaffold
 
+      - name: Run Scaffold Source Archive Tests
+        run: bun run test:scaffold-source
+
       - name: Run Template Initializer E2E Tests
         run: bun run test:init

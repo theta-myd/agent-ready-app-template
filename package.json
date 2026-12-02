@@ -8,8 +8,10 @@
   },
   "scripts": {
     "init": "bun scripts/init.ts",
+    "pack:scaffold-source": "bun scripts/pack-scaffold-source.ts",
     "scaffold": "bun scripts/scaffold.ts",
     "test:init": "bun test scripts/init.test.ts",
-    "test:scaffold": "bun test scripts/scaffold.test.ts"
+    "test:scaffold": "bun test scripts/scaffold.test.ts",
+    "test:scaffold-source": "bun test scripts/pack-scaffold-source.test.ts"
   }
 }
