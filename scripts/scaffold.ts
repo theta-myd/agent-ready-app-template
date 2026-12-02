@@ -33,14 +33,14 @@ import {
 	upsertManagedAgentsSection
 } from './upstream-feedback.ts';
 
-export type ScaffoldTarget = 'web' | 'desktop' | 'both';
+export type ScaffoldTarget = 'web' | 'desktop' | 'both' | 'desktop-local';
 
 export interface ScaffoldOptions {
 	target: ScaffoldTarget;
-	variant: ArchitectureVariant;
-	cloud: CloudProvider;
+	variant?: ArchitectureVariant;
+	cloud?: CloudProvider;
 	name?: string;
-	keepApi: boolean;
+	keepApi?: boolean;
 	withCi: boolean;
 	withDocs: boolean;
 	force: boolean;
@@ -103,10 +103,12 @@ export const CLAUDE_FEEDBACK_SKILL_PATH = `.claude/skills/${UPSTREAM_FEEDBACK_SK
 export const CLAUDE_FEEDBACK_SKILL_TARGET = `../../.agents/skills/${UPSTREAM_FEEDBACK_SKILL_NAME}`;
 export const WEB_AGENT_SKILLS_DIR = 'apps/web/.agents/skills';
 export const WEB_CLAUDE_SKILLS_DIR = 'apps/web/.claude/skills';
+export const DESKTOP_LOCAL_AGENT_SKILLS_DIR = 'apps/desktop-local/.agents/skills';
+export const DESKTOP_LOCAL_CLAUDE_SKILLS_DIR = 'apps/desktop-local/.claude/skills';
 
 const SYMLINK_FALLBACK_ERROR_CODES = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'EINVAL', 'ENOSYS']);
 
-const VALID_TARGETS: readonly ScaffoldTarget[] = ['web', 'desktop', 'both'];
+const VALID_TARGETS: readonly ScaffoldTarget[] = ['web', 'desktop', 'both', 'desktop-local'];
 
 const EXCLUDED_SEGMENTS = new Set([
 	'.git',
@@ -114,6 +116,7 @@ const EXCLUDED_SEGMENTS = new Set([
 	'node_modules',
 	'.svelte-kit',
 	'.lambda',
+	'.local-dev-data',
 	'build',
 	'dist',
 	'.output',
@@ -128,28 +131,30 @@ const EXCLUDED_SEGMENTS = new Set([
 
 const HELP_TEXT = `Usage: bunx github:theta-mynd/agent-ready-app-template [options]
 
-Scaffold selected components (web, desktop, or both) from agent-ready-app-template
-into an existing or empty repository without overwriting existing files by default.
+Scaffold selected components (web, desktop, both, or desktop-local) from
+agent-ready-app-template into an existing or empty repository without overwriting
+existing files by default.
 Always places .agents/skills/arat-feedback/SKILL.md (plus .claude/skills/arat-feedback
 for Claude Code) and upserts a managed feedback section in AGENTS.md (preserving
 existing AGENTS.md content).
 
 Options:
-  --target <web|desktop|both>      Components to scaffold (prompted interactively if omitted)
-  --variant <light|standard>       Web architecture variant (required for web/both; prompted if omitted)
-  --cloud <gcp|aws|azure>          Target cloud provider (default: gcp)
-  --name <slug>                    Optional app slug (3-18 lowercase alphanumeric/hyphen chars, e.g. my-app)
-  --dir <path>                     Destination directory (default: current working directory)
-  --keep-api                       With --variant=light, keep apps/api/ and proto/ as reference examples
-  --with-ci                        Also copy matching .github/workflows/*, .github/dependabot.yml, and .gitleaks.toml
-  --with-docs                      Also copy full AGENTS.md, GEMINI.md, CLAUDE.md, and docs/
-  --force                          Overwrite existing files instead of skipping conflicts
-  --dry-run                        Preview planned file additions and conflicts without modifying anything
-  -y, --yes                        Skip interactive confirmation prompt
-  -h, --help                       Show this help message
+  --target <web|desktop|both|desktop-local>  Components to scaffold (prompted interactively if omitted)
+  --variant <light|standard>                 Web architecture variant (required for web/both; disallowed for desktop-local)
+  --cloud <gcp|aws|azure>                    Target cloud provider (default: gcp; disallowed for desktop-local)
+  --name <slug>                              Optional app slug (3-18 lowercase alphanumeric/hyphen chars, e.g. my-app)
+  --dir <path>                               Destination directory (default: current working directory)
+  --keep-api                                 With --variant=light, keep apps/api/ and proto/ (disallowed for desktop-local)
+  --with-ci                                  Also copy matching .github/workflows/*, .github/dependabot.yml, and .gitleaks.toml
+  --with-docs                                Also copy full AGENTS.md, GEMINI.md, CLAUDE.md, and docs/
+  --force                                    Overwrite existing files instead of skipping conflicts
+  --dry-run                                  Preview planned file additions and conflicts without modifying anything
+  -y, --yes                                  Skip interactive confirmation prompt
+  -h, --help                                 Show this help message
 
 Examples:
   bunx github:theta-mynd/agent-ready-app-template
+  bunx github:theta-mynd/agent-ready-app-template --target=desktop-local --name=my-app --with-ci --yes
   bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=gcp --name=my-app --dry-run
   bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=aws --name=my-app --with-ci --yes
   bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=azure --name=my-app --with-ci --yes
@@ -219,8 +224,26 @@ export function validateTarget(target: string | undefined): ScaffoldTarget {
 		return normalized as ScaffoldTarget;
 	}
 	throw new Error(
-		`Invalid or missing --target "${target ?? ''}". Expected "web", "desktop", or "both".`
+		`Invalid or missing --target "${target ?? ''}". Expected "web", "desktop", "both", or "desktop-local".`
 	);
+}
+
+export function assertValidScaffoldFlagCombination(
+	target: ScaffoldTarget,
+	flags: { cloud?: string; variant?: string; keepApi?: boolean }
+): void {
+	if (target !== 'desktop-local') {
+		return;
+	}
+	const invalid: string[] = [];
+	if (flags.cloud !== undefined) invalid.push('--cloud');
+	if (flags.variant !== undefined) invalid.push('--variant');
+	if (flags.keepApi) invalid.push('--keep-api');
+	if (invalid.length > 0) {
+		throw new Error(
+			`${invalid.join(', ')} cannot be combined with --target=desktop-local (standalone local desktop app has no cloud provider, architecture variant, or backend API).`
+		);
+	}
 }
 
 function shouldIncludeTemplatePath(templateRoot: string, fullPath: string): boolean {
@@ -244,7 +267,17 @@ function shouldIncludeTemplatePath(templateRoot: string, fullPath: string): bool
 	) {
 		return false;
 	}
-	if (rel.replace(/\\/g, '/').startsWith('apps/desktop/src-tauri/gen')) return false;
+	const normalizedRel = rel.replace(/\\/g, '/');
+	if (
+		normalizedRel.startsWith('apps/desktop/src-tauri/gen') ||
+		normalizedRel.startsWith('apps/desktop-local/src-tauri/gen') ||
+		normalizedRel.startsWith('apps/desktop-local/src-tauri/permissions/autogenerated') ||
+		normalizedRel.startsWith('apps/desktop-local/src/lib/generated') ||
+		normalizedRel.startsWith('apps/desktop-local/src/lib/paraglide') ||
+		normalizedRel.startsWith('apps/desktop-local/project.inlang/cache')
+	) {
+		return false;
+	}
 
 	return true;
 }
@@ -252,8 +285,12 @@ function shouldIncludeTemplatePath(templateRoot: string, fullPath: string): bool
 function getStagingRootEntries(options: ScaffoldOptions): string[] {
 	const entries = new Set<string>();
 
-	// Every target (web, desktop, both) uses Bun.
+	// Every target (web, desktop, both, desktop-local) uses Bun.
 	entries.add('.bun-version');
+
+	if (options.target === 'desktop-local') {
+		entries.add('apps/desktop-local');
+	}
 
 	if (options.target === 'desktop' || options.target === 'both') {
 		entries.add('apps/desktop');
@@ -294,6 +331,10 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 	entries.add(UPSTREAM_FEEDBACK_SKILL_PATH);
 	entries.add('.bun-version');
 
+	if (options.target === 'desktop-local') {
+		entries.add('apps/desktop-local');
+	}
+
 	if (options.target === 'desktop' || options.target === 'both') {
 		entries.add('apps/desktop');
 	}
@@ -322,6 +363,9 @@ function getSelectedOutputEntries(options: ScaffoldOptions): string[] {
 		entries.add('.gitleaks.toml');
 		entries.add('.github/dependabot.yml');
 		entries.add('.github/workflows/secret-scan.yml');
+		if (options.target === 'desktop-local') {
+			entries.add('.github/workflows/desktop-local-ci.yml');
+		}
 		if (options.target === 'desktop' || options.target === 'both') {
 			entries.add('.github/workflows/desktop-ci.yml');
 		}
@@ -873,18 +917,32 @@ function createPreparedStagingTree(options: ScaffoldOptions): PreparedStagingTre
 			}
 		}
 
-		runInit({
-			variant: options.variant,
-			cloud: options.cloud,
-			name: options.name,
-			keepApi: options.variant === 'light' ? options.keepApi : false,
-			dryRun: false,
-			yes: true,
-			rootDir: stagingDir,
-			skipLockfileSync: options.dryRun,
-			onWarning: (warning) => warnings.push(warning),
-			lockfileRunner: options.lockfileRunner
-		});
+		if (options.target === 'desktop-local') {
+			runInit({
+				target: 'desktop-local',
+				name: options.name,
+				dryRun: false,
+				yes: true,
+				rootDir: stagingDir,
+				skipLockfileSync: true,
+				onWarning: (warning) => warnings.push(warning),
+				lockfileRunner: options.lockfileRunner
+			});
+		} else {
+			runInit({
+				target: 'cloud',
+				variant: options.variant ?? 'light',
+				cloud: options.cloud ?? 'gcp',
+				name: options.name,
+				keepApi: options.variant === 'light' ? Boolean(options.keepApi) : false,
+				dryRun: false,
+				yes: true,
+				rootDir: stagingDir,
+				skipLockfileSync: options.dryRun,
+				onWarning: (warning) => warnings.push(warning),
+				lockfileRunner: options.lockfileRunner
+			});
+		}
 
 		if (options.withCi) {
 			const dependabotPath = join(stagingDir, '.github/dependabot.yml');
@@ -1053,6 +1111,41 @@ function planClaudeFeedbackSkillAction(
 	};
 }
 
+function planAppClaudeSkillActions(
+	stagingDir: string,
+	destRoot: string,
+	agentSkillsDir: string,
+	claudeSkillsDir: string,
+	force: boolean
+): PlannedCopyAction[] {
+	const stagedSkillsDir = join(stagingDir, agentSkillsDir);
+	if (!existsSync(stagedSkillsDir)) {
+		return [];
+	}
+
+	const actions: PlannedCopyAction[] = [];
+	for (const name of readdirSync(stagedSkillsDir).sort()) {
+		const stagedSkillDir = join(stagedSkillsDir, name);
+		if (!statSync(stagedSkillDir).isDirectory()) continue;
+
+		const relPath = `${claudeSkillsDir}/${name}`;
+		const destPath = join(destRoot, relPath);
+		const kind: PlannedCopyAction['kind'] = !pathExistsOnDisk(destPath)
+			? 'create'
+			: force
+				? 'overwrite'
+				: 'skip';
+		actions.push({
+			kind,
+			relPath,
+			srcPath: stagedSkillDir,
+			symlinkTarget: `../../.agents/skills/${name}`,
+			destPath
+		});
+	}
+	return actions;
+}
+
 /**
  * Plans `apps/web/.claude/skills/<name>` -> `../../.agents/skills/<name>` for every bundled web skill.
  *
@@ -1069,32 +1162,34 @@ export function planWebClaudeSkillActions(
 	if (options.target !== 'web' && options.target !== 'both') {
 		return [];
 	}
-	const stagedSkillsDir = join(stagingDir, WEB_AGENT_SKILLS_DIR);
-	if (!existsSync(stagedSkillsDir)) {
+	return planAppClaudeSkillActions(
+		stagingDir,
+		destRoot,
+		WEB_AGENT_SKILLS_DIR,
+		WEB_CLAUDE_SKILLS_DIR,
+		options.force
+	);
+}
+
+/**
+ * Plans `apps/desktop-local/.claude/skills/<name>` -> `../../.agents/skills/<name>` for every
+ * bundled desktop-local skill (mirrors `planWebClaudeSkillActions`).
+ */
+export function planDesktopLocalClaudeSkillActions(
+	stagingDir: string,
+	destRoot: string,
+	options: Pick<ScaffoldOptions, 'target' | 'force'>
+): PlannedCopyAction[] {
+	if (options.target !== 'desktop-local') {
 		return [];
 	}
-
-	const actions: PlannedCopyAction[] = [];
-	for (const name of readdirSync(stagedSkillsDir).sort()) {
-		const stagedSkillDir = join(stagedSkillsDir, name);
-		if (!statSync(stagedSkillDir).isDirectory()) continue;
-
-		const relPath = `${WEB_CLAUDE_SKILLS_DIR}/${name}`;
-		const destPath = join(destRoot, relPath);
-		const kind: PlannedCopyAction['kind'] = !pathExistsOnDisk(destPath)
-			? 'create'
-			: options.force
-				? 'overwrite'
-				: 'skip';
-		actions.push({
-			kind,
-			relPath,
-			srcPath: stagedSkillDir,
-			symlinkTarget: `../../.agents/skills/${name}`,
-			destPath
-		});
-	}
-	return actions;
+	return planAppClaudeSkillActions(
+		stagingDir,
+		destRoot,
+		DESKTOP_LOCAL_AGENT_SKILLS_DIR,
+		DESKTOP_LOCAL_CLAUDE_SKILLS_DIR,
+		options.force
+	);
 }
 
 function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): PlannedCopyAction[] {
@@ -1109,14 +1204,17 @@ function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): 
 		}
 	}
 
-	// Web skill links are planned from the canonical directories below, so whatever the staged
+	// App skill links are planned from the canonical directories below, so whatever the staged
 	// template holds at those paths (a symlink, a text stub, or a dereferenced copy) is not copied.
-	const webClaudeSkillActions = planWebClaudeSkillActions(stagingDir, destRoot, options);
-	const webClaudeSkillPaths = webClaudeSkillActions.map((action) => action.relPath);
+	const appClaudeSkillActions = [
+		...planWebClaudeSkillActions(stagingDir, destRoot, options),
+		...planDesktopLocalClaudeSkillActions(stagingDir, destRoot, options)
+	];
+	const appClaudeSkillPaths = appClaudeSkillActions.map((action) => action.relPath);
 
 	const actions: PlannedCopyAction[] = [];
 	for (const relPath of [...relFiles].sort()) {
-		if (webClaudeSkillPaths.some((p) => relPath === p || relPath.startsWith(`${p}/`))) {
+		if (appClaudeSkillPaths.some((p) => relPath === p || relPath.startsWith(`${p}/`))) {
 			continue;
 		}
 		const srcPath = join(stagingDir, relPath);
@@ -1142,7 +1240,7 @@ function planScaffoldFromStaging(stagingDir: string, options: ScaffoldOptions): 
 		}
 	}
 
-	actions.push(...webClaudeSkillActions);
+	actions.push(...appClaudeSkillActions);
 
 	const claudeFeedbackAction = planClaudeFeedbackSkillAction(stagingDir, destRoot, options);
 	if (claudeFeedbackAction) {
@@ -1212,6 +1310,12 @@ function summarizeActions(actions: PlannedCopyAction[], warnings: string[] = [])
 }
 
 export function runScaffold(options: ScaffoldOptions): ScaffoldResult {
+	validateTarget(options.target);
+	assertValidScaffoldFlagCombination(options.target, {
+		cloud: options.cloud,
+		variant: options.variant,
+		keepApi: options.keepApi
+	});
 	assertSafeDestination(options.templateRoot, options.destDir);
 	const { stagingDir, warnings } = createPreparedStagingTree(options);
 
@@ -1241,14 +1345,25 @@ async function promptMissingScaffoldOptions(
 	let withCi = parsed.withCi;
 	let withDocs = parsed.withDocs;
 
+	if (targetStr !== undefined) {
+		const validatedTarget = validateTarget(targetStr);
+		assertValidScaffoldFlagCombination(validatedTarget, {
+			cloud: cloudStr,
+			variant: variantStr,
+			keepApi
+		});
+	}
+
+	const normalizedTarget = targetStr?.trim().toLowerCase();
 	const needsInteractivePrompt =
-		!targetStr || (!variantStr && targetStr.trim().toLowerCase() !== 'desktop');
+		!targetStr ||
+		(!variantStr && normalizedTarget !== 'desktop' && normalizedTarget !== 'desktop-local');
 
 	if (needsInteractivePrompt) {
 		if (!isInteractive) {
 			if (!targetStr) {
 				throw new Error(
-					'Non-interactive shell requires --target=<web|desktop|both>. Run with --help for usage.'
+					'Non-interactive shell requires --target=<web|desktop|both|desktop-local>. Run with --help for usage.'
 				);
 			}
 			throw new Error(
@@ -1261,11 +1376,16 @@ async function promptMissingScaffoldOptions(
 			console.log('\nagent-ready-app-template scaffold CLI\n');
 			if (!targetStr) {
 				console.log(
-					'  1) web     - SvelteKit app (apps/web) + IaC (infra/) + Compose (+ apps/api for Standard)'
+					'  1) web           - SvelteKit app (apps/web) + IaC (infra/) + Compose (+ apps/api for Standard)'
 				);
-				console.log('  2) desktop - Tauri v2 desktop wrapper only (apps/desktop)');
-				console.log('  3) both    - Web + Tauri desktop wrapper\n');
-				const targetAns = (await rl.question('Choose components to scaffold [web/desktop/both]: '))
+				console.log('  2) desktop       - Tauri v2 cloud-backed desktop wrapper only (apps/desktop)');
+				console.log('  3) both          - Web + Tauri desktop wrapper');
+				console.log(
+					'  4) desktop-local - Standalone local-only Tauri v2 desktop app (apps/desktop-local; SQLite, no cloud)\n'
+				);
+				const targetAns = (
+					await rl.question('Choose components to scaffold [web/desktop/both/desktop-local]: ')
+				)
 					.trim()
 					.toLowerCase();
 				targetStr =
@@ -1275,12 +1395,21 @@ async function promptMissingScaffoldOptions(
 							? 'desktop'
 							: targetAns === '3'
 								? 'both'
-								: targetAns;
+								: targetAns === '4'
+									? 'desktop-local'
+									: targetAns;
 			}
 
 			const validatedTarget = validateTarget(targetStr);
+			assertValidScaffoldFlagCombination(validatedTarget, {
+				cloud: cloudStr,
+				variant: variantStr,
+				keepApi
+			});
 
-			if (validatedTarget !== 'desktop' && !cloudStr) {
+			const needsCloudVariant = validatedTarget !== 'desktop' && validatedTarget !== 'desktop-local';
+
+			if (needsCloudVariant && !cloudStr) {
 				console.log('\n  1) gcp   - Google Cloud (Terraform)');
 				console.log('  2) aws   - Amazon Web Services (AWS CDK)');
 				console.log('  3) azure - Microsoft Azure (Azure Bicep + AVM)\n');
@@ -1299,9 +1428,8 @@ async function promptMissingScaffoldOptions(
 								: cloudAns;
 			}
 
-			const chosenCloud = validateCloud(cloudStr);
-
-			if (validatedTarget !== 'desktop' && !variantStr) {
+			if (needsCloudVariant && !variantStr) {
+				const chosenCloud = validateCloud(cloudStr);
 				if (chosenCloud === 'aws') {
 					console.log(
 						'\n  1) light    - CloudFront + Lambda Web Functions + Aurora DSQL + Cognito (<$10/mo)'
@@ -1335,7 +1463,7 @@ async function promptMissingScaffoldOptions(
 				if (nameAns) nameStr = nameAns;
 			}
 
-			if (validatedTarget !== 'desktop' && variantStr === 'light' && !keepApi) {
+			if (needsCloudVariant && variantStr === 'light' && !keepApi) {
 				const keepAns = (
 					await rl.question('Keep apps/api/ & proto/ as reference examples? [y/N]: ')
 				)
@@ -1367,10 +1495,31 @@ async function promptMissingScaffoldOptions(
 	}
 
 	const target = validateTarget(targetStr);
+	assertValidScaffoldFlagCombination(target, {
+		cloud: cloudStr,
+		variant: variantStr,
+		keepApi
+	});
+	const name = nameStr ? validateAppName(nameStr) : undefined;
+
+	if (target === 'desktop-local') {
+		return {
+			target,
+			name,
+			keepApi: false,
+			withCi,
+			withDocs,
+			force: parsed.force,
+			dryRun: parsed.dryRun,
+			yes: parsed.yes,
+			destDir,
+			templateRoot
+		};
+	}
+
 	const variant: ArchitectureVariant =
 		target === 'desktop' ? 'light' : validateVariant(variantStr);
 	const cloud = validateCloud(cloudStr);
-	const name = nameStr ? validateAppName(nameStr) : undefined;
 
 	return {
 		target,
@@ -1446,7 +1595,12 @@ async function main(): Promise<void> {
 		const actions = planScaffoldFromStaging(stagingDir, options);
 		const summary = summarizeActions(actions, warnings);
 
-		const variantLabel = options.target === 'desktop' ? '' : `, variant="${options.variant}"`;
+		const variantLabel =
+			options.target === 'desktop' || options.target === 'desktop-local'
+				? ''
+				: `, variant="${options.variant}"`;
+		const cloudLabel =
+			options.target === 'desktop-local' ? '' : `, cloud="${options.cloud ?? 'gcp'}"`;
 		const nameLabel = options.name ? `, name="${options.name}"` : '';
 		const flags = [
 			options.keepApi ? '--keep-api' : '',
@@ -1459,7 +1613,7 @@ async function main(): Promise<void> {
 			.join(' ');
 
 		console.log(
-			`\nScaffold plan: target="${options.target}"${variantLabel}, cloud="${options.cloud}"${nameLabel}${flags ? ` ${flags}` : ''}`
+			`\nScaffold plan: target="${options.target}"${variantLabel}${cloudLabel}${nameLabel}${flags ? ` ${flags}` : ''}`
 		);
 		console.log(`Destination: ${options.destDir}\n`);
 
@@ -1556,6 +1710,18 @@ async function main(): Promise<void> {
 				console.log(`  ${step++}. Verify promoted Azure Bicep infrastructure:`);
 				console.log('       az bicep build --file infra/main.bicep && az bicep lint --file infra/main.bicep');
 			}
+		}
+		if (options.target === 'desktop-local') {
+			console.log(`  ${step++}. Install & verify apps/desktop-local (Tauri v2 + SQLite):`);
+			console.log(
+				'       cd apps/desktop-local && bun install --frozen-lockfile && bun run check && bun run test:unit && bun run check:rust'
+			);
+			console.log(`  ${step++}. Launch the local desktop app:`);
+			console.log('       cd apps/desktop-local && bun run dev');
+			console.log(
+				`  ${step++}. (Optional) Start the local Petstore API container for the /pets sample:`
+			);
+			console.log('       cd apps/desktop-local && bun run petstore:up');
 		}
 		if (options.target === 'desktop' || options.target === 'both') {
 			console.log(`  ${step++}. Install & run desktop (Tauri v2):`);

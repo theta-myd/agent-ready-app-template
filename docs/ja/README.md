@@ -4,7 +4,7 @@
 
 **AI コーディングエージェントがそのまま開発を始められる** Google Cloud / AWS / Microsoft Azure 対応 Web & デスクトップアプリテンプレートです（**Svelte 5 + SvelteKit 3 + Tauri** ベース、**Light** 月額 $10 未満 / **Standard** Rust Connect RPC + PostgreSQL 18 RLS の 2 構成に対応）。毎回のアーキテクチャ設計や試行錯誤によるトークン消費を抑え、ビジネスロジックとカスタマイズに集中できます。
 
-> **ステータス:** **GCP**（Light / Standard）・**AWS**（Light / Standard）・**Microsoft Azure**（Light: Container Apps Consumption + Cosmos DB Serverless + Entra ID、Standard: VNet 統合 Container Apps + 内部 Rust API + PostgreSQL 18 Flexible Server RLS）の全 6 構成すべてがアプリ・IaC・CI/CD・CLI（`--cloud=gcp|aws|azure`）まで実装済み・**実機 E2E 検証済み**です。既存リポジトリへの `bunx` 配置と新規リポジトリ向けの `bun run init` の両方に対応しています。変更履歴は [CHANGELOG.md](../../CHANGELOG.md) を参照してください。
+> **ステータス:** **GCP**（Light / Standard）・**AWS**（Light / Standard）・**Microsoft Azure**（Light: Container Apps Consumption + Cosmos DB Serverless + Entra ID、Standard: VNet 統合 Container Apps + 内部 Rust API + PostgreSQL 18 Flexible Server RLS）の全 6 クラウド構成と **ローカル完結デスクトップ**（`apps/desktop-local/`、クラウド非依存 Tauri v2 + SQLite）がアプリ・IaC・CI/CD・CLI（`--cloud=gcp|aws|azure`、`--target=desktop-local`）まで実装済み・検証済みです。既存リポジトリへの `bunx` 配置と新規リポジトリ向けの `bun run init` の両方に対応しています。変更履歴は [CHANGELOG.md](../../CHANGELOG.md) を参照してください。
 
 ---
 
@@ -24,7 +24,7 @@ AI コーディングエージェントにゼロからアプリを作らせる�
 
 ### 方法 A：既存リポジトリへ配置する（`bunx`・クローン不要）
 
-既存（または空）のリポジトリルートから直接実行することで、`web` のみ・`desktop` のみ・両方を既存ファイルを壊さずに配置できます：
+既存（または空）のリポジトリルートから直接実行することで、`web` のみ・`desktop` のみ・両方・`desktop-local` を既存ファイルを壊さずに配置できます：
 
 ```bash
 # 対話モード（配置対象・クラウド・構成・アプリ名スラッグ・CI/ドキュメント有無を順に入力）
@@ -42,28 +42,34 @@ bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --c
 # Azure Light 構成の web（apps/web + Cosmos DB + Azure Bicep infra/ + compose.yaml）＋ CI/CD を配置
 bunx github:theta-mynd/agent-ready-app-template --target=web --variant=light --cloud=azure --name=my-app --with-ci --yes
 
-# Tauri デスクトップラッパー（apps/desktop/）のみ配置
+# クラウド接続型 Tauri デスクトップラッパー（apps/desktop/）のみ配置
 bunx github:theta-mynd/agent-ready-app-template --target=desktop --name=my-app --yes
+
+# クラウド非依存のローカル完結 Tauri デスクトップアプリ（apps/desktop-local/ + SQLite。クラウド関連ファイルなし）を配置
+bunx github:theta-mynd/agent-ready-app-template --target=desktop-local --name=my-app --with-ci --yes
 
 # Azure Standard 構成の web（apps/web + apps/api + Azure Bicep infra/ + proto/ + docker/）＋ desktop ＋ CI/CD を配置
 bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard --cloud=azure --name=my-saas --with-ci --yes
 ```
 
 既存リポジトリ向けの主な挙動：
-- **`infra/` 直下へ必要構成のみ展開:** 選択したクラウド・構成（例: `gcp/light`、`aws/standard`、`azure/light`）だけが `infra/` 直下に配置され、不要な `aws/`・`azure/`・`gcp/` ディレクトリは展開されません。
-- **アプリごとの `.gitignore`:** `apps/web/`・`apps/api/`・`apps/desktop/`・`infra/` はそれぞれ専用の `.gitignore`（依存パッケージ・ビルド成果物・生成コード・`.env*`）を持つため、既存のルート `.gitignore` は変更されません。
+- **`infra/` 直下へ必要構成のみ展開（`desktop-local` はクラウド関連ファイル 0 件）:** クラウドターゲットでは選択したクラウド・構成（例: `gcp/light`、`aws/standard`、`azure/light`）だけが `infra/` 直下に配置されます。`--target=desktop-local` は `apps/desktop-local/` のみを配置（`infra/`・ルート `compose.yaml`・`docker/`・`proto/` は生成せず、`--cloud` / `--variant` / `--keep-api` との併用は即時エラー）、`--name` から衝突しない `-local` 識別子を生成し、既存のクラウド構成リポジトリにも追加共存できます（`.github/dependabot.yml` も自動マージ）。
+- **アプリごとの `.gitignore`:** `apps/web/`・`apps/api/`・`apps/desktop/`・`apps/desktop-local/`・`infra/` はそれぞれ専用の `.gitignore`（依存パッケージ・ビルド成果物・生成コード・`.env*`）を持つため、既存のルート `.gitignore` は変更されません。
 - **安全な衝突ハンドリング:** `compose.yaml` などの既存ファイルがある場合はデフォルトで上書きせずスキップし一覧表示します（上書きしたい場合のみ `--force` を指定）。
-- **上流フィードバック用スキルを必須配置:** `arat-feedback` Agent Skill（`.agents/skills/arat-feedback/SKILL.md`）を配置し、Claude Code 用に `.claude/skills/arat-feedback` からリンクします（web を含むターゲットでは、同梱の web スキルへの `apps/web/.claude/skills/<name>` のリンクも作成。シンボリックリンクを作成できない環境ではディレクトリをコピー）。あわせて `AGENTS.md` にマネージドエリアを追記・更新します（既存の `AGENTS.md` 内容は保持）。テンプレート由来の不具合・表記ミス発見時に、ユーザー承認のもと機密除外して上流 Issue を報告できます。
+- **上流フィードバック用スキルを必須配置:** `arat-feedback` Agent Skill（`.agents/skills/arat-feedback/SKILL.md`）を配置し、Claude Code 用に `.claude/skills/arat-feedback` からリンクします（web および `desktop-local` ターゲットでは、同梱の Svelte スキルへの `apps/<app>/.claude/skills/<name>` のリンクも作成。シンボリックリンクを作成できない環境ではディレクトリをコピー）。あわせて `AGENTS.md` にマネージドエリアを追記・更新します（既存の `AGENTS.md` 内容は保持）。テンプレート由来の不具合・表記ミス発見時に、ユーザー承認のもと機密除外して上流 Issue を報告できます。
 - **ルート周辺ファイルはオプトイン:** `.github/workflows/*`・`.github/dependabot.yml`・`.gitleaks.toml`（`--with-ci`）やフル版の `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/`（`--with-docs`）は明示指定したときだけコピーされます。
 - **タグ / ブランチ固定:** `github:theta-mynd/agent-ready-app-template#vX.Y.Z`（または `#<branch>`）のようにバージョン指定も可能です。
 
 ### 方法 B：このテンプレートから新規リポジトリを作成する（`bun run init`）
 
-このテンプレートからリポジトリを作成した後、リポジトリルートで `bun run init` を実行すると **GCP / AWS / Azure** と **Light / Standard** の組み合わせにプロジェクトを特化できます：
+このテンプレートからリポジトリを作成した後、リポジトリルートで `bun run init` を実行すると **GCP / AWS / Azure**（**Light** / **Standard**）またはローカル完結の **Desktop Local** リポジトリ（`--target=desktop-local`）に特化できます：
 
 ```bash
-# 対話モード（クラウド・構成・アプリ名スラッグ・オプションを順に入力）
+# 対話モード（ターゲット・クラウド・構成・アプリ名スラッグ・オプションを順に入力）
 bun run init
+
+# ローカル完結デスクトップ専用で初期化（apps/desktop-local/ + desktop-local-ci.yml を残し、クラウドアプリ・infra/・compose.yaml・proto/ を削除）
+bun run init -- --target=desktop-local --name=my-local-app --yes
 
 # ファイルを変更せずに変更計画のみ確認（ドライラン）
 bun run init -- --variant=standard --cloud=gcp --name=my-saas-app --dry-run
@@ -190,7 +196,7 @@ bun run init -- --variant=light --cloud=gcp --keep-api --yes
 - **ランタイム (`apps/desktop-local`):** **Svelte 5 + SvelteKit 3** 静的 SPA（`@sveltejs/adapter-static`、`ssr = false`、`shadcn-svelte` `sidebar-07` / `login-03`、Paraglide EN/JA、`disableHeadScriptInjection` + `static/theme-init.js` による厳格 CSP 対応 `mode-watcher`）を同梱した単一ネイティブ **Tauri v2** バイナリ。クラウド資源不要・Sidecar 不要・リリース時ローカル HTTP ポート不要
 - **ローカル認証 & 永続化:** Argon2id（`V0x13`・`Params::DEFAULT`・PHC）＋ Rust インメモリ `AuthState`（直列化失敗回数制限、`#[cfg(debug_assertions)]` による Debug 限定シード vs リリース初回セットアップ・リリースバイナリ内シードリテラル 0 件）。差し替え可能な `UserRepository` / `TodoRepository` trait の裏側に同梱 **SQLite**（`rusqlite`・WAL・`app_local_data_dir()/app.db` と Debug 用 `dev/app.db` の分離・差集合マイグレーション＆未知バージョン起動拒否）を配置
 - **ネイティブファイルダイアログ & 外部 REST API サンプル:** 非同期 `tauri-plugin-dialog` による JSON エクスポート／インポート（`1 MiB` 読み込み上限・追記トランザクション・WebView へ `fs:` 権限なし）に加え、`/pets` CRUD サンプルを差し替え可能な `PetApiClient` trait（非同期 Rust `reqwest` + `rustls-tls-native-roots`）経由で実装。既定ではローカルのマルチアーキ Petstore コンテナ（`apps/desktop-local/compose.yaml`、`127.0.0.1:18080`、`bun run petstore:up`）に接続し、任意の HTTPS / 社内 API は `DESKTOP_LOCAL_PETSTORE_API_URL` でオプトイン可能（WebView の `connect-src` へ外部オリジンを追加しない）
-- **エージェント向けテスト容易性:** Biome で強制される単一 IPC 境界（`src/lib/ipc/client.ts`）に dev/test 用 `MockDesktopLocalClient` と Rust ↔ TypeScript 共通 JSON 契約フィクスチャを備え、Vitest・Playwright E2E・`cargo test` を完全オフラインで実行可能。現時点では `apps/desktop-local/` 直下からそのまま起動でき（`bun run dev`）、`scaffold` / `init` の `--target=desktop-local` 統合は [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228) で進めています
+- **エージェント向けテスト容易性 & CLI 統合:** Biome で強制される単一 IPC 境界（`src/lib/ipc/client.ts`）に dev/test 用 `MockDesktopLocalClient` と Rust ↔ TypeScript 共通 JSON 契約フィクスチャを備え、Vitest・Playwright E2E・`cargo test` を完全オフラインで実行可能。`bunx ... --target=desktop-local` と `bun run init -- --target=desktop-local` の両方に対応しています（`--name` 指定時は衝突しない `-local` 識別子を自動生成）。
 - **設計ドキュメント:** [desktop-local/desktop-local-architecture.drawio](../architecture/desktop-local/desktop-local-architecture.drawio) | [apps/desktop-local/README.md](../../apps/desktop-local/README.md) | [ADR-0007 (日本語)](./adr/0007-desktop-local-architecture.md)
 
 ---
@@ -232,9 +238,9 @@ agent-ready-app-template/
 │   └── ja/                    # 主要人間向けドキュメントの日本語ミラー
 ├── proto/                     # Buf v2 Protobuf 定義（TenantService, TodoService）
 ├── scripts/
-│   ├── init.ts                # 構成切替スクリプト（`bun run init`、GCP/AWS/Azure & Light/Standard 対応）
+│   ├── init.ts                # 構成切替スクリプト（`bun run init`、GCP/AWS/Azure の Light/Standard & `desktop-local` 対応）
 │   ├── init.test.ts           # `bun run init` の E2E マトリクス検証テスト（`bun run test:init`）
-│   ├── scaffold.ts            # 既存リポジトリ向け `bunx` 配置 CLI（web / desktop / both）
+│   ├── scaffold.ts            # 既存リポジトリ向け `bunx` 配置 CLI（web / desktop / both / desktop-local）
 │   ├── scaffold.test.ts       # `scripts/scaffold.ts` の検証テスト（`bun run test:scaffold`）
 │   └── upstream-feedback.ts   # `arat-feedback` スキル（`.agents/skills/arat-feedback/SKILL.md`）& `AGENTS.md` マネージドエリア生成
 ├── AGENTS.md                  # AI エージェント共通リポジトリルール・リリースポリシー

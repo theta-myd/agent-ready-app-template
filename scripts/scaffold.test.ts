@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+	assertValidScaffoldFlagCombination,
 	CLAUDE_FEEDBACK_SKILL_PATH,
 	CLAUDE_FEEDBACK_SKILL_TARGET,
 	createRelativeSymlinkOrCopy,
@@ -23,6 +24,7 @@ import {
 	parseScaffoldArgs,
 	pathExistsOnDisk,
 	planDependabotMerge,
+	planDesktopLocalClaudeSkillActions,
 	planWebClaudeSkillActions,
 	runScaffold,
 	validateTarget
@@ -95,8 +97,23 @@ describe('scripts/scaffold CLI parsing & validation', () => {
 		expect(validateTarget('WEB')).toBe('web');
 		expect(validateTarget('desktop')).toBe('desktop');
 		expect(validateTarget('both')).toBe('both');
+		expect(validateTarget('desktop-local')).toBe('desktop-local');
+		expect(validateTarget('DESKTOP-LOCAL')).toBe('desktop-local');
 		expect(() => validateTarget('web-app')).toThrow();
 		expect(() => validateTarget('mobile')).toThrow();
+
+		expect(() =>
+			assertValidScaffoldFlagCombination('desktop-local', { cloud: 'gcp' })
+		).toThrow('--cloud');
+		expect(() =>
+			assertValidScaffoldFlagCombination('desktop-local', { variant: 'light' })
+		).toThrow('--variant');
+		expect(() =>
+			assertValidScaffoldFlagCombination('desktop-local', { keepApi: true })
+		).toThrow('--keep-api');
+		expect(() =>
+			assertValidScaffoldFlagCombination('web', { cloud: 'gcp', variant: 'light', keepApi: true })
+		).not.toThrow();
 	});
 
 	it('upserts managed AGENTS.md block idempotently without clobbering user content', () => {
@@ -1679,4 +1696,450 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 			rmSync(offlineDest, { recursive: true, force: true });
 		}
 	}, 30_000);
+
+	it('plans desktop-local skill links from canonical directories only for --target=desktop-local', () => {
+		const stagingDir = createEmptyTargetDir();
+		const destDir = createEmptyTargetDir();
+		try {
+			mkdirSync(join(stagingDir, 'apps/desktop-local/.agents/skills/alpha'), { recursive: true });
+			const stagedSkills = join(stagingDir, 'apps/desktop-local/.agents/skills');
+			writeFileSync(join(stagedSkills, 'alpha/SKILL.md'), '# alpha\n', 'utf8');
+			writeFileSync(join(stagedSkills, 'README.md'), '# not a skill\n', 'utf8');
+
+			const planned = planDesktopLocalClaudeSkillActions(stagingDir, destDir, {
+				target: 'desktop-local',
+				force: false
+			});
+			expect(planned.map((entry) => [entry.kind, entry.relPath, entry.symlinkTarget])).toEqual([
+				['create', 'apps/desktop-local/.claude/skills/alpha', '../../.agents/skills/alpha']
+			]);
+			expect(
+				planDesktopLocalClaudeSkillActions(stagingDir, destDir, { target: 'desktop', force: false })
+			).toEqual([]);
+			expect(
+				planDesktopLocalClaudeSkillActions(stagingDir, destDir, { target: 'both', force: false })
+			).toEqual([]);
+
+			mkdirSync(join(destDir, 'apps/desktop-local/.claude/skills'), { recursive: true });
+			writeFileSync(
+				join(destDir, 'apps/desktop-local/.claude/skills/alpha'),
+				'../../.agents/skills/alpha',
+				'utf8'
+			);
+			expect(
+				planDesktopLocalClaudeSkillActions(stagingDir, destDir, {
+					target: 'desktop-local',
+					force: false
+				})[0]?.kind
+			).toBe('skip');
+			expect(
+				planDesktopLocalClaudeSkillActions(stagingDir, destDir, {
+					target: 'desktop-local',
+					force: true
+				})[0]?.kind
+			).toBe('overwrite');
+		} finally {
+			rmSync(stagingDir, { recursive: true, force: true });
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	});
+
+	it('scaffolds --target=desktop-local cleanly with -local renames, CI/Dependabot, idempotency, and --dry-run safety', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			// Dry run writes nothing
+			const dryRes = runScaffold({
+				target: 'desktop-local',
+				name: 'acme-tool',
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: true,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+			expect(dryRes.created).toBeGreaterThan(0);
+			expect(existsSync(join(destDir, 'apps/desktop-local'))).toBe(false);
+			expect(existsSync(join(destDir, 'AGENTS.md'))).toBe(false);
+
+			// Real scaffold
+			const res = runScaffold({
+				target: 'desktop-local',
+				name: 'acme-tool',
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+			expect(res.created).toBeGreaterThan(0);
+			expect(res.warnings).toEqual([]);
+
+			// Expected files present
+			for (const expected of [
+				'.bun-version',
+				UPSTREAM_FEEDBACK_SKILL_PATH,
+				'AGENTS.md',
+				'.gitleaks.toml',
+				'.github/dependabot.yml',
+				'.github/workflows/desktop-local-ci.yml',
+				'.github/workflows/secret-scan.yml',
+				'apps/desktop-local/package.json',
+				'apps/desktop-local/bun.lock',
+				'apps/desktop-local/compose.yaml',
+				'apps/desktop-local/docker/petstore/Dockerfile',
+				'apps/desktop-local/AGENTS.md',
+				'apps/desktop-local/CLAUDE.md',
+				'apps/desktop-local/GEMINI.md',
+				'apps/desktop-local/src-tauri/Cargo.toml',
+				'apps/desktop-local/src-tauri/tauri.conf.json'
+			]) {
+				expect(existsSync(join(destDir, expected))).toBe(true);
+			}
+			expect(pathExistsOnDisk(join(destDir, CLAUDE_FEEDBACK_SKILL_PATH))).toBe(true);
+
+			// Bundled Svelte skills linked for Claude Code
+			for (const skill of ['shadcn-svelte', 'svelte-code-writer', 'svelte-core-bestpractices']) {
+				const skillLink = join(destDir, `apps/desktop-local/.claude/skills/${skill}`);
+				expect(pathExistsOnDisk(skillLink)).toBe(true);
+				if (process.platform !== 'win32') {
+					expect(lstatSync(skillLink).isSymbolicLink()).toBe(true);
+					expect(readlinkSync(skillLink)).toBe(`../../.agents/skills/${skill}`);
+				}
+				expect(readFileSync(join(skillLink, 'SKILL.md'), 'utf8')).toBe(
+					readFileSync(join(destDir, 'apps/desktop-local/.agents/skills', skill, 'SKILL.md'), 'utf8')
+				);
+			}
+
+			// Never writes cloud or root repo files
+			for (const forbidden of [
+				'package.json',
+				'.gitignore',
+				'compose.yaml',
+				'.dockerignore',
+				'infra',
+				'docker',
+				'proto',
+				'buf.yaml',
+				'buf.gen.yaml',
+				'apps/web',
+				'apps/api',
+				'apps/desktop',
+				'.github/workflows/web-app-ci.yml',
+				'.github/workflows/desktop-ci.yml',
+				'.github/workflows/rust-api-ci.yml',
+				'.github/workflows/terraform-validate.yml',
+				'.github/workflows/aws-cdk-ci.yml',
+				'.github/workflows/azure-bicep-ci.yml'
+			]) {
+				expect(existsSync(join(destDir, forbidden))).toBe(false);
+			}
+
+			// Dependabot excludes root bun `/` and cloud directories, keeps desktop-local entries
+			const dependabot = readFileSync(join(destDir, '.github/dependabot.yml'), 'utf8');
+			expect(dependabot).toContain('package-ecosystem: "github-actions"\n    directory: "/"');
+			expect(dependabot).not.toContain('package-ecosystem: "bun"\n    directory: "/"');
+			expect(dependabot).toContain(
+				'package-ecosystem: "bun"\n    directory: "/apps/desktop-local"'
+			);
+			expect(dependabot).toContain('dependency-name: "typescript"');
+			expect(dependabot).toContain(
+				'package-ecosystem: "cargo"\n    directory: "/apps/desktop-local/src-tauri"'
+			);
+			expect(dependabot).not.toContain('directory: "/apps/web"');
+			expect(dependabot).not.toContain('directory: "/apps/desktop"');
+			expect(dependabot).not.toContain('directory: "/infra"');
+
+			// Non-colliding -local renames
+			expect(
+				JSON.parse(readFileSync(join(destDir, 'apps/desktop-local/package.json'), 'utf8')).name
+			).toBe('acme-tool-desktop-local');
+			const tauriConf = JSON.parse(
+				readFileSync(join(destDir, 'apps/desktop-local/src-tauri/tauri.conf.json'), 'utf8')
+			);
+			expect(tauriConf.productName).toBe('Acme Tool Local');
+			expect(tauriConf.identifier).toBe('com.example.acme-tool-local');
+			expect(
+				readFileSync(join(destDir, 'apps/desktop-local/src-tauri/Cargo.toml'), 'utf8')
+			).toContain('name = "acme_tool_desktop_local_lib"');
+			expect(
+				readFileSync(join(destDir, 'apps/desktop-local/src-tauri/src/main.rs'), 'utf8')
+			).toContain('acme_tool_desktop_local_lib::run()');
+			expect(
+				JSON.parse(readFileSync(join(destDir, 'apps/desktop-local/messages/en.json'), 'utf8'))
+					.app_name
+			).toBe('Acme Tool Local');
+
+			// Lockfile validates with --frozen-lockfile --lockfile-only
+			const lockRes = runCmd(
+				['bun', 'install', '--frozen-lockfile', '--lockfile-only'],
+				join(destDir, 'apps/desktop-local')
+			);
+			if (lockRes.exitCode !== 0) {
+				throw new Error(
+					`Scaffolded desktop-local bun.lock out of sync:\n${lockRes.stdout}\n${lockRes.stderr}`
+				);
+			}
+
+			// Re-running without --force is idempotent
+			const rerunRes = runScaffold({
+				target: 'desktop-local',
+				name: 'acme-tool',
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: REPO_ROOT
+			});
+			expect(rerunRes.created).toBe(0);
+			expect(rerunRes.updated).toBe(0);
+			expect(rerunRes.overwritten).toBe(0);
+			expect(rerunRes.skipped).toBeGreaterThan(0);
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it('fails fast via API and CLI when cloud-only flags are combined with --target=desktop-local and runs CLI cleanly without them', () => {
+		const destDir = createEmptyTargetDir();
+		try {
+			expect(() =>
+				runScaffold({
+					target: 'desktop-local',
+					cloud: 'gcp',
+					withCi: false,
+					withDocs: false,
+					force: false,
+					dryRun: true,
+					yes: true,
+					destDir,
+					templateRoot: REPO_ROOT
+				})
+			).toThrow('--cloud');
+			expect(() =>
+				runScaffold({
+					target: 'desktop-local',
+					variant: 'light',
+					withCi: false,
+					withDocs: false,
+					force: false,
+					dryRun: true,
+					yes: true,
+					destDir,
+					templateRoot: REPO_ROOT
+				})
+			).toThrow('--variant');
+			expect(() =>
+				runScaffold({
+					target: 'desktop-local',
+					keepApi: true,
+					withCi: false,
+					withDocs: false,
+					force: false,
+					dryRun: true,
+					yes: true,
+					destDir,
+					templateRoot: REPO_ROOT
+				})
+			).toThrow('--keep-api');
+
+			const cliScript = join(REPO_ROOT, 'scripts/scaffold.ts');
+			for (const badArgs of [
+				['--target=desktop-local', '--cloud=gcp', '--yes'],
+				['--target=desktop-local', '--variant=light', '--yes'],
+				['--target=desktop-local', '--keep-api', '--yes']
+			]) {
+				const res = runCmd(['bun', cliScript, ...badArgs], destDir);
+				expect(res.exitCode).not.toBe(0);
+				expect(res.stderr).toContain('Error:');
+			}
+
+			const okRes = runCmd(
+				['bun', cliScript, '--target=desktop-local', '--name=cli-local', '--with-ci', '--yes'],
+				destDir
+			);
+			if (okRes.exitCode !== 0) {
+				throw new Error(`scaffold desktop-local CLI failed:\n${okRes.stdout}\n${okRes.stderr}`);
+			}
+			expect(okRes.stdout).toContain('Scaffold complete!');
+			expect(okRes.stdout).toContain('apps/desktop-local');
+			expect(existsSync(join(destDir, 'apps/desktop-local/src-tauri/tauri.conf.json'))).toBe(true);
+			expect(existsSync(join(destDir, '.github/workflows/desktop-local-ci.yml'))).toBe(true);
+			expect(existsSync(join(destDir, 'apps/web'))).toBe(false);
+		} finally {
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	}, 30_000);
+
+	it('exposes desktop-local skills under apps/desktop-local/.claude/skills when template source has no symlinks', () => {
+		const templateCopy = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-dl-template-')));
+		const destDir = createEmptyTargetDir();
+		try {
+			const excluded = new Set([
+				'.git',
+				'.worktrees',
+				'node_modules',
+				'target',
+				'.svelte-kit',
+				'build'
+			]);
+			cpSync(REPO_ROOT, templateCopy, {
+				recursive: true,
+				filter: (src) => {
+					const rel = src.slice(REPO_ROOT.length + 1).replace(/\\/g, '/');
+					if (rel === 'apps/desktop-local/.claude') return false;
+					return !rel.split('/').some((part) => excluded.has(part));
+				}
+			});
+			mkdirSync(join(templateCopy, 'apps/desktop-local/.claude/skills'), { recursive: true });
+
+			const res = runScaffold({
+				target: 'desktop-local',
+				withCi: false,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir,
+				templateRoot: templateCopy
+			});
+
+			for (const skill of ['shadcn-svelte', 'svelte-code-writer', 'svelte-core-bestpractices']) {
+				const relPath = `apps/desktop-local/.claude/skills/${skill}`;
+				expect(res.actions.filter((entry) => entry.relPath === relPath)).toHaveLength(1);
+				const skillLink = join(destDir, relPath);
+				if (process.platform !== 'win32') {
+					expect(lstatSync(skillLink).isSymbolicLink()).toBe(true);
+					expect(readlinkSync(skillLink)).toBe(`../../.agents/skills/${skill}`);
+				}
+				expect(readFileSync(join(skillLink, 'SKILL.md'), 'utf8')).toBe(
+					readFileSync(
+						join(destDir, 'apps/desktop-local/.agents/skills', skill, 'SKILL.md'),
+						'utf8'
+					)
+				);
+			}
+		} finally {
+			rmSync(templateCopy, { recursive: true, force: true });
+			rmSync(destDir, { recursive: true, force: true });
+		}
+	}, 30_000);
+
+	it('supports additive co-existence between cloud targets and desktop-local without collisions or deletions', () => {
+		const cloudFirstDir = createEmptyTargetDir();
+		const localFirstDir = createEmptyTargetDir();
+		try {
+			// 1. Scaffold cloud `both` first, then add `desktop-local` with the same --name
+			runScaffold({
+				target: 'both',
+				variant: 'light',
+				cloud: 'gcp',
+				name: 'acme-tool',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir: cloudFirstDir,
+				templateRoot: REPO_ROOT,
+				lockfileRunner: () => ({ exitCode: 0 })
+			});
+			expect(existsSync(join(cloudFirstDir, 'apps/desktop-local'))).toBe(false);
+			expect(existsSync(join(cloudFirstDir, '.github/workflows/desktop-local-ci.yml'))).toBe(false);
+
+			const addLocalRes = runScaffold({
+				target: 'desktop-local',
+				name: 'acme-tool',
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir: cloudFirstDir,
+				templateRoot: REPO_ROOT
+			});
+			expect(
+				addLocalRes.actions.some(
+					(action) => action.relPath === '.github/dependabot.yml' && action.kind === 'update'
+				)
+			).toBe(true);
+
+			// Existing cloud targets remain intact alongside desktop-local
+			expect(existsSync(join(cloudFirstDir, 'apps/web/package.json'))).toBe(true);
+			expect(existsSync(join(cloudFirstDir, 'apps/desktop/package.json'))).toBe(true);
+			expect(existsSync(join(cloudFirstDir, 'apps/desktop-local/package.json'))).toBe(true);
+			expect(existsSync(join(cloudFirstDir, 'infra/cloud_run.tf'))).toBe(true);
+			expect(existsSync(join(cloudFirstDir, 'compose.yaml'))).toBe(true);
+			expect(existsSync(join(cloudFirstDir, '.github/workflows/web-app-ci.yml'))).toBe(true);
+			expect(existsSync(join(cloudFirstDir, '.github/workflows/desktop-ci.yml'))).toBe(true);
+			expect(existsSync(join(cloudFirstDir, '.github/workflows/desktop-local-ci.yml'))).toBe(true);
+
+			// Non-colliding identifiers between apps/desktop and apps/desktop-local
+			const cloudDesktopConf = JSON.parse(
+				readFileSync(join(cloudFirstDir, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8')
+			);
+			const localDesktopConf = JSON.parse(
+				readFileSync(join(cloudFirstDir, 'apps/desktop-local/src-tauri/tauri.conf.json'), 'utf8')
+			);
+			expect(cloudDesktopConf.identifier).toBe('com.example.acme-tool');
+			expect(localDesktopConf.identifier).toBe('com.example.acme-tool-local');
+			expect(cloudDesktopConf.productName).toBe('Acme Tool');
+			expect(localDesktopConf.productName).toBe('Acme Tool Local');
+
+			// Dependabot merged cleanly with both cloud and desktop-local ecosystems
+			const mergedDependabot = readFileSync(join(cloudFirstDir, '.github/dependabot.yml'), 'utf8');
+			expect(mergedDependabot.match(/package-ecosystem: "github-actions"/g)).toHaveLength(1);
+			expect(mergedDependabot).toContain('directory: "/infra"');
+			expect(mergedDependabot).toContain('directory: "/apps/web"');
+			expect(mergedDependabot).toContain('directory: "/apps/desktop"');
+			expect(mergedDependabot).toContain('directory: "/apps/desktop/src-tauri"');
+			expect(mergedDependabot).toContain('directory: "/apps/desktop-local"');
+			expect(mergedDependabot).toContain('directory: "/apps/desktop-local/src-tauri"');
+
+			// 2. Reverse order: scaffold `desktop-local` first, then `web` — never deletes existing desktop-local
+			runScaffold({
+				target: 'desktop-local',
+				name: 'acme-tool',
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir: localFirstDir,
+				templateRoot: REPO_ROOT
+			});
+			runScaffold({
+				target: 'web',
+				variant: 'light',
+				cloud: 'gcp',
+				name: 'acme-tool',
+				keepApi: false,
+				withCi: true,
+				withDocs: false,
+				force: false,
+				dryRun: false,
+				yes: true,
+				destDir: localFirstDir,
+				templateRoot: REPO_ROOT,
+				lockfileRunner: () => ({ exitCode: 0 })
+			});
+			expect(existsSync(join(localFirstDir, 'apps/desktop-local/package.json'))).toBe(true);
+			expect(existsSync(join(localFirstDir, '.github/workflows/desktop-local-ci.yml'))).toBe(true);
+			expect(existsSync(join(localFirstDir, 'apps/web/package.json'))).toBe(true);
+			const reverseDependabot = readFileSync(join(localFirstDir, '.github/dependabot.yml'), 'utf8');
+			expect(reverseDependabot).toContain('directory: "/apps/desktop-local"');
+			expect(reverseDependabot).toContain('directory: "/apps/desktop-local/src-tauri"');
+			expect(reverseDependabot).toContain('directory: "/apps/web"');
+			expect(reverseDependabot).toContain('directory: "/infra"');
+		} finally {
+			rmSync(cloudFirstDir, { recursive: true, force: true });
+			rmSync(localFirstDir, { recursive: true, force: true });
+		}
+	}, 60_000);
 });
