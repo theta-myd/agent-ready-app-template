@@ -1849,6 +1849,10 @@ function buildDesktopLocalInitPlan(root: string, options: InitOptions): PlannedA
 	addDelete('.github/workflows/deploy-azure-light.yml', 'Remove Azure Light deploy workflow');
 	addDelete('.github/workflows/deploy-azure-standard.yml', 'Remove Azure Standard deploy workflow');
 	addDelete('.github/workflows/scripts-ci.yml', 'Remove template-repository scripts CI workflow');
+	addDelete(
+		'.github/workflows/release-assets.yml',
+		'Remove template-repository release assets workflow'
+	);
 
 	const dependabotPath = join(root, '.github/dependabot.yml');
 	if (existsSync(dependabotPath)) {
@@ -2811,6 +2815,10 @@ export function buildInitPlan(rawOptions: InitOptions): PlannedAction[] {
 		'Remove standalone local desktop CI workflow'
 	);
 	addDelete('.github/workflows/scripts-ci.yml', 'Remove template-repository scripts CI workflow');
+	addDelete(
+		'.github/workflows/release-assets.yml',
+		'Remove template-repository release assets workflow'
+	);
 
 	if (existsSync(dependabotPath)) {
 		const keepApi = options.variant === 'standard' || options.keepApi;

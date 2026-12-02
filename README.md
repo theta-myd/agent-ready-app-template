@@ -89,6 +89,27 @@ Key behaviors for existing repositories:
 - **Opt-in root extras:** `.github/workflows/*` + `.github/dependabot.yml` + `.gitleaks.toml` (`--with-ci`) and full `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/` (`--with-docs`) are only copied when explicitly requested.
 - **Pin a version or branch:** Append `#vX.Y.Z` (or `#<branch>`) to `github:theta-mynd/agent-ready-app-template`.
 
+#### Offline / Vendored Scaffolding (Release Asset)
+
+`bunx github:...` downloads the template from GitHub every time it runs. Releases after `v0.9.0` also carry a slim, checksummed copy of the scaffold source as assets — `agent-ready-app-template-vX.Y.Z-scaffold-source.tar.gz` and `agent-ready-app-template-vX.Y.Z-scaffold-source.tar.gz.sha256` (`sha256sum` format) — so you can pin a version by checksum, ship it alongside your own tooling, or scaffold where GitHub is unreachable:
+
+```bash
+VERSION=vX.Y.Z
+ASSET="agent-ready-app-template-${VERSION}-scaffold-source.tar.gz"
+
+# Download both files (or take them from the Release page), verify, and extract
+gh release download "$VERSION" --repo theta-mynd/agent-ready-app-template --pattern "$ASSET" --pattern "$ASSET.sha256"
+sha256sum -c "$ASSET.sha256"   # macOS: shasum -a 256 -c "$ASSET.sha256"
+tar -xzf "$ASSET"              # creates agent-ready-app-template-${VERSION}-scaffold-source/
+
+# From the root of the target repository: same options as bunx, no GitHub access needed
+bun /path/to/agent-ready-app-template-${VERSION}-scaffold-source/scripts/scaffold.ts --target=desktop-local --name=my-app --with-ci --yes
+```
+
+- **Contents:** The committed tree of the tag (built by `scripts/pack-scaffold-source.ts`, attached by `.github/workflows/release-assets.yml`) without the paths the scaffolder never reads, printed on every build. Today that is the rendered architecture diagrams (`docs/architecture/**/*.svg`); their editable `.drawio` sources and `LICENSE` are kept. Scripts CI checks that every target scaffolds the same files from the extracted archive as from a checkout.
+- **`--with-docs`:** Copies `docs/` as it is in the archive, i.e. without the rendered SVGs. Export them from the `.drawio` files (or take them from the repository) if you need them.
+- **Still needs network:** Installing and building the scaffolded apps (`bun install`, cargo, Playwright browsers, container images). For web targets the scaffolder also refreshes `apps/web/bun.lock` with `bun install --lockfile-only`, which resolves packages from the npm registry unless Bun's cache already has them; if that fails it prints a warning and leaves the lockfile for you to refresh later.
+
 ### Option B: Create a New Repository from This Template (`bun run init`)
 
 After creating a repository from this template, run `bun run init` from the repository root to lock the project to **GCP, AWS, or Azure** (**Light** or **Standard**) or to a standalone **Desktop Local** repository (`--target=desktop-local`):
@@ -236,7 +257,7 @@ For cloud-free, offline, or intranet desktop workloads where a single native bin
 agent-ready-app-template/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/        # Bug & feature request forms (Issues-only workflow)
-│   ├── workflows/             # CI (Web App, Rust API, Desktop, Desktop Local, Scripts, Terraform, AWS CDK, Azure Bicep, Gitleaks) & GCP/AWS/Azure Deploy
+│   ├── workflows/             # CI (Web App, Rust API, Desktop, Desktop Local, Scripts, Terraform, AWS CDK, Azure Bicep, Gitleaks), GCP/AWS/Azure Deploy & Release Assets
 │   ├── CONTRIBUTING.md
 │   ├── SECURITY.md
 │   ├── dependabot.yml
@@ -270,6 +291,8 @@ agent-ready-app-template/
 ├── scripts/
 │   ├── init.ts                # Template initializer (`bun run init`) for GCP/AWS/Azure (Light/Standard) & `desktop-local`
 │   ├── init.test.ts           # End-to-end matrix tests for `bun run init` (`bun run test:init`)
+│   ├── pack-scaffold-source.ts      # Builds the slim scaffold source Release asset + `.sha256` (`bun run pack:scaffold-source`)
+│   ├── pack-scaffold-source.test.ts # Scaffold-from-archive equals scaffold-from-checkout tests (`bun run test:scaffold-source`)
 │   ├── scaffold.ts            # `bunx` scaffold CLI for existing repositories (web / desktop / both / desktop-local)
 │   ├── scaffold.test.ts       # Tests for `scripts/scaffold.ts` (`bun run test:scaffold`)
 │   └── upstream-feedback.ts   # Shared `arat-feedback` skill (`.agents/skills/arat-feedback/SKILL.md`) & managed `AGENTS.md` generator
@@ -278,7 +301,7 @@ agent-ready-app-template/
 ├── CLAUDE.md                  # Claude Code workspace rules (imports AGENTS.md)
 ├── GEMINI.md                  # Antigravity / Gemini workspace rules (includes AGENTS.md)
 ├── compose.yaml               # Local Firestore (default), AWS Light PG 18 (`aws-light`), Azure Light Cosmos (`azure-light`), & Standard PG 18 (`standard`)
-├── package.json               # Root CLI bin (`bunx`) & scripts (`init`, `scaffold`, `test:init`, `test:scaffold`)
+├── package.json               # Root CLI bin (`bunx`) & scripts (`init`, `scaffold`, `pack:scaffold-source`, `test:init`, `test:scaffold`, `test:scaffold-source`)
 ├── .gitleaks.toml
 ├── .gitignore
 ├── LICENSE                    # MIT License

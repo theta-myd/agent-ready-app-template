@@ -89,6 +89,27 @@ bunx github:theta-mynd/agent-ready-app-template --target=both --variant=standard
 - **ルート周辺ファイルはオプトイン:** `.github/workflows/*`・`.github/dependabot.yml`・`.gitleaks.toml`（`--with-ci`）やフル版の `AGENTS.md` / `GEMINI.md` / `CLAUDE.md` / `docs/`（`--with-docs`）は明示指定したときだけコピーされます。
 - **タグ / ブランチ固定:** `github:theta-mynd/agent-ready-app-template#vX.Y.Z`（または `#<branch>`）のようにバージョン指定も可能です。
 
+#### オフライン / 同梱しての配置（Release アセット）
+
+`bunx github:...` は実行のたびに GitHub からテンプレートを取得します。`v0.9.0` より後の Release には、配置 CLI に必要なファイルだけを収めたチェックサム付きのアーカイブ `agent-ready-app-template-vX.Y.Z-scaffold-source.tar.gz` と `agent-ready-app-template-vX.Y.Z-scaffold-source.tar.gz.sha256`（`sha256sum` 形式）がアセットとして添付されます。チェックサムでバージョンを固定したい場合、自前のツールに同梱したい場合、GitHub に届かない環境で配置したい場合に使えます：
+
+```bash
+VERSION=vX.Y.Z
+ASSET="agent-ready-app-template-${VERSION}-scaffold-source.tar.gz"
+
+# 2 つのファイルを取得（Release ページからでも可）し、検証して展開
+gh release download "$VERSION" --repo theta-mynd/agent-ready-app-template --pattern "$ASSET" --pattern "$ASSET.sha256"
+sha256sum -c "$ASSET.sha256"   # macOS: shasum -a 256 -c "$ASSET.sha256"
+tar -xzf "$ASSET"              # agent-ready-app-template-${VERSION}-scaffold-source/ ができる
+
+# 配置先リポジトリのルートで実行（オプションは bunx と同じ。GitHub へのアクセスは不要）
+bun /path/to/agent-ready-app-template-${VERSION}-scaffold-source/scripts/scaffold.ts --target=desktop-local --name=my-app --with-ci --yes
+```
+
+- **中身:** タグのコミット済みツリー（`scripts/pack-scaffold-source.ts` が作成し、`.github/workflows/release-assets.yml` が添付）から、配置 CLI が読まないパスを除いたものです（除外したパスは作成のたびに表示）。現在の除外はレンダリング済みのアーキテクチャ図（`docs/architecture/**/*.svg`）だけで、編集用の `.drawio` と `LICENSE` は含まれます。展開したアーカイブからの配置がチェックアウトからの配置と全ターゲットで同じファイルになることを Scripts CI で検証しています。
+- **`--with-docs`:** アーカイブにある `docs/` をそのままコピーするため、レンダリング済みの SVG は含まれません。必要な場合は `.drawio` から書き出すか、リポジトリから取得してください。
+- **引き続きネットワークが必要なもの:** 配置したアプリのインストールとビルド（`bun install`、cargo、Playwright のブラウザ、コンテナイメージ）。web ターゲットでは配置 CLI が `bun install --lockfile-only` で `apps/web/bun.lock` を更新し、Bun のキャッシュにないパッケージは npm レジストリから解決します。失敗した場合は警告を表示し、lockfile を更新しないまま残します（後から更新できます）。
+
 ### 方法 B：このテンプレートから新規リポジトリを作成する（`bun run init`）
 
 このテンプレートからリポジトリを作成した後、リポジトリルートで `bun run init` を実行すると **GCP / AWS / Azure**（**Light** / **Standard**）またはローカル完結の **Desktop Local** リポジトリ（`--target=desktop-local`）に特化できます：
@@ -236,7 +257,7 @@ bun run init -- --variant=light --cloud=gcp --keep-api --yes
 agent-ready-app-template/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/        # Bug / Feature Issue テンプレート（Issue のみ受付）
-│   ├── workflows/             # CI（Web App / Rust API / Desktop / Desktop Local / Scripts / Terraform / AWS CDK / Azure Bicep / Gitleaks）& GCP/AWS/Azure デプロイ
+│   ├── workflows/             # CI（Web App / Rust API / Desktop / Desktop Local / Scripts / Terraform / AWS CDK / Azure Bicep / Gitleaks）、GCP/AWS/Azure デプロイ & Release アセット
 │   ├── CONTRIBUTING.md
 │   ├── SECURITY.md
 │   ├── dependabot.yml
@@ -270,6 +291,8 @@ agent-ready-app-template/
 ├── scripts/
 │   ├── init.ts                # 構成切替スクリプト（`bun run init`、GCP/AWS/Azure の Light/Standard & `desktop-local` 対応）
 │   ├── init.test.ts           # `bun run init` の E2E マトリクス検証テスト（`bun run test:init`）
+│   ├── pack-scaffold-source.ts      # Release アセット用の配置ソースアーカイブ + `.sha256` を作成（`bun run pack:scaffold-source`）
+│   ├── pack-scaffold-source.test.ts # アーカイブからの配置がチェックアウトからの配置と一致するかの検証（`bun run test:scaffold-source`）
 │   ├── scaffold.ts            # 既存リポジトリ向け `bunx` 配置 CLI（web / desktop / both / desktop-local）
 │   ├── scaffold.test.ts       # `scripts/scaffold.ts` の検証テスト（`bun run test:scaffold`）
 │   └── upstream-feedback.ts   # `arat-feedback` スキル（`.agents/skills/arat-feedback/SKILL.md`）& `AGENTS.md` マネージドエリア生成
@@ -278,7 +301,7 @@ agent-ready-app-template/
 ├── CLAUDE.md                  # Claude Code 用ルール（AGENTS.md を読込）
 ├── GEMINI.md                  # Antigravity / Gemini 用ルール（AGENTS.md を読込）
 ├── compose.yaml               # ローカル用 Firestore（既定）、AWS Light PG 18（`aws-light`）、Azure Light Cosmos（`azure-light`）、Standard PG 18（`standard`）
-├── package.json               # ルート CLI bin（`bunx`）& スクリプト（`init`, `scaffold`, `test:init`, `test:scaffold`）
+├── package.json               # ルート CLI bin（`bunx`）& スクリプト（`init`, `scaffold`, `pack:scaffold-source`, `test:init`, `test:scaffold`, `test:scaffold-source`）
 ├── .gitleaks.toml
 ├── .gitignore
 ├── LICENSE                    # MIT License

@@ -1,0 +1,85 @@
+name: Release Assets
+
+# Attaches the slim scaffold source archive (`scripts/pack-scaffold-source.ts`) and its `.sha256`
+# file to a GitHub Release, so projects derived from this template can scaffold offline from a
+# pinned, checksummed copy (`bun <dir>/scripts/scaffold.ts ...`).
+#
+# `release: published` does not fire for releases created with the workflow `GITHUB_TOKEN`; run
+# this workflow manually (`gh workflow run release-assets.yml -f tag=vX.Y.Z`) in that case. The tag
+# must contain `scripts/pack-scaffold-source.ts` (added after v0.9.0).
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build and upload the assets for (e.g. v0.10.0)"
+        required: true
+        type: string
+      overwrite:
+        description: "Replace existing release assets (--clobber); changes checksums for pinned consumers"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-assets-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  scaffold-source:
+    name: Build & Upload Scaffold Source Archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Validate release tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::The release tag is not of the form vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+
+      - name: Checkout release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Check that scaffolding from the archive matches the checkout
+        run: bun run test:scaffold-source
+
+      - name: Build scaffold source archive
+        run: bun scripts/pack-scaffold-source.ts --tag="$RELEASE_TAG" --out-dir=dist/scaffold-source
+
+      - name: Verify checksum
+        working-directory: dist/scaffold-source
+        run: sha256sum -c "agent-ready-app-template-${RELEASE_TAG}-scaffold-source.tar.gz.sha256"
+
+      - name: Upload assets to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVERWRITE_ASSETS: ${{ github.event_name == 'workflow_dispatch' && inputs.overwrite }}
+        run: |
+          archive="dist/scaffold-source/agent-ready-app-template-${RELEASE_TAG}-scaffold-source.tar.gz"
+          clobber=()
+          # Never replace existing assets by default (rebuilding an archive can change its sha256
+          # and break pinned consumers). Only an explicit manual opt-in (`-f overwrite=true`) passes
+          # `--clobber`; the archive and its .sha256 are always uploaded together.
+          if [ "$OVERWRITE_ASSETS" = "true" ]; then
+            clobber=(--clobber)
+          fi
+          gh release upload "$RELEASE_TAG" "$archive" "$archive.sha256" \
+            --repo "$GITHUB_REPOSITORY" "${clobber[@]}"
