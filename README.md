@@ -181,6 +181,18 @@ Prioritizes **Azure Well-Architected best practices** (VNet-integrated Container
 - **Infra (`infra/azure/standard`):** **Azure Bicep + AVM**, ACR + Key Vault (RBAC + soft-delete + purge protection), Log Analytics (+ optional Application Insights), keyless GitHub Actions OIDC, and Azure Consumption Budget alerts
 - **Design Docs:** [azure/standard-architecture.drawio](./docs/architecture/azure/standard-architecture.drawio) | [infra/azure/README.md](./infra/azure/README.md) | [ADR-0006](./docs/adr/0006-azure-standard-architecture.md)
 
+### 7. Standalone Local Desktop Architecture (`$0` Cloud Cost, Single Native Binary)
+
+![Standalone Local Desktop Architecture](./docs/architecture/desktop-local/desktop-local-architecture.drawio.svg)
+
+For cloud-free, offline, or intranet desktop workloads where a single native binary is preferred over hosting `apps/web` in the cloud:
+
+- **Runtime (`apps/desktop-local`):** Single native **Tauri v2** binary embedding a **Svelte 5 + SvelteKit 3** static SPA (`@sveltejs/adapter-static`, `ssr = false`, `shadcn-svelte` `sidebar-07` / `login-03`, Paraglide EN/JA, CSP-safe `mode-watcher` with `disableHeadScriptInjection` + `static/theme-init.js`) — zero cloud resources, zero sidecars, and zero localhost HTTP ports in release builds
+- **Local Auth & Persistence:** Argon2id (`V0x13`, `Params::DEFAULT`, PHC) + Rust in-memory `AuthState` with serialized failed-attempt throttling (`#[cfg(debug_assertions)]` dev-only seeding vs. release First-Time Setup with zero seed literals in release binaries), backed by bundled **SQLite** (`rusqlite`, WAL, `app_local_data_dir()/app.db` isolated from debug `dev/app.db`) behind swappable `UserRepository` / `TodoRepository` traits and timestamped set-difference migrations
+- **Native File Dialogs & External REST API Sample:** Async `tauri-plugin-dialog` JSON Export/Import (`1 MiB` bounded read, append-only transactional insert, zero WebView `fs:` grants), plus a sibling `/pets` CRUD sample routed strictly through async Rust `reqwest` (`rustls-tls-native-roots`) behind a swappable `PetApiClient` trait targeting a local multi-arch Petstore container (`apps/desktop-local/compose.yaml`, `127.0.0.1:18080`, `bun run petstore:up`) by default with opt-in `DESKTOP_LOCAL_PETSTORE_API_URL` override and zero external origins in WebView `connect-src`
+- **Agent-Ready Testability:** Biome-enforced single IPC boundary (`src/lib/ipc/client.ts`) with dev/test `MockDesktopLocalClient` and shared Rust ↔ TypeScript JSON contract fixtures so Vitest, Playwright E2E, and `cargo test` run 100% offline. Run directly from `apps/desktop-local/` today (`bun run dev`); CLI `--target=desktop-local` integration for `scaffold` / `init` is tracked in [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228)
+- **Design Docs:** [desktop-local/desktop-local-architecture.drawio](./docs/architecture/desktop-local/desktop-local-architecture.drawio) | [apps/desktop-local/README.md](./apps/desktop-local/README.md) | [ADR-0007](./docs/adr/0007-desktop-local-architecture.md)
+
 ---
 
 ## Directory Structure
@@ -189,7 +201,7 @@ Prioritizes **Azure Well-Architected best practices** (VNet-integrated Container
 agent-ready-app-template/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/        # Bug & feature request forms (Issues-only workflow)
-│   ├── workflows/             # CI (Web App, Rust API, Desktop, Scripts, Terraform, AWS CDK, Azure Bicep, Gitleaks) & GCP/AWS/Azure Deploy
+│   ├── workflows/             # CI (Web App, Rust API, Desktop, Desktop Local, Scripts, Terraform, AWS CDK, Azure Bicep, Gitleaks) & GCP/AWS/Azure Deploy
 │   ├── CONTRIBUTING.md
 │   ├── SECURITY.md
 │   ├── dependabot.yml
@@ -200,7 +212,8 @@ agent-ready-app-template/
 │   │   ├── lambda/            # AWS Light Lambda Web Functions entrypoint & Aurora DSQL db-job
 │   │   └── src/lib/server/    # Core facade (backend.ts, auth.ts) + light/{gcp,aws,azure}/ + standard/
 │   ├── api/                   # Rust Connect RPC + Axum + sqlx + PostgreSQL 18 RLS API (Standard)
-│   └── desktop/               # Tauri v2 desktop wrapper (Google OAuth, Cognito Managed Login, & Microsoft Entra ID + Deep Link)
+│   ├── desktop/               # Tauri v2 desktop wrapper (Google OAuth, Cognito Managed Login, & Microsoft Entra ID + Deep Link)
+│   └── desktop-local/         # Cloud-free single-binary Tauri v2 app (SvelteKit static SPA + bundled SQLite + Argon2id + reqwest API sample)
 ├── infra/
 │   ├── gcp/                   # Terraform (light/ and standard/ root modules)
 │   │   ├── light/             # Scale-to-zero Cloud Run v2 + Firestore (<$10/month)
@@ -215,7 +228,7 @@ agent-ready-app-template/
 │   └── postgres/initdb.d/     # Local PostgreSQL 18 init scripts (`01-init.sql`: auth/app schemas & RLS roles)
 ├── docs/
 │   ├── adr/                   # OKF v0.3 Architecture Decision Records (English canonical)
-│   ├── architecture/          # .drawio / .drawio.svg architecture diagrams (gcp/, aws/, and azure/)
+│   ├── architecture/          # .drawio / .drawio.svg architecture diagrams (gcp/, aws/, azure/, and desktop-local/)
 │   └── ja/                    # Synchronized Japanese documentation mirrors
 ├── proto/                     # Buf v2 Protobuf definitions (TenantService, TodoService)
 ├── scripts/

@@ -2,7 +2,7 @@
 
 # アーキテクチャ設計・構成図作成ツール導入ガイド
 
-このドキュメントでは、本リポジトリの **Google Cloud（`gcp/`）**・**AWS（`aws/`）**・**Microsoft Azure（`azure/`）** のアーキテクチャ設計・検証・構成図（`.drawio` / `.drawio.svg`）更新に使用している **MCP サーバー**、**エージェントプラグイン / スキル**、**構成図 CLI ツール** の導入手順をまとめています。
+このドキュメントでは、本リポジトリの **Google Cloud（`gcp/`）**・**AWS（`aws/`）**・**Microsoft Azure（`azure/`）**・**ローカル完結デスクトップ（`desktop-local/`）** のアーキテクチャ設計・検証・構成図（`.drawio` / `.drawio.svg`）更新に使用している **MCP サーバー**、**エージェントプラグイン / スキル**、**構成図 CLI ツール** の導入手順をまとめています。
 
 同じツールセットを揃えることで、他のコントリビューターやコーディングエージェントがアーキテクチャを更新する際にも、最新のクラウド公式ドキュメントに基づいた設計と一貫した編集可能な構成図を維持できます。
 
@@ -18,12 +18,13 @@
 | **Microsoft Azure（`azure/`）** | **`microsoft-learn`** | リモート HTTP MCP | Microsoft Learn 公式ドキュメント・コードサンプル検索（ローカル導入不要） |
 | **Microsoft Azure（`azure/`）** | **`bicep-mcp`**（`Azure.Bicep.McpServer`） | ローカル MCP（`dnx` 経由） | Azure リソーススキーマ確認、Bicep ベストプラクティス、AVM メタデータ、Bicep ビルド/フォーマット |
 | **Microsoft Azure（`azure/`）** | **`azure-mcp`**（`@azure/mcp`） | ローカル MCP（`npx` 経由） | Azure Cloud Architect ガイダンス（`cloudarchitect`）およびベストプラクティス（`get_azure_bestpractices`） |
+| **ローカル完結デスクトップ（`desktop-local/`）** | 共通 **`draw.io` CLI** + **`drawio` スキル** のみ | ローカル CLI + スキル | クラウド非依存・単一バイナリ Tauri v2 構成のためクラウド MCP サーバー不要 |
 
 ---
 
 ## 1. 共通の構成図作成ツール群（`draw.io`）
 
-`docs/architecture/{gcp,aws,azure}/` 配下の `.drawio` / `.drawio.svg` ファイルは、**draw.io Desktop CLI** と [`jgraph/drawio-mcp`](https://github.com/jgraph/drawio-mcp) 由来の **`drawio` スキル** を組み合わせて作成・書き出ししています。
+`docs/architecture/{gcp,aws,azure,desktop-local}/` 配下の `.drawio` / `.drawio.svg` ファイルは、**draw.io Desktop CLI** と [`jgraph/drawio-mcp`](https://github.com/jgraph/drawio-mcp) 由来の **`drawio` スキル** を組み合わせて作成・書き出ししています。
 
 ### 1.1 draw.io Desktop（CLI）のインストール
 
@@ -119,8 +120,8 @@
 
    ```bash
    drawio -x -f svg -e -b 10 \
-     -o docs/architecture/<cloud>/<variant>-architecture.drawio.svg \
-     docs/architecture/<cloud>/<variant>-architecture.drawio
+     -o docs/architecture/<target>/<diagram>.drawio.svg \
+     docs/architecture/<target>/<diagram>.drawio
    ```
 
 4. **レンダリング結果を視覚確認**し、ラベルの重なり・文字切れ・コントラスト不足・コネクタ交差がないことを確認します。

@@ -2,7 +2,7 @@
 
 # Architecture Design & Diagramming Tooling
 
-This guide documents the **MCP servers**, **agent plugins/skills**, and **diagram CLI tools** used to design, validate, and maintain the **Google Cloud (`gcp/`)**, **AWS (`aws/`)**, and **Microsoft Azure (`azure/`)** architectures and `.drawio` / `.drawio.svg` diagrams in this repository.
+This guide documents the **MCP servers**, **agent plugins/skills**, and **diagram CLI tools** used to design, validate, and maintain the **Google Cloud (`gcp/`)**, **AWS (`aws/`)**, **Microsoft Azure (`azure/`)**, and **Standalone Local Desktop (`desktop-local/`)** architectures and `.drawio` / `.drawio.svg` diagrams in this repository.
 
 Using the same tooling ensures that future contributors and coding agents ground architectural decisions against live official cloud documentation and produce consistent, editable diagrams.
 
@@ -18,12 +18,13 @@ Using the same tooling ensures that future contributors and coding agents ground
 | **Microsoft Azure (`azure/`)** | **`microsoft-learn`** | Remote HTTP MCP | Official Microsoft Learn docs & code sample search (zero local install) |
 | **Microsoft Azure (`azure/`)** | **`bicep-mcp`** (`Azure.Bicep.McpServer`) | Local MCP (via `dnx`) | Azure resource schemas, Bicep best practices, AVM metadata, and Bicep build/format |
 | **Microsoft Azure (`azure/`)** | **`azure-mcp`** (`@azure/mcp`) | Local MCP (via `npx`) | Azure Cloud Architect guidance (`cloudarchitect`) and Azure best practices (`get_azure_bestpractices`) |
+| **Standalone Desktop (`desktop-local/`)** | Shared **`draw.io` CLI** + **`drawio` skill** only | Local CLI + Skill | Cloud-free single-binary Tauri v2 architecture; requires no cloud MCP servers |
 
 ---
 
 ## 1. Shared Diagramming Toolchain (`draw.io`)
 
-All `.drawio` and `.drawio.svg` files under `docs/architecture/{gcp,aws,azure}/` are authored and exported with the **draw.io Desktop CLI** paired with the **`drawio` skill** from [`jgraph/drawio-mcp`](https://github.com/jgraph/drawio-mcp).
+All `.drawio` and `.drawio.svg` files under `docs/architecture/{gcp,aws,azure,desktop-local}/` are authored and exported with the **draw.io Desktop CLI** paired with the **`drawio` skill** from [`jgraph/drawio-mcp`](https://github.com/jgraph/drawio-mcp).
 
 ### 1.1 Install draw.io Desktop (CLI)
 
@@ -119,8 +120,8 @@ Follow these steps when creating or updating any diagram under `docs/architectur
 
    ```bash
    drawio -x -f svg -e -b 10 \
-     -o docs/architecture/<cloud>/<variant>-architecture.drawio.svg \
-     docs/architecture/<cloud>/<variant>-architecture.drawio
+     -o docs/architecture/<target>/<diagram>.drawio.svg \
+     docs/architecture/<target>/<diagram>.drawio
    ```
 
 4. **Visually inspect the rendered output** to confirm there are no overlapping labels, clipped text, unreadable dark/light contrast issues, or broken connectors.
