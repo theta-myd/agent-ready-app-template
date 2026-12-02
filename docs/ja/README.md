@@ -22,7 +22,7 @@ AI コーディングエージェントにゼロからアプリを作らせる�
 
 ## サンプル UI
 
-`shadcn-svelte`（`sidebar-07` / `login-03`）・`mode-watcher`（Light / Dark / System 対応 — 下のプレビューは GitHub のテーマに自動連動します）・Paraglide JS（日英 i18n）で構成されたスターター Web 画面です：
+[`shadcn-svelte`](https://www.shadcn-svelte.com)（`sidebar-07` / `login-03`）・[`mode-watcher`](https://mode-watcher.svecosystem.com)（Light / Dark / System 対応 — 下のプレビューは GitHub のテーマに自動連動します）・[Paraglide JS](https://paraglidejs.com)（日英 i18n）で構成されたスターター Web 画面です：
 
 <table>
   <tr>

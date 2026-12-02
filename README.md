@@ -22,7 +22,7 @@ Asking an AI coding agent to build an application from scratch often burns token
 
 ## Sample UI
 
-Starter web screens built with `shadcn-svelte` (`sidebar-07` / `login-03`), `mode-watcher` (Light / Dark / System — the previews below follow your GitHub theme), and Paraglide JS (EN / JA):
+Starter web screens built with [`shadcn-svelte`](https://www.shadcn-svelte.com) (`sidebar-07` / `login-03`), [`mode-watcher`](https://mode-watcher.svecosystem.com) (Light / Dark / System — the previews below follow your GitHub theme), and [Paraglide JS](https://paraglidejs.com) (EN / JA):
 
 <table>
   <tr>
