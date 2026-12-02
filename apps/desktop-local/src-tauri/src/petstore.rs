@@ -270,6 +270,24 @@ fn parse_single_pet_response(
     })
 }
 
+/// Builds the `PUT /pet` body from the record currently stored on the API, replacing only
+/// `name` and `status`. Every other field of `current` is kept as received.
+fn merge_pet_update(
+    mut current: serde_json::Map<String, Value>,
+    id: i64,
+    name: &str,
+    status: PetStatus,
+) -> Value {
+    current.insert("id".to_string(), json!(id));
+    current.insert("name".to_string(), json!(name));
+    current.insert("status".to_string(), json!(status.as_str()));
+    // `photoUrls` is required by the Petstore schema; supply it only when the record lacks it.
+    if !current.get("photoUrls").is_some_and(Value::is_array) {
+        current.insert("photoUrls".to_string(), json!([]));
+    }
+    Value::Object(current)
+}
+
 fn generate_pet_id() -> i64 {
     let bytes = Uuid::new_v4();
     let raw = u32::from_be_bytes([
@@ -355,18 +373,24 @@ impl HttpPetApiClient {
         max_response_bytes: usize,
         max_pets_returned: usize,
     ) -> AppResult<Self> {
-        let client = Client::builder()
+        let mut builder = Client::builder()
             .timeout(timeout)
             .connect_timeout(CONNECT_TIMEOUT.min(timeout))
             .redirect(reqwest::redirect::Policy::none())
-            .user_agent(format!(
-                "agent-ready-app-desktop-local/{}",
+            .user_agent(concat!(
+                env!("CARGO_PKG_NAME"),
+                "/",
                 env!("CARGO_PKG_VERSION")
-            ))
-            .build()
-            .map_err(|err| {
-                AppError::external_api(format!("Failed to initialize HTTP client: {err}"))
-            })?;
+            ));
+        if is_loopback_host(&base_url) {
+            // `reqwest` honors `HTTP_PROXY` / `ALL_PROXY` and does not exempt loopback hosts
+            // unless `NO_PROXY` lists them. A loopback API (local stub or dev server) is never
+            // reachable through a proxy, so connect to it directly.
+            builder = builder.no_proxy();
+        }
+        let client = builder.build().map_err(|err| {
+            AppError::external_api(format!("Failed to initialize HTTP client: {err}"))
+        })?;
 
         let display_base_url = format_display_base_url(&base_url);
         Ok(Self {
@@ -390,6 +414,39 @@ impl HttpPetApiClient {
             }
         }
         Ok(url)
+    }
+
+    /// Reads one pet as a raw JSON object (`GET /pet/{petId}`), keeping fields this app does
+    /// not model so that an update can send them back unchanged.
+    async fn fetch_pet_object(&self, id: i64) -> AppResult<serde_json::Map<String, Value>> {
+        let id_segment = id.to_string();
+        let url = self.endpoint(&["pet", &id_segment])?;
+
+        let response = self
+            .client
+            .get(url)
+            .header(ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(map_reqwest_error)?;
+
+        if !response.status().is_success() {
+            return Err(map_http_status(
+                response.status(),
+                "Pet not found on the external API.",
+            ));
+        }
+
+        let bytes = read_bounded_body(response, self.max_response_bytes).await?;
+        match serde_json::from_slice(&bytes) {
+            Ok(Value::Object(pet)) => Ok(pet),
+            Ok(_) => Err(AppError::external_api(
+                "External API returned an unexpected payload format.",
+            )),
+            Err(_) => Err(AppError::external_api(
+                "External API returned invalid JSON.",
+            )),
+        }
     }
 }
 
@@ -474,13 +531,13 @@ impl PetApiClient for HttpPetApiClient {
                 return Err(AppError::validation("Pet ID must be a positive integer."));
             }
             let clean_name = validate_pet_name(&owned_name)?;
+
+            // `PUT /pet` replaces the whole record. Read the current record first and change
+            // only the fields this screen edits, so fields it does not show (category,
+            // photoUrls, tags, ...) are sent back unchanged instead of being erased.
+            let current = self.fetch_pet_object(id).await?;
+            let payload = merge_pet_update(current, id, &clean_name, status);
             let url = self.endpoint(&["pet"])?;
-            let payload = json!({
-                "id": id,
-                "name": clean_name,
-                "photoUrls": [],
-                "status": status.as_str(),
-            });
 
             let response = self
                 .client
@@ -806,10 +863,35 @@ mod tests {
                 extra_headers: vec![],
                 delay: None,
             },
+            // `update_pet` reads the stored record first (`GET /pet/{petId}`) ...
             StubResponse {
                 status_line: "200 OK",
                 content_type: "application/json",
-                body: json!({"id": 777001, "name": "Sora Updated", "status": "sold"}).to_string(),
+                body: json!({
+                    "id": 777001,
+                    "name": "Sora",
+                    "category": {"id": 3, "name": "Birds"},
+                    "photoUrls": ["sora.png"],
+                    "tags": [{"id": 1, "name": "tag1"}],
+                    "status": "pending"
+                })
+                .to_string(),
+                extra_headers: vec![],
+                delay: None,
+            },
+            // ... and then replaces it (`PUT /pet`).
+            StubResponse {
+                status_line: "200 OK",
+                content_type: "application/json",
+                body: json!({
+                    "id": 777001,
+                    "name": "Sora Updated",
+                    "category": {"id": 3, "name": "Birds"},
+                    "photoUrls": ["sora.png"],
+                    "tags": [{"id": 1, "name": "tag1"}],
+                    "status": "sold"
+                })
+                .to_string(),
                 extra_headers: vec![],
                 delay: None,
             },
@@ -845,12 +927,13 @@ mod tests {
         assert_eq!(updated.id, "777001");
         assert_eq!(updated.name, "Sora Updated");
         assert_eq!(updated.status, PetStatus::Sold);
+        assert_eq!(updated.category_name.as_deref(), Some("Birds"));
 
         client.delete_pet(777001).await.unwrap();
 
         server.await.unwrap();
         let requests = recorded.lock().unwrap();
-        assert_eq!(requests.len(), 4);
+        assert_eq!(requests.len(), 5);
         assert_eq!(requests[0].method, "GET");
         assert_eq!(
             requests[0].target,
@@ -862,13 +945,91 @@ mod tests {
         assert_eq!(post_body["name"], "Sora");
         assert_eq!(post_body["status"], "pending");
         assert!(post_body["id"].as_i64().unwrap() >= 100_000);
-        assert_eq!(requests[2].method, "PUT");
-        assert_eq!(requests[2].target, "/api/v3/pet");
-        let put_body: Value = serde_json::from_str(&requests[2].body).unwrap();
-        assert_eq!(put_body["id"], 777001);
-        assert_eq!(put_body["name"], "Sora Updated");
-        assert_eq!(requests[3].method, "DELETE");
-        assert_eq!(requests[3].target, "/api/v3/pet/777001");
+        assert_eq!(requests[2].method, "GET");
+        assert_eq!(requests[2].target, "/api/v3/pet/777001");
+        assert_eq!(requests[3].method, "PUT");
+        assert_eq!(requests[3].target, "/api/v3/pet");
+        let put_body: Value = serde_json::from_str(&requests[3].body).unwrap();
+        // Only `name` and `status` change; the fields this app does not edit are sent back as read.
+        assert_eq!(
+            put_body,
+            json!({
+                "id": 777001,
+                "name": "Sora Updated",
+                "category": {"id": 3, "name": "Birds"},
+                "photoUrls": ["sora.png"],
+                "tags": [{"id": 1, "name": "tag1"}],
+                "status": "sold"
+            })
+        );
+        assert_eq!(requests[4].method, "DELETE");
+        assert_eq!(requests[4].target, "/api/v3/pet/777001");
+    }
+
+    #[test]
+    fn update_payload_keeps_unedited_fields_and_supplies_required_photo_urls() {
+        let stored = json!({
+            "id": 4,
+            "name": "Dog 1",
+            "category": {"id": 1, "name": "Dogs"},
+            "photoUrls": ["url1", "url2"],
+            "tags": [{"id": 1, "name": "tag1"}],
+            "status": "available",
+            "vendorExtension": {"kept": true}
+        });
+        let Value::Object(stored) = stored else {
+            unreachable!("literal is an object")
+        };
+        assert_eq!(
+            merge_pet_update(stored, 4, "Dog 1 renamed", PetStatus::Sold),
+            json!({
+                "id": 4,
+                "name": "Dog 1 renamed",
+                "category": {"id": 1, "name": "Dogs"},
+                "photoUrls": ["url1", "url2"],
+                "tags": [{"id": 1, "name": "tag1"}],
+                "status": "sold",
+                "vendorExtension": {"kept": true}
+            })
+        );
+
+        // A stored record without `photoUrls` (or with a non-array value) still yields a valid body.
+        for photo_urls in [None, Some(Value::Null)] {
+            let mut minimal = serde_json::Map::new();
+            minimal.insert("id".to_string(), json!(9));
+            if let Some(value) = photo_urls {
+                minimal.insert("photoUrls".to_string(), value);
+            }
+            assert_eq!(
+                merge_pet_update(minimal, 9, "Rufus", PetStatus::Pending),
+                json!({"id": 9, "name": "Rufus", "photoUrls": [], "status": "pending"})
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn update_does_not_send_put_when_the_pet_cannot_be_read() {
+        let (base_url, recorded, server) = spawn_stub_server(vec![StubResponse {
+            status_line: "404 Not Found",
+            content_type: "application/json",
+            body: "Pet not found".to_string(),
+            extra_headers: vec![],
+            delay: None,
+        }])
+        .await;
+
+        let client = HttpPetApiClient::new(base_url, REQUEST_TIMEOUT).unwrap();
+        let err = client
+            .update_pet(424242, "Nobody", PetStatus::Sold)
+            .await
+            .expect_err("a missing pet must not be created by an update");
+        assert_eq!(err.code, ErrorCode::NotFound);
+
+        server.await.unwrap();
+        let requests = recorded.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method, "GET");
+        assert_eq!(requests[0].target, "/api/v3/pet/424242");
     }
 
     #[tokio::test]

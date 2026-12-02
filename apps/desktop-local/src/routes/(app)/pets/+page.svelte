@@ -38,9 +38,12 @@ let editingStatus = $state<PetStatus>('available');
 let pendingActions = $state<Record<string, 'update' | 'delete'>>({});
 
 let errorMessage = $state<string | null>(null);
+// A failed list load stays visible until a load succeeds; other actions only clear `errorMessage`.
+let loadError = $state<string | null>(null);
 let statusMessage = $state<string | null>(null);
 
 const isSavingEdit = $derived(editingId !== null && pendingActions[editingId] === 'update');
+const shownError = $derived(errorMessage ?? loadError);
 
 function statusLabel(status: PetStatus): string {
 	switch (status) {
@@ -68,6 +71,7 @@ async function loadPets(status: PetStatus) {
 	const seq = ++loadSeq;
 	loading = true;
 	errorMessage = null;
+	loadError = null;
 	try {
 		const res = await ipcClient.listPets(status);
 		if (seq !== loadSeq) return;
@@ -77,7 +81,12 @@ async function loadPets(status: PetStatus) {
 		apiBaseUrl = res.apiBaseUrl;
 	} catch (err) {
 		if (seq !== loadSeq) return;
-		errorMessage = extractErrorMessage(err, m.error_generic());
+		// The list for this status is unknown: do not keep showing rows loaded for another status.
+		pets = [];
+		totalReceived = 0;
+		truncated = false;
+		cancelEditing();
+		loadError = extractErrorMessage(err, m.error_generic());
 	} finally {
 		if (seq === loadSeq) {
 			loading = false;
@@ -90,7 +99,7 @@ onMount(() => {
 });
 
 function handleSelectStatus(status: PetStatus) {
-	if (status === selectedStatus && !errorMessage) return;
+	if (status === selectedStatus && !shownError) return;
 	selectedStatus = status;
 	newStatus = status;
 	cancelEditing();
@@ -108,7 +117,8 @@ async function handleCreate(event: SubmitEvent) {
 	statusMessage = null;
 	try {
 		const created = await ipcClient.createPet(trimmed, newStatus);
-		if (created.status === selectedStatus) {
+		// While the list could not be loaded, do not show the new pet as if it were the whole list.
+		if (created.status === selectedStatus && !loadError) {
 			pets = [created, ...pets.filter((item) => item.id !== created.id)];
 			totalReceived += 1;
 		}
@@ -259,11 +269,11 @@ async function handleDelete(pet: PetItem) {
 			</div>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-4">
-			{#if errorMessage}
+			{#if shownError}
 				<Alert.Root variant="destructive">
 					<CircleAlertIcon class="size-4" aria-hidden="true" />
 					<Alert.Description class="flex flex-wrap items-center justify-between gap-2">
-						<span>{errorMessage}</span>
+						<span>{shownError}</span>
 						<Button
 							type="button"
 							variant="outline"
@@ -355,9 +365,11 @@ async function handleDelete(pet: PetItem) {
 					<span>{m.common_loading()}</span>
 				</div>
 			{:else if pets.length === 0}
-				<p class="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
-					{m.pets_empty()}
-				</p>
+				{#if !loadError}
+					<p class="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
+						{m.pets_empty()}
+					</p>
+				{/if}
 			{:else}
 				<ul class="divide-y divide-border rounded-lg border">
 					{#each pets as pet (pet.id)}

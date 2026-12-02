@@ -329,4 +329,5 @@ In accordance with OKF v0.3 governance[^okf-spec-v03] and the repository's exist
 [^rusqlite-crate]: `rusqlite` Crate Documentation (`bundled` SQLite feature)
 [^owasp-password-storage]: OWASP Password Storage Cheat Sheet (Argon2id)
 [^issue-226]: Issue #226: `docs(adr): author ADR-0007 for standalone local desktop architecture (desktop-local)`
+[^issue-231]: Issue #231: `feat(desktop-local): add external REST API CRUD sample (Swagger Petstore v3 via Rust reqwest)`
 [^okf-spec-v03]: Open Knowledge Format (OKF) v0.3 Specification
