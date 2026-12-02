@@ -24,6 +24,8 @@
 		"check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path src-tauri/Cargo.toml --all-targets",
 		"check:web-bundle": "bun scripts/check-web-bundle.ts",
 		"check:release-seed": "bun scripts/check-release-seed.ts",
+		"petstore:up": "docker compose up -d petstore",
+		"petstore:down": "docker compose down",
 		"lint": "biome check .",
 		"format": "biome check --write .",
 		"test:unit": "bun scripts/compile-i18n.ts && bun scripts/generate-licenses.ts && vitest run",

@@ -20,7 +20,7 @@ interface MockUser extends UserProfile {
 const DEFAULT_MOCK_EMAIL = 'demo@example.com';
 const DEFAULT_MOCK_PASSWORD = 'demo-local-password';
 const DEFAULT_MOCK_NAME = 'Demo User';
-const MOCK_PETSTORE_BASE_URL = 'https://petstore3.swagger.io/api/v3 (mock)';
+const MOCK_PETSTORE_BASE_URL = 'http://127.0.0.1:18080/api/v3 (mock)';
 const MAX_PET_NAME_LENGTH = 120;
 
 function makeError(code: AppErrorPayload['code'], message: string): AppErrorPayload {

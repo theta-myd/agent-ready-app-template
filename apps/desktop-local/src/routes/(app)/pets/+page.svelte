@@ -348,7 +348,7 @@ async function handleDelete(pet: PetItem) {
 				</Button>
 			</form>
 
-			<p class="text-xs text-muted-foreground">{m.pets_sandbox_note()}</p>
+			<p class="text-xs text-muted-foreground">{m.pets_server_note()}</p>
 
 			{#if truncated}
 				<p class="text-xs text-muted-foreground">

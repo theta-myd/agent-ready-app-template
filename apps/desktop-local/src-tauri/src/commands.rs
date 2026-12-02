@@ -353,7 +353,7 @@ pub async fn import_todos_json(
     })
 }
 
-/// Lists pets by status from the external REST API (Swagger Petstore v3 by default).
+/// Lists pets by status from the external REST API (a local Swagger Petstore v3 server by default).
 /// Requires an authenticated local session and executes asynchronously via Rust `reqwest`.
 #[tauri::command]
 pub async fn list_pets(

@@ -13,7 +13,11 @@ use uuid::Uuid;
 use crate::dto::{PetItem, PetListResponse, PetStatus};
 use crate::error::{AppError, AppResult};
 
-pub const DEFAULT_PETSTORE_API_URL: &str = "https://petstore3.swagger.io/api/v3";
+/// Default base URL: the local Swagger Petstore v3 server from `compose.yaml`
+/// (`bun run petstore:up`). The sample does not contact a third-party host unless
+/// `DESKTOP_LOCAL_PETSTORE_API_URL` points it at one, for example the public sandbox
+/// `https://petstore3.swagger.io/api/v3`.
+pub const DEFAULT_PETSTORE_API_URL: &str = "http://127.0.0.1:18080/api/v3";
 pub const PETSTORE_API_URL_ENV: &str = "DESKTOP_LOCAL_PETSTORE_API_URL";
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -307,7 +311,7 @@ fn map_reqwest_error(err: reqwest::Error) -> AppError {
     }
     if err.is_connect() {
         return AppError::external_api(
-            "Could not reach the external API. Check your network connection or API base URL.",
+            "Could not reach the external API. Check that the API server is running, your network connection, and the API base URL.",
         );
     }
     AppError::external_api(format!("External API request failed: {err}"))
@@ -628,7 +632,7 @@ impl PetApiClient for UnavailablePetApiClient {
     }
 }
 
-/// Builds the default `PetApiClient` from `DESKTOP_LOCAL_PETSTORE_API_URL` (or Swagger Petstore v3).
+/// Builds the default `PetApiClient` from `DESKTOP_LOCAL_PETSTORE_API_URL` (or the local Petstore v3 server).
 /// Never fails startup: configuration issues are deferred to `/pets` command invocations.
 pub fn build_default_pet_api_client() -> Arc<dyn PetApiClient> {
     let raw_override = std::env::var(PETSTORE_API_URL_ENV).ok();
@@ -762,7 +766,11 @@ mod tests {
 
     #[test]
     fn base_url_validation_enforces_https_or_loopback_in_release() {
-        let default_url = resolve_petstore_base_url_from(None, false).expect("default https");
+        // The default is the local sample server: valid in release builds and never a
+        // third-party host.
+        let default_url =
+            resolve_petstore_base_url_from(None, false).expect("default local server");
+        assert!(is_loopback_host(&default_url));
         assert_eq!(
             format_display_base_url(&default_url),
             DEFAULT_PETSTORE_API_URL

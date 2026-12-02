@@ -120,7 +120,7 @@ describe('Shared Rust <-> TypeScript IPC contract fixtures', () => {
 		expect(extErr.code).toBe('EXTERNAL_API');
 		expect(pet.id).toBe('10');
 		expect(petList.items).toHaveLength(1);
-		expect(petList.apiBaseUrl).toContain('petstore3.swagger.io');
+		expect(petList.apiBaseUrl).toBe('http://127.0.0.1:18080/api/v3');
 	});
 
 	it('enforces single IPC boundary via Biome noRestrictedImports', () => {

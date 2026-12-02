@@ -70,7 +70,7 @@
 		],
 		"totalReceived": 1,
 		"truncated": false,
-		"apiBaseUrl": "https://petstore3.swagger.io/api/v3"
+		"apiBaseUrl": "http://127.0.0.1:18080/api/v3"
 	},
 	"appError": {
 		"code": "INVALID_CREDENTIALS",
