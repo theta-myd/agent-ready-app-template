@@ -44,15 +44,21 @@ export class MockDesktopLocalClient implements DesktopLocalClient {
 	private petIdCounter = 200;
 	private lastExportedJson: Array<{ title: string; completed: boolean }> = [];
 
-	constructor(options: { seedDefaultUser?: boolean } = {}) {
+	/**
+	 * `signedIn` starts the session as the seeded default user (mock screens, so that a screen opens
+	 * directly by URL). It has no effect without the seeded user.
+	 */
+	constructor(options: { seedDefaultUser?: boolean; signedIn?: boolean } = {}) {
 		if (options.seedDefaultUser ?? true) {
-			this.users.push({
+			const user: MockUser = {
 				id: '00000000-0000-4000-8000-000000000001',
 				email: DEFAULT_MOCK_EMAIL,
 				displayName: DEFAULT_MOCK_NAME,
 				role: 'user',
 				password: DEFAULT_MOCK_PASSWORD
-			});
+			};
+			this.users.push(user);
+			if (options.signedIn) this.activeUserId = user.id;
 		}
 	}
 

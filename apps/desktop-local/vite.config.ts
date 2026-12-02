@@ -2,6 +2,7 @@ import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import staticAdapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
+import { loadEnv } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
 import { paraglideOptions } from './paraglide.config.js';
 
@@ -19,7 +20,27 @@ function resolveDevPort(): number {
 
 const devPort = resolveDevPort();
 
-export default defineConfig({
+/**
+ * Mock screens (`ENABLE_MOCK_SCREENS=true`, see "Mock Screens" in README.md) exist only in the dev
+ * server. `vite build` always compiles `__MOCK_SCREENS__` to `false`, whatever the environment says,
+ * so fixture states, the `/mock` index and the signed-in IPC mock are removed from the production
+ * bundle (`bun run check:web-bundle` verifies it). Vitest starts with it off; tests stub the global.
+ *
+ * The flag is read from the shell or from `.env` (package scripts do not inherit `.env`, so it is
+ * loaded here). The shell value wins.
+ */
+function resolveMockScreens(command: 'build' | 'serve', mode: string): boolean {
+	const flag = loadEnv(mode, process.cwd(), 'ENABLE_MOCK_SCREENS').ENABLE_MOCK_SCREENS;
+	const requested = flag?.trim().toLowerCase() === 'true';
+	if (requested && command === 'build') {
+		console.warn(
+			'ENABLE_MOCK_SCREENS=true is ignored by `vite build`: mock screens exist only in the dev server.'
+		);
+	}
+	return requested && command === 'serve' && !process.env.VITEST;
+}
+
+export default defineConfig(({ command, mode }) => ({
 	plugins: [
 		tailwindcss(),
 		paraglideVitePlugin(paraglideOptions),
@@ -37,6 +58,9 @@ export default defineConfig({
 			})
 		})
 	],
+	define: {
+		__MOCK_SCREENS__: JSON.stringify(resolveMockScreens(command, mode))
+	},
 	clearScreen: false,
 	server: {
 		port: devPort,
@@ -49,4 +73,4 @@ export default defineConfig({
 		outputFile: { json: 'test-reports/unit.json' },
 		includeTaskLocation: true
 	}
-});
+}));

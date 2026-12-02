@@ -1,5 +1,6 @@
 // Verifies that the production static SPA bundle under `build/` contains:
-// 1. Zero occurrences of the debug-only mock IPC transport or dev seed credentials.
+// 1. Zero occurrences of the debug-only mock IPC transport, dev seed credentials, or mock-screen
+//    code (`src/lib/mock.ts`, the `/mock` index page).
 // 2. The external CSP-safe `theme-init.js` script tag and at most one inline <script>
 //    (SvelteKit's bootstrap) in `build/index.html`.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -17,6 +18,32 @@ function readDevSeedConstants(): string[] {
 		throw new Error(`Failed to parse DEFAULT_DEV_EMAIL / DEFAULT_DEV_PASSWORD from ${devSeedPath}`);
 	}
 	return [emailMatch[1], passwordMatch[1]];
+}
+
+// Mock screens exist only in the dev server (see "Mock Screens" in README.md). Each needle is a
+// string that only mock-screen code in `source` carries, so finding it in the bundle means that this
+// code was not compiled out, and neither were the fixtures it serves. The usual cause is a page load
+// that calls `mockState` without the `__MOCK_SCREENS__` guard.
+const MOCK_SCREEN_NEEDLES: { needle: string; source: string }[] = [
+	// `mockState`: reachable whenever a load calls it unguarded.
+	{ needle: 'Unknown mock state', source: 'src/lib/mock.ts' },
+	// The attribute the root layout sets, and the parameter the IPC mock and the index page use.
+	{ needle: 'data-mock-state', source: 'src/lib/mock.ts' },
+	{ needle: 'mockSignedOut', source: 'src/lib/mock.ts' },
+	// The index page `/mock`.
+	{ needle: 'data-testid="mock-screen"', source: 'src/routes/(app)/mock/+page.svelte' }
+];
+
+/** The mock-screen needles. Throws when a needle is no longer in its source, so the check cannot go stale. */
+function readMockScreenNeedles(): string[] {
+	return MOCK_SCREEN_NEEDLES.map(({ needle, source }) => {
+		if (!readFileSync(join(appDir, source), 'utf8').includes(needle)) {
+			throw new Error(
+				`${source} no longer contains ${JSON.stringify(needle)}. Update MOCK_SCREEN_NEEDLES in scripts/check-web-bundle.ts.`
+			);
+		}
+		return needle;
+	});
 }
 
 function collectFiles(dir: string): string[] {
@@ -39,9 +66,16 @@ function main(): number {
 		return 1;
 	}
 
-	const forbidden = [...readDevSeedConstants(), 'MockDesktopLocalClient', 'mockSetup'];
+	const mockScreenNeedles = readMockScreenNeedles();
+	const forbidden = [
+		...readDevSeedConstants(),
+		'MockDesktopLocalClient',
+		'mockSetup',
+		...mockScreenNeedles
+	];
 	const files = collectFiles(buildDir);
 	let failures = 0;
+	let mockScreenFailures = 0;
 
 	for (const file of files) {
 		const bytes = readFileSync(file);
@@ -51,8 +85,15 @@ function main(): number {
 					`ERROR: production frontend bundle ${relative(appDir, file)} contains forbidden dev/mock string: ${needle}`
 				);
 				failures++;
+				if (mockScreenNeedles.includes(needle)) mockScreenFailures++;
 			}
 		}
+	}
+	if (mockScreenFailures > 0) {
+		console.error(
+			'Mock-screen code reached the production bundle. Guard every call in a page load: ' +
+				'`(__MOCK_SCREENS__ ? mockState(states, event) : undefined) ?? (await loadFromBackend())`.'
+		);
 	}
 
 	const indexPath = join(buildDir, 'index.html');

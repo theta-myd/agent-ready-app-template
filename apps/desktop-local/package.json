@@ -29,7 +29,8 @@
 		"lint": "biome check .",
 		"format": "biome check --write .",
 		"test:unit": "bun scripts/compile-i18n.ts && bun scripts/generate-licenses.ts && vitest run",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"test:mock": "E2E_MOCK_SCREENS=true playwright test"
 	},
 	"dependencies": {
 		"@tauri-apps/api": "^2.9.1",
