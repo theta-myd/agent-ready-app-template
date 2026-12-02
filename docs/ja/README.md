@@ -181,6 +181,18 @@ bun run init -- --variant=light --cloud=gcp --keep-api --yes
 - **Infra (`infra/azure/standard`):** **Azure Bicep + AVM**、ACR + Key Vault（RBAC + soft-delete + purge protection）、Log Analytics（+ 任意の Application Insights）、鍵なし GitHub Actions OIDC、Azure Consumption Budget アラート
 - **設計ドキュメント:** [azure/standard-architecture.drawio](../architecture/azure/standard-architecture.drawio) | [infra/azure/README.md](../../infra/azure/README.md) | [ADR-0006 (日本語)](./adr/0006-azure-standard-architecture.md)
 
+### 7. ローカル完結デスクトップ構成（クラウド費用 `$0`・単一ネイティブバイナリ）
+
+![Standalone Local Desktop Architecture](../architecture/desktop-local/desktop-local-architecture.drawio.svg)
+
+クラウドへ `apps/web` をホストせず、オフラインや閉域／イントラネット環境で単一ネイティブバイナリとして動かしたい業務デスクトップ向け構成：
+
+- **ランタイム (`apps/desktop-local`):** **Svelte 5 + SvelteKit 3** 静的 SPA（`@sveltejs/adapter-static`、`ssr = false`、`shadcn-svelte` `sidebar-07` / `login-03`、Paraglide EN/JA、`disableHeadScriptInjection` + `static/theme-init.js` による厳格 CSP 対応 `mode-watcher`）を同梱した単一ネイティブ **Tauri v2** バイナリ。クラウド資源不要・Sidecar 不要・リリース時ローカル HTTP ポート不要
+- **ローカル認証 & 永続化:** Argon2id（`V0x13`・`Params::DEFAULT`・PHC）＋ Rust インメモリ `AuthState`（直列化失敗回数制限、`#[cfg(debug_assertions)]` による Debug 限定シード vs リリース初回セットアップ・リリースバイナリ内シードリテラル 0 件）。差し替え可能な `UserRepository` / `TodoRepository` trait の裏側に同梱 **SQLite**（`rusqlite`・WAL・`app_local_data_dir()/app.db` と Debug 用 `dev/app.db` の分離・差集合マイグレーション＆未知バージョン起動拒否）を配置
+- **ネイティブファイルダイアログ & 外部 REST API サンプル:** 非同期 `tauri-plugin-dialog` による JSON エクスポート／インポート（`1 MiB` 読み込み上限・追記トランザクション・WebView へ `fs:` 権限なし）に加え、`/pets` CRUD サンプルを差し替え可能な `PetApiClient` trait（非同期 Rust `reqwest` + `rustls-tls-native-roots`）経由で実装。既定ではローカルのマルチアーキ Petstore コンテナ（`apps/desktop-local/compose.yaml`、`127.0.0.1:18080`、`bun run petstore:up`）に接続し、任意の HTTPS / 社内 API は `DESKTOP_LOCAL_PETSTORE_API_URL` でオプトイン可能（WebView の `connect-src` へ外部オリジンを追加しない）
+- **エージェント向けテスト容易性:** Biome で強制される単一 IPC 境界（`src/lib/ipc/client.ts`）に dev/test 用 `MockDesktopLocalClient` と Rust ↔ TypeScript 共通 JSON 契約フィクスチャを備え、Vitest・Playwright E2E・`cargo test` を完全オフラインで実行可能。現時点では `apps/desktop-local/` 直下からそのまま起動でき（`bun run dev`）、`scaffold` / `init` の `--target=desktop-local` 統合は [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228) で進めています
+- **設計ドキュメント:** [desktop-local/desktop-local-architecture.drawio](../architecture/desktop-local/desktop-local-architecture.drawio) | [apps/desktop-local/README.md](../../apps/desktop-local/README.md) | [ADR-0007 (日本語)](./adr/0007-desktop-local-architecture.md)
+
 ---
 
 ## ディレクトリ構成
@@ -189,7 +201,7 @@ bun run init -- --variant=light --cloud=gcp --keep-api --yes
 agent-ready-app-template/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/        # Bug / Feature Issue テンプレート（Issue のみ受付）
-│   ├── workflows/             # CI（Web App / Rust API / Desktop / Scripts / Terraform / AWS CDK / Azure Bicep / Gitleaks）& GCP/AWS/Azure デプロイ
+│   ├── workflows/             # CI（Web App / Rust API / Desktop / Desktop Local / Scripts / Terraform / AWS CDK / Azure Bicep / Gitleaks）& GCP/AWS/Azure デプロイ
 │   ├── CONTRIBUTING.md
 │   ├── SECURITY.md
 │   ├── dependabot.yml
@@ -200,7 +212,8 @@ agent-ready-app-template/
 │   │   ├── lambda/            # AWS Light Lambda Web Functions エントリポイント & Aurora DSQL db-job
 │   │   └── src/lib/server/    # 共通ファサード（backend.ts, auth.ts）+ light/{gcp,aws,azure}/ + standard/
 │   ├── api/                   # Rust Connect RPC + Axum + sqlx + PostgreSQL 18 RLS API（Standard）
-│   └── desktop/               # Tauri v2 デスクトップラッパー（Google OAuth / Cognito / Microsoft Entra ID + Deep Link）
+│   ├── desktop/               # Tauri v2 デスクトップラッパー（Google OAuth / Cognito / Microsoft Entra ID + Deep Link）
+│   └── desktop-local/         # クラウド非依存・単一バイナリ Tauri v2 アプリ（SvelteKit 静的 SPA + 同梱 SQLite + Argon2id + reqwest API サンプル）
 ├── infra/
 │   ├── gcp/                   # Terraform（light/ と standard/ のルートモジュール）
 │   │   ├── light/             # Scale-to-Zero Cloud Run v2 + Firestore（月額 $10 未満）
@@ -215,7 +228,7 @@ agent-ready-app-template/
 │   └── postgres/initdb.d/     # ローカル PostgreSQL 18 初期化スクリプト（`01-init.sql`: auth/app スキーマ & RLS ロール）
 ├── docs/
 │   ├── adr/                   # OKF v0.3 準拠 ADR（英語正本）
-│   ├── architecture/          # .drawio / .drawio.svg アーキテクチャ図（gcp/, aws/, azure/）
+│   ├── architecture/          # .drawio / .drawio.svg アーキテクチャ図（gcp/, aws/, azure/, desktop-local/）
 │   └── ja/                    # 主要人間向けドキュメントの日本語ミラー
 ├── proto/                     # Buf v2 Protobuf 定義（TenantService, TodoService）
 ├── scripts/

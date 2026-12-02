@@ -1,0 +1,190 @@
+<mxGraphModel adaptiveColors="auto" dx="1520" dy="880" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1520" pageHeight="880" math="0" shadow="0">
+  <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+
+    <mxCell id="title_banner" value="&lt;b style=&quot;font-size:16px;&quot;&gt;agent-ready-app-template — Standalone Local Desktop Architecture (apps/desktop-local)&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:11px;color:#475569;&quot;&gt;Target: $0 Cloud Cost | Single Native Tauri v2 Binary (Zero Sidecars / Zero Localhost Ports in Release) | Svelte 5 + SvelteKit 3 Static SPA + Bundled SQLite (rusqlite) + Argon2id Auth + Rust reqwest API Proxy&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#cbd5e1;align=left;spacingLeft=16;verticalAlign=middle;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="15" width="1460" height="58" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="user_os" value="&lt;b&gt;Desktop User &amp;amp; OS&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="95" width="215" height="236" as="geometry"/>
+    </mxCell>
+    <mxCell id="desktop_user" value="&lt;b&gt;Local User (Native Window)&lt;/b&gt;&lt;br&gt;Single-instance lock (release)&lt;br&gt;Help → Third-Party Licenses&lt;br&gt;(bundled resources/licenses.html)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="user_os">
+      <mxGeometry x="12" y="38" width="191" height="86" as="geometry"/>
+    </mxCell>
+    <mxCell id="os_browser" value="&lt;b&gt;OS Browser (External Links)&lt;/b&gt;&lt;br&gt;tauri-plugin-opener (rate-limited)&lt;br&gt;http(s) hand-off only&lt;br&gt;No remote WebView navigation" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="user_os">
+      <mxGeometry x="12" y="138" width="191" height="86" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="cicd" value="&lt;b&gt;CI &amp;amp; Quality Gates (GitHub)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;swimlaneFillColor=#ffffff;fontColor=#0f172a;" vertex="1" parent="1">
+      <mxGeometry x="30" y="355" width="215" height="240" as="geometry"/>
+    </mxCell>
+    <mxCell id="gh_actions" value="&lt;b&gt;desktop-local-ci.yml&lt;/b&gt;&lt;br&gt;Biome (noRestrictedImports)&lt;br&gt;svelte-check / Vitest / E2E&lt;br&gt;check:web-bundle (zero mock)&lt;br&gt;cargo fmt / clippy / test (offline)&lt;br&gt;cargo-about + check:release-seed" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;verticalAlign=bottom;spacingBottom=12;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="cicd">
+      <mxGeometry x="12" y="36" width="191" height="192" as="geometry"/>
+    </mxCell>
+    <mxCell id="gh_icon" value="" style="dashed=0;outlineConnect=0;html=1;align=center;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;shape=mxgraph.weblogos.github;" vertex="1" parent="cicd">
+      <mxGeometry x="86" y="48" width="42" height="42" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="dev_mock" value="&lt;b&gt;Headless Dev &amp;amp; Test Mode&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;swimlaneFillColor=#ffffff;fontColor=#92400e;" vertex="1" parent="1">
+      <mxGeometry x="30" y="618" width="215" height="202" as="geometry"/>
+    </mxCell>
+    <mxCell id="mock_card" value="&lt;b&gt;Browser / Vitest / Playwright&lt;/b&gt;&lt;br&gt;bun run dev:web (port 5174)&lt;br&gt;MockDesktopLocalClient&lt;br&gt;(DEV/test only; tree-shaken)&lt;br&gt;Shared Rust ↔ TS fixtures&lt;br&gt;(tests/contracts/ipc-fixtures.json)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f59e0b;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="dev_mock">
+      <mxGeometry x="12" y="38" width="191" height="150" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="tauri_bin" value="&lt;b&gt;Single Native Binary — Tauri v2 Desktop App (apps/desktop-local / Zero Cloud Infrastructure)&lt;/b&gt;" style="swimlane;startSize=32;rounded=1;whiteSpace=wrap;html=1;fillColor=#0f766e;strokeColor=#115e59;fontColor=#ffffff;swimlaneFillColor=#f0fdfa;" vertex="1" parent="1">
+      <mxGeometry x="315" y="95" width="845" height="725" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="webview_box" value="&lt;b&gt;WebView Trust Boundary (Bundled Local Assets Only)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f2fe;strokeColor=#0284c7;swimlaneFillColor=#ffffff;fontColor=#075985;" vertex="1" parent="tauri_bin">
+      <mxGeometry x="20" y="48" width="365" height="657" as="geometry"/>
+    </mxCell>
+    <mxCell id="spa_card" value="&lt;b&gt;Static SPA (WebviewUrl::App(&quot;index.html&quot;))&lt;/b&gt;&lt;br&gt;Svelte 5 + SvelteKit 3 (@sveltejs/adapter-static, ssr = false)&lt;br&gt;shadcn-svelte (sidebar-07 / login-03) + Paraglide (EN/JA)&lt;br&gt;mode-watcher (disableHeadScriptInjection + theme-init.js)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0f9ff;strokeColor=#0284c7;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="webview_box">
+      <mxGeometry x="14" y="40" width="337" height="96" as="geometry"/>
+    </mxCell>
+    <mxCell id="routes_card" value="&lt;b&gt;Application Screens (src/routes/)&lt;/b&gt;&lt;br&gt;• /login — Local sign-in or Release First-Time Setup&lt;br&gt;• / — Overview &amp;amp; runtime / DB / single-instance status&lt;br&gt;• /todos — Local SQLite CRUD + JSON Export/Import&lt;br&gt;• /pets — External REST API CRUD sample (status filter)&lt;br&gt;• /account — Password change | /licenses — npm notices" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;align=left;spacingLeft=12;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="webview_box">
+      <mxGeometry x="14" y="150" width="337" height="140" as="geometry"/>
+    </mxCell>
+    <mxCell id="csp_card" value="&lt;b&gt;Strict SPA CSP &amp;amp; Least-Privilege Capabilities&lt;/b&gt;&lt;br&gt;• script-src 'self' (zero 'unsafe-inline' / 'unsafe-eval')&lt;br&gt;• connect-src 'self' ipc: http(s)://ipc.localhost only&lt;br&gt;• Zero direct WebView fetch() to external hosts&lt;br&gt;• Zero fs: / dialog: / opener: / shell: / http: plugin grants&lt;br&gt;• Release guard rejects com.example.* bundle ID" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;align=left;spacingLeft=12;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="webview_box">
+      <mxGeometry x="14" y="304" width="337" height="148" as="geometry"/>
+    </mxCell>
+    <mxCell id="ipc_card" value="&lt;b&gt;Single IPC Client Boundary (src/lib/ipc/client.ts)&lt;/b&gt;&lt;br&gt;• ONLY file allowed to import @tauri-apps/api/core&lt;br&gt;  (mechanically enforced by Biome noRestrictedImports)&lt;br&gt;• Main-window ACL (capabilities/default.json)&lt;br&gt;• 4-way command sync tested in cargo test:&lt;br&gt;  commands.rs / ipc_commands.rs / default.json / client.ts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#6366f1;align=left;spacingLeft=12;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="webview_box">
+      <mxGeometry x="14" y="468" width="337" height="173" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="rust_box" value="&lt;b&gt;Rust Backend Core (src-tauri/src/)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#4f46e5;swimlaneFillColor=#ffffff;fontColor=#312e81;" vertex="1" parent="tauri_bin">
+      <mxGeometry x="450" y="48" width="375" height="657" as="geometry"/>
+    </mxCell>
+    <mxCell id="repo_card" value="&lt;b&gt;Persistence — Swappable Repository Traits&lt;/b&gt;&lt;br&gt;UserRepository &amp;amp; TodoRepository (repo.rs) → SqliteStore (db.rs)&lt;br&gt;rusqlite (bundled, WAL, FK ON) | migrations/YYYYMMDDNNNN_*.sql&lt;br&gt;Set-difference runner + unknown recorded-version startup refusal" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#059669;align=left;spacingLeft=12;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="rust_box">
+      <mxGeometry x="14" y="40" width="347" height="128" as="geometry"/>
+    </mxCell>
+    <mxCell id="auth_card" value="&lt;b&gt;Local Auth &amp;amp; In-Memory Session (auth.rs)&lt;/b&gt;&lt;br&gt;Argon2id (V0x13, Params::DEFAULT, PHC) via spawn_blocking&lt;br&gt;tauri::State&amp;lt;AuthState&amp;gt; | Serialized throttle + dummy hash&lt;br&gt;Debug #[cfg(debug_assertions)] dev_seed vs. Release Setup" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f3ff;strokeColor=#7c3aed;align=left;spacingLeft=12;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="rust_box">
+      <mxGeometry x="14" y="182" width="347" height="128" as="geometry"/>
+    </mxCell>
+    <mxCell id="dialog_card" value="&lt;b&gt;Native File Dialog JSON I/O (commands.rs / json_io.rs)&lt;/b&gt;&lt;br&gt;Async export_todos_json &amp;amp; import_todos_json (oneshot callback)&lt;br&gt;Zero main-thread blocking_* dialogs | Read::take(1 MiB + 1)&lt;br&gt;Schema validation (max 1,000 items) + append-only SQLite tx" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;align=left;spacingLeft=12;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="rust_box">
+      <mxGeometry x="14" y="324" width="347" height="128" as="geometry"/>
+    </mxCell>
+    <mxCell id="petapi_card" value="&lt;b&gt;External REST API — PetApiClient Trait (petstore.rs)&lt;/b&gt;&lt;br&gt;Async list_pets / create_pet / update_pet (GET+PUT) / delete_pet&lt;br&gt;reqwest (rustls-tls-native-roots) | AuthState required&lt;br&gt;Release: https:// or loopback http:// only | No redirects&lt;br&gt;Loopback proxy bypass | 10s timeout | 1 MiB &amp;amp; 30-item caps" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#0284c7;align=left;spacingLeft=12;verticalAlign=middle;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="rust_box">
+      <mxGeometry x="14" y="466" width="347" height="175" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="storage_box" value="&lt;b&gt;Local Datastore &amp;amp; Swap Target&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#059669;swimlaneFillColor=#ffffff;fontColor=#065f46;" vertex="1" parent="1">
+      <mxGeometry x="1230" y="95" width="260" height="255" as="geometry"/>
+    </mxCell>
+    <mxCell id="sqlite_card" value="&lt;b&gt;Bundled SQLite (app_local_data_dir)&lt;/b&gt;&lt;br&gt;Release: app.db (%LOCALAPPDATA%)&lt;br&gt;Debug: dev/app.db (isolated)&lt;br&gt;Tables: users, todos, schema_migrations" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6ee7b7;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="storage_box">
+      <mxGeometry x="12" y="38" width="236" height="96" as="geometry"/>
+    </mxCell>
+    <mxCell id="rdb_card" value="&lt;b&gt;Optional Enterprise Swap&lt;/b&gt;&lt;br&gt;Local / Intranet RDB (e.g. PostgreSQL)&lt;br&gt;Swap behind Repository traits&lt;br&gt;Zero UI or IPC command changes" style="rounded=1;dashed=1;whiteSpace=wrap;html=1;fillColor=#f5f3ff;strokeColor=#8b5cf6;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="storage_box">
+      <mxGeometry x="12" y="148" width="236" height="94" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="files_box" value="&lt;b&gt;Local OS Filesystem&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;swimlaneFillColor=#ffffff;fontColor=#92400e;" vertex="1" parent="1">
+      <mxGeometry x="1230" y="375" width="260" height="150" as="geometry"/>
+    </mxCell>
+    <mxCell id="json_files_card" value="&lt;b&gt;User-Selected JSON Backups&lt;/b&gt;&lt;br&gt;todos-export.json (schemaVersion: 1)&lt;br&gt;Chosen strictly via OS Save/Open&lt;br&gt;dialog inside Rust (no WebView fs)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#fcd34d;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="files_box">
+      <mxGeometry x="12" y="38" width="236" height="98" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="extapi_box" value="&lt;b&gt;External / Local REST API (/pets)&lt;/b&gt;" style="swimlane;startSize=28;rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#0284c7;swimlaneFillColor=#ffffff;fontColor=#075985;" vertex="1" parent="1">
+      <mxGeometry x="1230" y="550" width="260" height="270" as="geometry"/>
+    </mxCell>
+    <mxCell id="local_petstore_card" value="&lt;b&gt;Default: Local Petstore Container&lt;/b&gt;&lt;br&gt;http://127.0.0.1:18080/api/v3&lt;br&gt;compose.yaml + docker/petstore&lt;br&gt;eclipse-temurin:11-jre (amd64/arm64)&lt;br&gt;Non-root, loopback-only (petstore:up)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#38bdf8;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="extapi_box">
+      <mxGeometry x="12" y="38" width="236" height="106" as="geometry"/>
+    </mxCell>
+    <mxCell id="optin_api_card" value="&lt;b&gt;Opt-in: HTTPS / Intranet API&lt;/b&gt;&lt;br&gt;DESKTOP_LOCAL_PETSTORE_API_URL&lt;br&gt;e.g. petstore3.swagger.io or corporate&lt;br&gt;OS/enterprise CAs via rustls-native-certs" style="rounded=1;dashed=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;fontColor=#0f172a;fontSize=10.5;" vertex="1" parent="extapi_box">
+      <mxGeometry x="12" y="158" width="236" height="98" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="e_user_spa" value="UI" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#0284c7;strokeWidth=2;fontColor=#0369a1;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="desktop_user" target="spa_card">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="280" y="176"/>
+          <mxPoint x="280" y="231"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_spa_browser" value="http(s)&lt;br&gt;Link" style="edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;html=1;strokeColor=#64748b;strokeWidth=1.6;fontColor=#475569;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="routes_card" target="os_browser">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="280" y="340"/>
+          <mxPoint x="280" y="276"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_ci_bin" value="CI &amp;amp;&lt;br&gt;Guards" style="edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;html=1;strokeColor=#475569;strokeWidth=1.6;fontColor=#334155;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="cicd" target="tauri_bin">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="280" y="475"/>
+          <mxPoint x="280" y="475"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_mock_ipc" value="DEV/Test&lt;br&gt;Mock" style="edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;html=1;strokeColor=#d97706;strokeWidth=1.8;fontColor=#92400e;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dev_mock" target="ipc_card">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="280" y="719"/>
+          <mxPoint x="280" y="700"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_ipc_rust" value="Scoped&lt;br&gt;IPC&lt;br&gt;(ACL)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4f46e5;strokeWidth=2.2;fontColor=#312e81;fontSize=10;labelBackgroundColor=#f0fdfa;" edge="1" parent="tauri_bin" source="ipc_card" target="rust_box">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="418" y="602"/>
+          <mxPoint x="418" y="376"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_repo_sqlite" value="WAL&lt;br&gt;SQLite" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#059669;strokeWidth=2;fontColor=#065f46;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="repo_card" target="sqlite_card">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="1192" y="218"/>
+          <mxPoint x="1192" y="181"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_repo_rdb" value="Swap" style="edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;html=1;strokeColor=#7c3aed;strokeWidth=1.6;fontColor=#5b21b6;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="repo_card" target="rdb_card">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="1192" y="275"/>
+          <mxPoint x="1192" y="290"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_dialog_files" value="OS Dialog&lt;br&gt;(≤1 MiB)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#d97706;strokeWidth=2;fontColor=#92400e;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dialog_card" target="json_files_card">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="1192" y="531"/>
+          <mxPoint x="1192" y="462"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_pet_local" value="HTTP&lt;br&gt;(Default)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#0284c7;strokeWidth=2;fontColor=#0369a1;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="petapi_card" target="local_petstore_card">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="1192" y="655"/>
+          <mxPoint x="1192" y="641"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+
+    <mxCell id="e_pet_optin" value="HTTPS&lt;br&gt;(Opt-in)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;dashed=1;html=1;strokeColor=#475569;strokeWidth=1.6;fontColor=#334155;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="petapi_card" target="optin_api_card">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="1192" y="756"/>
+          <mxPoint x="1192" y="757"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+  </root>
+</mxGraphModel>

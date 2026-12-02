@@ -2,7 +2,7 @@
 
 # アーキテクチャ図
 
-このディレクトリ（`docs/architecture/`）にはクラウドプロバイダ別（`gcp/`・`aws/`・`azure/`）のアーキテクチャ構成図（`.drawio` / `.drawio.svg`）を格納しています。
+このディレクトリ（`docs/architecture/`）にはクラウドプロバイダ別（`gcp/`・`aws/`・`azure/`）およびローカル完結デスクトップ（`desktop-local/`）のアーキテクチャ構成図（`.drawio` / `.drawio.svg`）を格納しています。
 アーキテクチャ決定記録（ADR）の英語正本は Open Knowledge Format (OKF) v0.3 バンドルとして [../../adr/index.md](../../adr/index.md) で管理し、日本語訳を `docs/ja/adr/` に配置しています。
 GCP・AWS・Azure のアーキテクチャ設計および構成図更新に使用している MCP サーバー・エージェントスキル / プラグイン・`draw.io` CLI の導入手順は [アーキテクチャ設計・構成図作成ツール導入ガイド](./TOOLING.md) を参照してください。
 
@@ -59,3 +59,13 @@ GCP・AWS・Azure のアーキテクチャ設計および構成図更新に使�
 - **編集可能な構成図:** [azure/standard-architecture.drawio](../../architecture/azure/standard-architecture.drawio)
 - **ADR（日本語ミラー）:** [ADR-0006: Standard 構成アーキテクチャ設計（Azure）](../adr/0006-azure-standard-architecture.md)
 - **概要:** VNet 注入 **Azure Container Apps**（`japaneast` 既定、`dev` 向けに `japanwest` Burstable `Basv2` 選択肢も明記）: `web`（`apps/web` `adapter-bun` BFF、既定は外部 HTTPS、本番任意で **Application Gateway WAF_v2**）→ 組み込み Envoy 内部サービスディスカバリ（`http://api`, `$0`）→ 内部限定 `api`（`apps/api` Rust Connect RPC / Axum / `sqlx`, `external: false`）+ 手動トリガー **Container Apps Jobs**（`db-bootstrap`, `api-migrate`）、**Better Auth PostgreSQL DB セッション** + **Microsoft Entra ID（Workforce）** / Google OAuth 2.0、Private VNet 統合 **Azure Database for PostgreSQL 18 Flexible Server**（Public IP ゼロ、TLS 1.3 `sslmode=verify-full`、`SCRAM-SHA-256` + Key Vault UAMI 参照、4 層防御 & `FORCE ROW LEVEL SECURITY`、下流向け案 B パスワードレス Entra Managed Identity 構想併記）、`infra/azure/standard/` Azure Bicep + AVM。
+
+## ローカル完結デスクトップ（`desktop-local/`）
+
+### クラウド非依存・単一バイナリ構成
+
+![Standalone Local Desktop Architecture](../../architecture/desktop-local/desktop-local-architecture.drawio.svg)
+
+- **編集可能な構成図:** [desktop-local/desktop-local-architecture.drawio](../../architecture/desktop-local/desktop-local-architecture.drawio)
+- **ADR（日本語ミラー）:** [ADR-0007: ローカル完結デスクトップ構成アーキテクチャ設計](../adr/0007-desktop-local-architecture.md)
+- **概要:** クラウド費用 `$0`、単一ネイティブ **Tauri v2** バイナリ（`apps/desktop-local/`、Sidecar 不要、リリース時ローカル HTTP ポート不要）。**Svelte 5 + SvelteKit 3** 静的 SPA（`@sveltejs/adapter-static`、`shadcn-svelte` `sidebar-07` / `login-03`、Paraglide EN/JA、`disableHeadScriptInjection` + `static/theme-init.js` による厳格 CSP 対応 `mode-watcher`）を同梱し、`script-src 'self'` と外部オリジンを含めない `connect-src`、Biome で強制する単一 IPC 境界（`src/lib/ipc/client.ts` ＋ dev/test 用モック・共通 JSON 契約フィクスチャ）、Rust インメモリ `AuthState`（Argon2id ＋失敗回数制限、Debug 限定 `dev_seed` vs Release 初回セットアップ）、差し替え可能な Repository trait 配下の同梱 **SQLite**（`rusqlite`、WAL、`app_local_data_dir()/app.db` と Debug 用 `dev/app.db` の分離、差集合マイグレーション＋未知バージョン起動拒否）、非同期 `tauri-plugin-dialog` JSON 入出力（`1 MiB` 読み込み上限、WebView へ `fs:` 権限なし）、および差し替え可能な `PetApiClient`（`reqwest` `rustls-tls-native-roots`、既定は `127.0.0.1:18080` のローカルマルチアーキ Petstore コンテナ、任意で HTTPS / 社内 REST API へ切替可）を備えます。

@@ -32,3 +32,4 @@ license: MIT
 * [Standard Architecture Diagram (AWS / SVG)](../architecture/aws/standard-architecture.drawio.svg) - Editable diagram source in [aws/standard-architecture.drawio](../architecture/aws/standard-architecture.drawio).
 * [Light Architecture Diagram (Azure / SVG)](../architecture/azure/light-architecture.drawio.svg) - Editable diagram source in [azure/light-architecture.drawio](../architecture/azure/light-architecture.drawio).
 * [Standard Architecture Diagram (Azure / SVG)](../architecture/azure/standard-architecture.drawio.svg) - Editable diagram source in [azure/standard-architecture.drawio](../architecture/azure/standard-architecture.drawio).
+* [Standalone Local Desktop Architecture Diagram (SVG)](../architecture/desktop-local/desktop-local-architecture.drawio.svg) - Editable diagram source in [desktop-local/desktop-local-architecture.drawio](../architecture/desktop-local/desktop-local-architecture.drawio).

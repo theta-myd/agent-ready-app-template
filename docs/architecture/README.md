@@ -2,7 +2,7 @@
 
 # Architecture Diagrams
 
-This directory stores architecture diagrams (`.drawio` / `.drawio.svg`) organized by cloud provider (`gcp/`, `aws/`, and `azure/`).
+This directory stores architecture diagrams (`.drawio` / `.drawio.svg`) organized by cloud provider (`gcp/`, `aws/`, and `azure/`) and standalone local desktop (`desktop-local/`).
 Architecture Decision Records (ADRs) are maintained in [../adr/index.md](../adr/index.md) using the Open Knowledge Format (OKF) v0.3 bundle format.
 For the MCP servers, agent skills/plugins, and `draw.io` CLI setup used to design and update these GCP, AWS, and Azure architectures, see [Architecture Design & Diagramming Tooling](./TOOLING.md).
 
@@ -59,3 +59,13 @@ For the MCP servers, agent skills/plugins, and `draw.io` CLI setup used to desig
 - **Editable Diagram:** [azure/standard-architecture.drawio](./azure/standard-architecture.drawio)
 - **ADR (OKF v0.3):** [ADR-0006: Standard Architecture Design (Azure)](../adr/0006-azure-standard-architecture.md)
 - **Summary:** VNet-injected **Azure Container Apps** (`japaneast` default; `japanwest` Burstable `Basv2` dev cost option documented): `web` (`apps/web` `adapter-bun` BFF, external HTTPS by default or optional `prod` **Application Gateway WAF_v2**) -> built-in Envoy internal service discovery (`http://api`, `$0`) -> internal-only `api` (`apps/api` Rust Connect RPC / Axum / `sqlx`, `external: false`) + manual-trigger **Container Apps Jobs** (`db-bootstrap`, `api-migrate`), **Better Auth PostgreSQL DB sessions** + **Microsoft Entra ID (Workforce)** / Google OAuth 2.0, Private VNet-integrated **Azure Database for PostgreSQL 18 Flexible Server** (zero Public IP, TLS 1.3 `sslmode=verify-full`, `SCRAM-SHA-256` + Key Vault UAMI secret refs, 4-layer defense & `FORCE ROW LEVEL SECURITY`, plus Option B passwordless Entra Managed Identity downstream blueprint), and `infra/azure/standard/` Azure Bicep + AVM.
+
+## Standalone Local Desktop (`desktop-local/`)
+
+### Cloud-Free Single-Binary Desktop Architecture
+
+![Standalone Local Desktop Architecture](./desktop-local/desktop-local-architecture.drawio.svg)
+
+- **Editable Diagram:** [desktop-local/desktop-local-architecture.drawio](./desktop-local/desktop-local-architecture.drawio)
+- **ADR (OKF v0.3):** [ADR-0007: Standalone Local Desktop Architecture](../adr/0007-desktop-local-architecture.md)
+- **Summary:** `$0` cloud cost, single native **Tauri v2** binary (`apps/desktop-local/`, zero sidecars, zero localhost HTTP ports in release) embedding a **Svelte 5 + SvelteKit 3** static SPA (`@sveltejs/adapter-static`, `shadcn-svelte` `sidebar-07` / `login-03`, Paraglide EN/JA, CSP-safe `mode-watcher` with `disableHeadScriptInjection` + `static/theme-init.js`), strict `script-src 'self'` and external-origin-free `connect-src`, a single Biome-enforced IPC boundary (`src/lib/ipc/client.ts` with dev/test `MockDesktopLocalClient` and shared Rust ↔ TS fixtures), Rust in-memory `AuthState` (Argon2id + throttling, debug-only `dev_seed` vs. release First-Time Setup), swappable Repository traits over bundled **SQLite** (`rusqlite`, WAL, `app_local_data_dir()/app.db` isolated from debug `dev/app.db`, set-difference migrations + unknown-version refusal), async `tauri-plugin-dialog` JSON Export/Import (`1 MiB` bounded read, zero WebView `fs:` grants), and a swappable `PetApiClient` (`reqwest` `rustls-tls-native-roots`) sample targeting a local multi-arch Petstore container (`127.0.0.1:18080`, `bun run petstore:up`) by default with opt-in HTTPS / intranet REST API override.
