@@ -1,3 +1,4 @@
+import pkg from '../../../package.json';
 import type {
 	AppErrorPayload,
 	AppInfo,
@@ -229,7 +230,7 @@ export class MockDesktopLocalClient implements DesktopLocalClient {
 
 	async getAppInfo(): Promise<AppInfo> {
 		return {
-			version: '0.7.2',
+			version: pkg.version,
 			buildMode: 'mock',
 			databaseStatus: 'in-memory mock',
 			singleInstanceEnabled: false

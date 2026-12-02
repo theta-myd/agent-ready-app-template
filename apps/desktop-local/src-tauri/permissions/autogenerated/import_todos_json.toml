@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-import-todos-json"
+description = "Enables the import_todos_json command without any pre-configured scope."
+commands.allow = ["import_todos_json"]
+
+[[permission]]
+identifier = "deny-import-todos-json"
+description = "Denies the import_todos_json command without any pre-configured scope."
+commands.deny = ["import_todos_json"]

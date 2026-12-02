@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use argon2::password_hash::rand_core::OsRng;
@@ -18,8 +18,19 @@ pub const MAX_FAILED_ATTEMPTS: u32 = 5;
 pub const FAILURE_WINDOW: Duration = Duration::from_secs(60);
 pub const LOCKOUT_DURATION: Duration = Duration::from_secs(30);
 
+static DUMMY_PASSWORD_HASH: OnceLock<String> = OnceLock::new();
+
 fn argon2_instance() -> Argon2<'static> {
     Argon2::new(Algorithm::Argon2id, Version::V0x13, Params::DEFAULT)
+}
+
+/// Returns a valid Argon2id PHC dummy hash generated lazily once per process so unknown-email
+/// login attempts execute the same Argon2id verification work as wrong-password attempts.
+pub fn dummy_password_hash() -> &'static str {
+    DUMMY_PASSWORD_HASH.get_or_init(|| {
+        hash_password("dummy-timing-equalization-secret")
+            .expect("Argon2id dummy hash generation must succeed")
+    })
 }
 
 /// Hashes a password with OWASP-recommended Argon2id (`Version::V0x13`, `Params::DEFAULT`,
@@ -99,13 +110,22 @@ struct AuthInner {
 /// Rust-owned in-memory authentication session and failed-login rate limiter.
 ///
 /// The WebView never supplies a trusted `user_id`; every protected command reads the
-/// authenticated user from this state.
+/// authenticated user from this state. `verification_gate` serializes credential-verification
+/// attempts (`login` and `change_password`) across `.await` points so concurrent calls cannot
+/// bypass the `MAX_FAILED_ATTEMPTS` limit while Argon2id hashing is in flight.
 #[derive(Debug, Default)]
 pub struct AuthState {
     inner: Mutex<AuthInner>,
+    verification_gate: tokio::sync::Mutex<()>,
 }
 
 impl AuthState {
+    /// Acquires the async verification gate so `login` / `change_password` throttle checks and
+    /// failure recording execute serially without holding the sync `Mutex<AuthInner>` across `.await`.
+    pub async fn lock_verification(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.verification_gate.lock().await
+    }
+
     pub fn current_user(&self) -> AppResult<Option<UserProfile>> {
         let guard = self
             .inner
@@ -124,6 +144,16 @@ impl AuthState {
             .lock()
             .map_err(|_| AppError::internal("Auth state mutex poisoned."))?;
         guard.current_user = Some(user);
+        guard.failed_attempts.clear();
+        guard.locked_until = None;
+        Ok(())
+    }
+
+    pub fn clear_failures(&self) -> AppResult<()> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppError::internal("Auth state mutex poisoned."))?;
         guard.failed_attempts.clear();
         guard.locked_until = None;
         Ok(())
@@ -185,6 +215,11 @@ mod tests {
         );
         assert!(verify_password("correct-horse-battery-staple", &hash));
         assert!(!verify_password("wrong-password", &hash));
+
+        // Dummy hash must be a valid Argon2id PHC hash and reject arbitrary input.
+        let dummy = dummy_password_hash();
+        assert!(dummy.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"));
+        assert!(!verify_password("any-guess", dummy));
     }
 
     #[test]
@@ -208,6 +243,42 @@ mod tests {
         state
             .check_login_allowed(after_lockout)
             .expect("cooldown expired");
+    }
+
+    #[test]
+    fn concurrent_attempts_serialized_by_verification_gate_enforce_limit() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("tokio runtime");
+        let state = std::sync::Arc::new(AuthState::default());
+
+        rt.block_on(async {
+            let mut handles = Vec::new();
+            for _ in 0..(MAX_FAILED_ATTEMPTS + 3) {
+                let s = std::sync::Arc::clone(&state);
+                handles.push(tokio::spawn(async move {
+                    let _gate = s.lock_verification().await;
+                    s.check_login_allowed(Instant::now())?;
+                    tokio::task::yield_now().await;
+                    s.record_login_failure(Instant::now())?;
+                    Err::<(), AppError>(AppError::invalid_credentials())
+                }));
+            }
+
+            let mut invalid_count = 0;
+            let mut rate_limited_count = 0;
+            for handle in handles {
+                match handle.await.expect("task join").unwrap_err().code {
+                    ErrorCode::InvalidCredentials => invalid_count += 1,
+                    ErrorCode::RateLimited => rate_limited_count += 1,
+                    other => panic!("unexpected error code: {other:?}"),
+                }
+            }
+
+            assert_eq!(invalid_count, MAX_FAILED_ATTEMPTS);
+            assert_eq!(rate_limited_count, 3);
+        });
     }
 
     #[test]

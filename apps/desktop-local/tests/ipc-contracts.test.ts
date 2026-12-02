@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import type {
 	AppErrorPayload,
 	AppInfo,
+	AuthBootstrapState,
 	AuthStatusResponse,
+	ErrorCode,
 	ExportEnvelope,
 	ExportResult,
 	ImportResult,
@@ -13,11 +15,53 @@ import type {
 } from '../src/lib/ipc/types.js';
 import fixtures from './contracts/ipc-fixtures.json';
 
+const VALID_AUTH_STATES: ReadonlySet<AuthBootstrapState> = new Set([
+	'setup_required',
+	'unauthenticated',
+	'authenticated'
+]);
+
+const VALID_ERROR_CODES: ReadonlySet<ErrorCode> = new Set([
+	'UNAUTHORIZED',
+	'INVALID_CREDENTIALS',
+	'RATE_LIMITED',
+	'SETUP_ALREADY_COMPLETED',
+	'VALIDATION',
+	'NOT_FOUND',
+	'DATABASE',
+	'INCOMPATIBLE_SCHEMA',
+	'IO',
+	'INTERNAL'
+]);
+
+function assertAuthBootstrapState(value: string): AuthBootstrapState {
+	if (!VALID_AUTH_STATES.has(value as AuthBootstrapState)) {
+		throw new Error(`Unexpected AuthBootstrapState in fixture: ${value}`);
+	}
+	return value as AuthBootstrapState;
+}
+
+function assertErrorCode(value: string): ErrorCode {
+	if (!VALID_ERROR_CODES.has(value as ErrorCode)) {
+		throw new Error(`Unexpected ErrorCode in fixture: ${value}`);
+	}
+	return value as ErrorCode;
+}
+
 describe('Shared Rust <-> TypeScript IPC contract fixtures', () => {
 	it('matches AuthStatusResponse shapes', () => {
-		const setup: AuthStatusResponse = fixtures.authStatusSetupRequired as AuthStatusResponse;
-		const unauth: AuthStatusResponse = fixtures.authStatusUnauthenticated as AuthStatusResponse;
-		const auth: AuthStatusResponse = fixtures.authStatusAuthenticated as AuthStatusResponse;
+		const setup = {
+			...fixtures.authStatusSetupRequired,
+			state: assertAuthBootstrapState(fixtures.authStatusSetupRequired.state)
+		} satisfies AuthStatusResponse;
+		const unauth = {
+			...fixtures.authStatusUnauthenticated,
+			state: assertAuthBootstrapState(fixtures.authStatusUnauthenticated.state)
+		} satisfies AuthStatusResponse;
+		const auth = {
+			...fixtures.authStatusAuthenticated,
+			state: assertAuthBootstrapState(fixtures.authStatusAuthenticated.state)
+		} satisfies AuthStatusResponse;
 
 		expect(setup.state).toBe('setup_required');
 		expect(setup.user).toBeNull();
@@ -28,12 +72,15 @@ describe('Shared Rust <-> TypeScript IPC contract fixtures', () => {
 	});
 
 	it('matches TodoItem, Export/Import, AppInfo, ExportEnvelope, and AppErrorPayload shapes', () => {
-		const todo: TodoItem = fixtures.todoItem;
-		const exp: ExportResult = fixtures.exportResult;
-		const imp: ImportResult = fixtures.importResult;
-		const info: AppInfo = fixtures.appInfo;
-		const env: ExportEnvelope = fixtures.exportEnvelope;
-		const err: AppErrorPayload = fixtures.appError as AppErrorPayload;
+		const todo = fixtures.todoItem satisfies TodoItem;
+		const exp = fixtures.exportResult satisfies ExportResult;
+		const imp = fixtures.importResult satisfies ImportResult;
+		const info = fixtures.appInfo satisfies AppInfo;
+		const env = fixtures.exportEnvelope satisfies ExportEnvelope;
+		const err = {
+			...fixtures.appError,
+			code: assertErrorCode(fixtures.appError.code)
+		} satisfies AppErrorPayload;
 
 		expect(todo.userId).toBeTruthy();
 		expect(exp.exportedCount).toBe(2);

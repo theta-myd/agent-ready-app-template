@@ -34,9 +34,12 @@ export default defineConfig({
 		}
 	],
 	webServer: {
-		command: `DESKTOP_LOCAL_DEV_PORT=${PORT} bun run dev:web`,
+		command: 'bun run dev:web',
 		url: BASE_URL,
 		reuseExistingServer: !process.env.CI,
-		timeout: 30_000
+		timeout: 30_000,
+		env: {
+			DESKTOP_LOCAL_DEV_PORT: String(PORT)
+		}
 	}
 });

@@ -52,6 +52,9 @@ jobs:
       - name: Static SPA Build (adapter-static)
         run: bun run --bun build:web
 
+      - name: Verify Production Frontend Bundle (No Mock/Seed & CSP-Safe HTML)
+        run: bun run check:web-bundle
+
       - name: Verify Frontend Licenses Artifact
         run: test -s build/licenses.txt
 

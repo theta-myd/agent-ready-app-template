@@ -5,7 +5,7 @@ Cloud-free, single-binary **Tauri v2 + SvelteKit static SPA + bundled SQLite** s
 ## Overview
 
 - **Single Native Binary:** Compiles the Svelte 5 + SvelteKit 3 (`@sveltejs/adapter-static`) frontend into `build/` and embeds it directly into the Tauri v2 binary with bundled SQLite (`rusqlite` `bundled` feature) — zero cloud infrastructure, zero sidecar processes, and zero localhost HTTP ports in production.
-- **Swappable Rust Repository Layer:** Persistence is hidden behind `UserRepository` / `TodoRepository` traits (`src-tauri/src/repo.rs`), with `SqliteStore` (`src-tauri/src/db.rs`) as the default implementation storing `app.db` in `app_local_data_dir()` (`%LOCALAPPDATA%` on Windows, keeping WAL-mode SQLite off roaming profiles). Downstream enterprise apps can swap SQLite for a local or intranet RDB without changing Tauri commands or UI code.
+- **Swappable Rust Repository Layer:** Persistence is hidden behind `UserRepository` / `TodoRepository` traits (`src-tauri/src/repo.rs`), with `SqliteStore` (`src-tauri/src/db.rs`) as the default implementation storing release data at `app_local_data_dir()/app.db` (`%LOCALAPPDATA%` on Windows, keeping WAL-mode SQLite off roaming profiles) and debug data separately at `app_local_data_dir()/dev/app.db` so debug dev-seeding never writes into a release database. Downstream enterprise apps can swap SQLite for a local or intranet RDB without changing Tauri commands or UI code.
 - **Local Authentication (Argon2id):** Passwords are hashed with Argon2id (`Version::V0x13`, `Params::DEFAULT`, PHC string format) and sessions live exclusively in Rust memory (`AuthState`) with per-process failed-login throttling.
   - **Debug builds (`bun run dev`):** Conditionally compiled `dev_seed` (`#[cfg(debug_assertions)]`) auto-seeds a test account (`demo@example.com` / `demo-local-password`, overridable via `DESKTOP_LOCAL_DEV_EMAIL` / `DESKTOP_LOCAL_DEV_PASSWORD`) when `users` is empty.
   - **Release builds (`bun run build`):** The `dev_seed` module is completely excluded from compilation. When `users` is empty, the app presents a **First-Time Setup** screen so the user creates their own password. Never distribute `tauri build --debug` bundles.
@@ -48,6 +48,7 @@ bun run lint
 bun run check
 bun run test:unit
 bun run build:web
+bun run check:web-bundle
 bun run test:e2e
 bun run check:rust
 bun run licenses:check

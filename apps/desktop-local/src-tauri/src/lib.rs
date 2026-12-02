@@ -19,6 +19,7 @@ use std::time::Instant;
 use auth::AuthState;
 use commands::AppServices;
 use db::SqliteStore;
+use error::{AppError, ErrorCode};
 use navigation::{HandoffThrottle, NavigationPolicy, NewWindowPlan, Refusal};
 use repo::AppStore;
 #[cfg(target_os = "macos")]
@@ -29,6 +30,7 @@ use tauri::menu::{Menu, MenuItem, Submenu, HELP_SUBMENU_ID};
 use tauri::path::BaseDirectory;
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
@@ -138,6 +140,34 @@ fn log_refusal(refusal: Option<Refusal>, url: &Url) {
     }
 }
 
+/// Formats an actionable user-facing startup error message shown in a native error dialog
+/// before exiting cleanly (so GUI launches without a terminal never fail silently).
+pub fn format_startup_error_message(app_name: &str, err: &AppError) -> String {
+    match err.code {
+        ErrorCode::IncompatibleSchema => format!(
+            "{app_name} could not open the local database because it was created or migrated by a newer version of the application.\n\nDetails: {}\n\nInstall the newer version of {app_name} to open this database.",
+            err.message
+        ),
+        ErrorCode::Database | ErrorCode::Io => format!(
+            "{app_name} could not open or initialize its local SQLite database.\n\nDetails: {}\n\nCheck that the application data directory is writable and that the database file is not locked or corrupted.",
+            err.message
+        ),
+        _ => format!(
+            "{app_name} failed to start.\n\nDetails: {}",
+            err.message
+        ),
+    }
+}
+
+fn show_startup_error_dialog(app: &AppHandle, app_name: &str, message: &str) {
+    eprintln!("[desktop-local] {message}");
+    app.dialog()
+        .message(message)
+        .title(format!("{app_name} — Startup Error"))
+        .kind(MessageDialogKind::Error)
+        .blocking_show();
+}
+
 fn focus_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -157,7 +187,7 @@ pub fn run() {
         }));
     }
 
-    builder
+    let run_result = builder
         .plugin(tauri_plugin_dialog::init())
         // External links are routed by the Rust navigation policy below, keeping the JS click
         // script disabled.
@@ -182,9 +212,16 @@ pub fn run() {
             commands::get_app_info,
         ])
         .setup(move |app| {
+            let app_name = app
+                .config()
+                .product_name
+                .as_deref()
+                .unwrap_or("Agent Ready App Local")
+                .to_string();
+
             #[cfg(not(debug_assertions))]
             if let Err(message) = validate_app_release_identity(app.config()) {
-                eprintln!("[desktop-local] {message}");
+                show_startup_error_dialog(app.handle(), &app_name, &message);
                 return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, message).into());
             }
 
@@ -199,11 +236,32 @@ pub fn run() {
                 });
             }
 
-            let db_path = config::resolve_database_path(app.handle())?;
-            let store: Arc<dyn AppStore> = Arc::new(SqliteStore::open_file(&db_path)?);
+            let db_path = match config::resolve_database_path(app.handle()) {
+                Ok(path) => path,
+                Err(err) => {
+                    let message = format_startup_error_message(&app_name, &err);
+                    show_startup_error_dialog(app.handle(), &app_name, &message);
+                    return Err(err.into());
+                }
+            };
+            let store: Arc<dyn AppStore> = match SqliteStore::open_file(&db_path) {
+                Ok(store) => Arc::new(store),
+                Err(err) => {
+                    let message = format_startup_error_message(&app_name, &err);
+                    show_startup_error_dialog(app.handle(), &app_name, &message);
+                    return Err(err.into());
+                }
+            };
 
             #[cfg(debug_assertions)]
-            let dev_hint = dev_seed::seed_dev_user_if_empty(store.as_ref())?;
+            let dev_hint = match dev_seed::seed_dev_user_if_empty(store.as_ref()) {
+                Ok(hint) => hint,
+                Err(err) => {
+                    let message = format_startup_error_message(&app_name, &err);
+                    show_startup_error_dialog(app.handle(), &app_name, &message);
+                    return Err(err.into());
+                }
+            };
             #[cfg(not(debug_assertions))]
             let dev_hint = None;
 
@@ -229,7 +287,7 @@ pub fn run() {
 
             let main_window =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                    .title("Agent Ready App Local")
+                    .title(&app_name)
                     .inner_size(1280.0, 820.0)
                     .min_inner_size(900.0, 600.0)
                     .resizable(true)
@@ -264,8 +322,12 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .run(tauri::generate_context!());
+
+    if let Err(err) = run_result {
+        eprintln!("[desktop-local] Application exited with error: {err}");
+        std::process::exit(1);
+    }
 }
 
 #[cfg(test)]
@@ -310,9 +372,28 @@ mod tests {
                 }
             }
             assert_eq!(
+                capability.get("windows"),
+                Some(&serde_json::json!(["main"])),
+                "{} must scope permissions strictly to the main window",
+                path.display()
+            );
+            assert_eq!(
                 capability.get("permissions"),
                 Some(&serde_json::json!([
-                    "core:webview:allow-internal-toggle-devtools"
+                    "core:webview:allow-internal-toggle-devtools",
+                    "allow-auth-status",
+                    "allow-setup-initial-user",
+                    "allow-login",
+                    "allow-change-password",
+                    "allow-logout",
+                    "allow-list-todos",
+                    "allow-create-todo",
+                    "allow-toggle-todo",
+                    "allow-update-todo-title",
+                    "allow-delete-todo",
+                    "allow-export-todos-json",
+                    "allow-import-todos-json",
+                    "allow-get-app-info"
                 ])),
                 "{}",
                 path.display()
@@ -321,6 +402,24 @@ mod tests {
         }
 
         assert_eq!(identifiers, vec![serde_json::json!("default")]);
+    }
+
+    #[test]
+    fn startup_error_messages_are_actionable() {
+        let schema_msg = format_startup_error_message(
+            "My App Local",
+            &AppError::incompatible_schema("unknown version [202612990001]"),
+        );
+        assert!(schema_msg.contains("My App Local"));
+        assert!(schema_msg.contains("newer version"));
+        assert!(schema_msg.contains("202612990001"));
+
+        let db_msg = format_startup_error_message(
+            "My App Local",
+            &AppError::database("file is not a database"),
+        );
+        assert!(db_msg.contains("local SQLite database"));
+        assert!(db_msg.contains("locked or corrupted"));
     }
 
     #[test]

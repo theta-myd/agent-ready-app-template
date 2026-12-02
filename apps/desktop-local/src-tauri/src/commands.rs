@@ -90,13 +90,16 @@ pub async fn setup_initial_user(
 }
 
 /// Local password login command.
-/// Async so Argon2id verification never blocks the main thread; DB lock is dropped before hashing.
+/// Async so Argon2id verification never blocks the main thread; serialized via
+/// `auth.lock_verification()` so concurrent calls cannot bypass the failed-login limiter, and
+/// runs a dummy Argon2id verification on unknown emails to equalize response timing.
 #[tauri::command]
 pub async fn login(
     email: String,
     password: String,
     services: State<'_, AppServices>,
 ) -> AppResult<UserProfile> {
+    let _verification_gate = services.auth.lock_verification().await;
     services.auth.check_login_allowed(Instant::now())?;
 
     let trimmed_email = email.trim().to_ascii_lowercase();
@@ -111,29 +114,30 @@ pub async fn login(
         .await
         .map_err(|err| AppError::internal(format!("User lookup task failed: {err}")))??;
 
-    let Some(user) = user_opt else {
-        services.auth.record_login_failure(Instant::now())?;
-        return Err(AppError::invalid_credentials());
+    let (stored_hash, user_found) = match &user_opt {
+        Some(user) => (user.password_hash.clone(), true),
+        None => (auth::dummy_password_hash().to_string(), false),
     };
 
-    let stored_hash = user.password_hash.clone();
     let verified = tauri::async_runtime::spawn_blocking(move || {
         auth::verify_password(&password, &stored_hash)
     })
     .await
     .map_err(|err| AppError::internal(format!("Password verification task failed: {err}")))?;
 
-    if !verified {
+    if !user_found || !verified {
         services.auth.record_login_failure(Instant::now())?;
         return Err(AppError::invalid_credentials());
     }
 
+    let user = user_opt.expect("user_found guarantees user_opt is Some");
     let profile = UserProfile::from(&user);
     services.auth.set_user(profile.clone())?;
     Ok(profile)
 }
 
-/// Authenticated password change command (async for Argon2id verify + hash).
+/// Authenticated password change command (async for Argon2id verify + hash; shares the
+/// failed-attempt throttle and verification gate with `login`).
 #[tauri::command]
 pub async fn change_password(
     current_password: String,
@@ -143,6 +147,9 @@ pub async fn change_password(
     let active_user = services.auth.require_user()?;
     auth::validate_new_password(&new_password)?;
 
+    let _verification_gate = services.auth.lock_verification().await;
+    services.auth.check_login_allowed(Instant::now())?;
+
     let store = Arc::clone(&services.store);
     let user_id = active_user.id.clone();
     let record = tauri::async_runtime::spawn_blocking(move || store.find_by_id(&user_id))
@@ -151,14 +158,22 @@ pub async fn change_password(
         .ok_or_else(|| AppError::not_found("User account not found."))?;
 
     let existing_hash = record.password_hash;
-    let new_hash = tauri::async_runtime::spawn_blocking(move || {
+    let hash_result = tauri::async_runtime::spawn_blocking(move || {
         if !auth::verify_password(&current_password, &existing_hash) {
             return Err(AppError::invalid_credentials());
         }
         auth::hash_password(&new_password)
     })
     .await
-    .map_err(|err| AppError::internal(format!("Password update task failed: {err}")))??;
+    .map_err(|err| AppError::internal(format!("Password update task failed: {err}")))?;
+
+    let new_hash = match hash_result {
+        Ok(hash) => hash,
+        Err(err) => {
+            services.auth.record_login_failure(Instant::now())?;
+            return Err(err);
+        }
+    };
 
     let store = Arc::clone(&services.store);
     let user_id = active_user.id;
@@ -166,6 +181,7 @@ pub async fn change_password(
         .await
         .map_err(|err| AppError::internal(format!("Database update task failed: {err}")))??;
 
+    services.auth.clear_failures()?;
     Ok(())
 }
 

@@ -1,7 +1,22 @@
 {
 	"$schema": "../gen/schemas/desktop-schema.json",
 	"identifier": "default",
-	"description": "Local-only capability for the standalone desktop app. Grants no remote origin, filesystem, dialog, opener, or shell plugin access to the WebView.",
+	"description": "Local-only capability scoped strictly to the main window. Grants explicit app commands and devtools toggle only; grants no remote origin, filesystem, dialog, opener, or shell plugin access to the WebView.",
 	"windows": ["main"],
-	"permissions": ["core:webview:allow-internal-toggle-devtools"]
+	"permissions": [
+		"core:webview:allow-internal-toggle-devtools",
+		"allow-auth-status",
+		"allow-setup-initial-user",
+		"allow-login",
+		"allow-change-password",
+		"allow-logout",
+		"allow-list-todos",
+		"allow-create-todo",
+		"allow-toggle-todo",
+		"allow-update-todo-title",
+		"allow-delete-todo",
+		"allow-export-todos-json",
+		"allow-import-todos-json",
+		"allow-get-app-info"
+	]
 }
