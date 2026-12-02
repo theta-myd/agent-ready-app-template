@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
+Publishes a slim, checksummed **scaffold source archive** (`agent-ready-app-template-vX.Y.Z-scaffold-source.tar.gz` + `.sha256`) as GitHub Release assets via a dedicated `Release Assets` workflow so downstream tooling can pin a template version by checksum, vendor it, and scaffold offline without GitHub access ([#249](https://github.com/theta-mynd/agent-ready-app-template/issues/249), [#250](https://github.com/theta-mynd/agent-ready-app-template/pull/250)).
+
 ### Added
 
-- **Scaffold Source Release Asset (`scripts/pack-scaffold-source.ts`, `.github/workflows/release-assets.yml`, [#249](https://github.com/theta-mynd/agent-ready-app-template/issues/249)):**
+- **Scaffold Source Release Asset (`scripts/pack-scaffold-source.ts`, `.github/workflows/release-assets.yml`, [#249](https://github.com/theta-mynd/agent-ready-app-template/issues/249), [#250](https://github.com/theta-mynd/agent-ready-app-template/pull/250)):**
   - Added `bun run pack:scaffold-source`, which builds `agent-ready-app-template-vX.Y.Z-scaffold-source.tar.gz` and a `sha256sum`-format `.sha256` file from the committed tree (`git archive`, so untracked and ignored files never leak in), leaving out the paths in the single `SCAFFOLD_SOURCE_EXCLUSIONS` list (today the rendered `docs/architecture/**/*.svg` diagrams, about 16 MB uncompressed; the `.drawio` sources and `LICENSE` stay) and printing them on every run. For `v0.9.0` the archive would be about 3.2 MB instead of about 14.6 MB for the full source archive.
   - Added the `Release Assets` workflow, which runs on `release: published` (and `workflow_dispatch` with a `tag` input plus opt-in `overwrite=true` to replace existing assets), checks out the tag, verifies the archive, and uploads both files with `gh release upload` using a job-scoped `contents: write` permission and SHA-pinned actions; updated `scripts/init.ts` to prune `.github/workflows/release-assets.yml` in initialized repositories.
   - Added `bun run test:scaffold-source` (`scripts/pack-scaffold-source.test.ts`, run in `Scripts CI`), which extracts the archive and checks that every target (`web` Light/Standard on GCP/AWS/Azure, `desktop`, `both`, `desktop-local`) scaffolds the same files from it as from a checkout, that `--with-docs` differs only by the excluded files, and that the extracted `scripts/scaffold.ts` runs as a CLI.
@@ -325,7 +329,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.1...v0.7.2
