@@ -34,7 +34,7 @@ export default defineConfig({
 		}
 	],
 	webServer: {
-		command: 'bun run dev:web',
+		command: 'bun run dev:web -- --bypass-lock',
 		url: BASE_URL,
 		reuseExistingServer: !process.env.CI,
 		timeout: 30_000,

@@ -9,6 +9,7 @@ import { Button } from '#lib/components/ui/button/index.js';
 import * as Card from '#lib/components/ui/card/index.js';
 import { Field, FieldGroup, FieldLabel } from '#lib/components/ui/field/index.js';
 import { Input } from '#lib/components/ui/input/index.js';
+import { Spinner } from '#lib/components/ui/spinner/index.js';
 import { ipcClient } from '#lib/ipc/client.js';
 import { extractErrorMessage } from '#lib/ipc/types.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -135,7 +136,12 @@ async function handleChangePassword(event: SubmitEvent) {
 
 					<div>
 						<Button type="submit" disabled={saving}>
-							{saving ? m.common_saving() : m.account_password_submit()}
+							{#if saving}
+								<Spinner data-icon="inline-start" />
+								{m.common_saving()}
+							{:else}
+								{m.account_password_submit()}
+							{/if}
 						</Button>
 					</div>
 				</FieldGroup>

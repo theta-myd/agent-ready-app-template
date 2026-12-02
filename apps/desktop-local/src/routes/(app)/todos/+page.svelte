@@ -13,9 +13,11 @@ import { Badge } from '#lib/components/ui/badge/index.js';
 import { Button } from '#lib/components/ui/button/index.js';
 import * as Card from '#lib/components/ui/card/index.js';
 import { Input } from '#lib/components/ui/input/index.js';
+import { Spinner } from '#lib/components/ui/spinner/index.js';
 import { ipcClient } from '#lib/ipc/client.js';
 import { extractErrorMessage, type TodoItem } from '#lib/ipc/types.js';
 import { m } from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 
 let todos = $state<TodoItem[]>([]);
 let loading = $state(true);
@@ -24,11 +26,23 @@ let creating = $state(false);
 let busyIo = $state<'export' | 'import' | null>(null);
 let editingId = $state<string | null>(null);
 let editingTitle = $state('');
-let pendingRow = $state<Record<string, boolean>>({});
+let pendingActions = $state<Record<string, 'toggle' | 'update' | 'delete'>>({});
 let errorMessage = $state<string | null>(null);
 let statusMessage = $state<string | null>(null);
 
 const completedCount = $derived(todos.filter((t) => t.completed).length);
+const isSavingEdit = $derived(editingId !== null && pendingActions[editingId] === 'update');
+
+function formatUpdatedAt(value: string): string {
+	const parsed = new Date(value);
+	if (Number.isNaN(parsed.getTime())) {
+		return value;
+	}
+	return new Intl.DateTimeFormat(getLocale(), {
+		dateStyle: 'medium',
+		timeStyle: 'short'
+	}).format(parsed);
+}
 
 async function reloadTodos() {
 	loading = true;
@@ -66,8 +80,8 @@ async function handleCreate(event: SubmitEvent) {
 }
 
 async function handleToggle(todo: TodoItem) {
-	if (pendingRow[todo.id]) return;
-	pendingRow[todo.id] = true;
+	if (pendingActions[todo.id]) return;
+	pendingActions[todo.id] = 'toggle';
 	errorMessage = null;
 	try {
 		const updated = await ipcClient.toggleTodo(todo.id, !todo.completed);
@@ -75,11 +89,12 @@ async function handleToggle(todo: TodoItem) {
 	} catch (err) {
 		errorMessage = extractErrorMessage(err, m.error_generic());
 	} finally {
-		delete pendingRow[todo.id];
+		delete pendingActions[todo.id];
 	}
 }
 
 function startEditing(todo: TodoItem) {
+	if (isSavingEdit || pendingActions[todo.id]) return;
 	editingId = todo.id;
 	editingTitle = todo.title;
 	errorMessage = null;
@@ -92,8 +107,8 @@ function cancelEditing() {
 
 async function handleUpdate(event: SubmitEvent, todoId: string) {
 	event.preventDefault();
-	if (pendingRow[todoId]) return;
-	pendingRow[todoId] = true;
+	if (pendingActions[todoId]) return;
+	pendingActions[todoId] = 'update';
 	errorMessage = null;
 	try {
 		const updated = await ipcClient.updateTodoTitle(todoId, editingTitle);
@@ -102,13 +117,13 @@ async function handleUpdate(event: SubmitEvent, todoId: string) {
 	} catch (err) {
 		errorMessage = extractErrorMessage(err, m.error_generic());
 	} finally {
-		delete pendingRow[todoId];
+		delete pendingActions[todoId];
 	}
 }
 
 async function handleDelete(todoId: string) {
-	if (pendingRow[todoId]) return;
-	pendingRow[todoId] = true;
+	if (pendingActions[todoId]) return;
+	pendingActions[todoId] = 'delete';
 	errorMessage = null;
 	try {
 		await ipcClient.deleteTodo(todoId);
@@ -117,7 +132,7 @@ async function handleDelete(todoId: string) {
 	} catch (err) {
 		errorMessage = extractErrorMessage(err, m.error_generic());
 	} finally {
-		delete pendingRow[todoId];
+		delete pendingActions[todoId];
 	}
 }
 
@@ -166,6 +181,44 @@ async function handleImport() {
 	<title>{m.todos_page_title({ appName: m.app_name() })}</title>
 </svelte:head>
 
+{#snippet stableSubmitLabel(
+	pending: boolean,
+	idleText: string,
+	pendingText: string,
+	gapClass: string,
+	iconSizeClass: string,
+	IdleIcon: typeof PlusIcon
+)}
+	<span class="inline-grid place-items-center">
+		<span
+			class={[
+				'col-start-1 row-start-1 inline-flex items-center justify-center',
+				gapClass,
+				pending && 'invisible'
+			]}
+			aria-hidden={pending ? 'true' : undefined}
+		>
+			<IdleIcon class={iconSizeClass} aria-hidden="true" />
+			<span>{idleText}</span>
+		</span>
+		<span
+			class={[
+				'col-start-1 row-start-1 inline-flex items-center justify-center',
+				gapClass,
+				!pending && 'invisible'
+			]}
+			aria-hidden={!pending ? 'true' : undefined}
+		>
+			{#if pending}
+				<Spinner class={iconSizeClass} />
+			{:else}
+				<span class={['shrink-0', iconSizeClass]} aria-hidden="true"></span>
+			{/if}
+			<span>{pendingText}</span>
+		</span>
+	</span>
+{/snippet}
+
 <div class="flex flex-col gap-4">
 	<Card.Root>
 		<Card.Header>
@@ -188,8 +241,14 @@ async function handleImport() {
 						disabled={busyIo !== null}
 						onclick={handleExport}
 					>
-						<DownloadIcon class="me-1.5 size-4" aria-hidden="true" />
-						{m.todos_export_button()}
+						{@render stableSubmitLabel(
+							busyIo === 'export',
+							m.todos_export_button(),
+							m.todos_exporting(),
+							'gap-1.5',
+							'size-4',
+							DownloadIcon
+						)}
 					</Button>
 					<Button
 						type="button"
@@ -198,8 +257,14 @@ async function handleImport() {
 						disabled={busyIo !== null}
 						onclick={handleImport}
 					>
-						<UploadIcon class="me-1.5 size-4" aria-hidden="true" />
-						{m.todos_import_button()}
+						{@render stableSubmitLabel(
+							busyIo === 'import',
+							m.todos_import_button(),
+							m.todos_importing(),
+							'gap-1.5',
+							'size-4',
+							UploadIcon
+						)}
 					</Button>
 				</div>
 			</div>
@@ -223,84 +288,128 @@ async function handleImport() {
 					name="title"
 					placeholder={m.todos_placeholder()}
 					maxlength={200}
+					disabled={creating}
 					required
 					bind:value={newTitle}
 				/>
 				<Button type="submit" disabled={creating || !newTitle.trim()}>
-					<PlusIcon class="me-1.5 size-4" aria-hidden="true" />
-					{m.todos_add_button()}
+					{@render stableSubmitLabel(
+						creating,
+						m.todos_add_button(),
+						m.todos_adding(),
+						'gap-1.5',
+						'size-4',
+						PlusIcon
+					)}
 				</Button>
 			</form>
 
 			<p class="text-xs text-muted-foreground">{m.todos_import_note()}</p>
 
 			{#if loading}
-				<p class="py-6 text-center text-sm text-muted-foreground">{m.common_loading()}</p>
+				<div class="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
+					<Spinner />
+					<span>{m.common_loading()}</span>
+				</div>
 			{:else if todos.length === 0}
 				<p class="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
 					{m.todos_empty()}
 				</p>
 			{:else}
-				<ul class="divide-y rounded-lg border">
+				<ul class="divide-y divide-border rounded-lg border">
 					{#each todos as todo (todo.id)}
-						<li class="flex items-center gap-3 px-3 py-2.5">
-							<button
-								type="button"
-								class="flex size-5 shrink-0 items-center justify-center rounded border transition-colors {todo.completed
-									? 'border-primary bg-primary text-primary-foreground'
-									: 'border-input bg-background'}"
-								aria-label={m.todos_toggle_aria({ title: todo.title })}
-								aria-pressed={todo.completed}
-								disabled={Boolean(pendingRow[todo.id])}
-								onclick={() => handleToggle(todo)}
-							>
-								{#if todo.completed}
-									<CheckIcon class="size-3.5" aria-hidden="true" />
-								{/if}
-							</button>
-
+						{@const rowPending = pendingActions[todo.id]}
+						<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
 							{#if editingId === todo.id}
 								<form
 									onsubmit={(e) => handleUpdate(e, todo.id)}
 									class="flex flex-1 items-center gap-2"
 								>
-									<Input maxlength={200} required bind:value={editingTitle} />
-									<Button type="submit" size="sm" disabled={Boolean(pendingRow[todo.id])}>
-										{m.common_save()}
+									<Input
+										maxlength={200}
+										disabled={rowPending === 'update'}
+										required
+										bind:value={editingTitle}
+									/>
+									<Button type="submit" size="sm" disabled={rowPending === 'update'}>
+										{@render stableSubmitLabel(
+											rowPending === 'update',
+											m.common_save(),
+											m.common_saving(),
+											'gap-1',
+											'size-3.5',
+											CheckIcon
+										)}
 									</Button>
-									<Button type="button" variant="ghost" size="icon-sm" onclick={cancelEditing}>
-										<XIcon class="size-4" aria-hidden="true" />
-										<span class="sr-only">{m.common_cancel()}</span>
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										disabled={rowPending === 'update'}
+										onclick={cancelEditing}
+									>
+										<XIcon data-icon="inline-start" aria-hidden="true" />
+										{m.common_cancel()}
 									</Button>
 								</form>
 							{:else}
-								<span
-									class="flex-1 text-sm {todo.completed
-										? 'text-muted-foreground line-through'
-										: ''}"
-								>
-									{todo.title}
-								</span>
+								<div class="flex min-w-0 flex-1 items-center gap-3">
+									<Button
+										type="button"
+										variant={todo.completed ? 'secondary' : 'outline'}
+										size="icon-sm"
+										disabled={Boolean(rowPending)}
+										aria-label={m.todos_toggle_aria({ title: todo.title })}
+										aria-pressed={todo.completed}
+										onclick={() => handleToggle(todo)}
+									>
+										{#if rowPending === 'toggle'}
+											<Spinner />
+										{:else if todo.completed}
+											<CheckIcon aria-hidden="true" />
+										{/if}
+									</Button>
+									<div class="min-w-0 flex-1">
+										<p
+											class={[
+												'truncate text-sm font-medium',
+												todo.completed && 'text-muted-foreground line-through'
+											]}
+										>
+											{todo.title}
+										</p>
+										{#if todo.updatedAt}
+											<p class="text-xs text-muted-foreground">
+												{m.todos_updated_at({ timestamp: formatUpdatedAt(todo.updatedAt) })}
+											</p>
+										{/if}
+									</div>
+								</div>
 								<div class="flex items-center gap-1">
 									<Button
 										type="button"
 										variant="ghost"
 										size="icon-sm"
 										aria-label={m.todos_edit_aria({ title: todo.title })}
-										disabled={Boolean(pendingRow[todo.id])}
+										disabled={Boolean(rowPending) || isSavingEdit}
 										onclick={() => startEditing(todo)}
 									>
-										<PencilIcon class="size-4" aria-hidden="true" />
+										<PencilIcon aria-hidden="true" />
 									</Button>
 									<Button
 										type="button"
 										variant="ghost"
 										size="icon-sm"
 										aria-label={m.todos_delete_aria({ title: todo.title })}
-										disabled={Boolean(pendingRow[todo.id])}
+										disabled={Boolean(rowPending)}
+										class="text-destructive hover:text-destructive"
 										onclick={() => handleDelete(todo.id)}
 									>
-										<Trash2Icon class="size-4" aria-hidden="true" />
+										{#if rowPending === 'delete'}
+											<Spinner />
+										{:else}
+											<Trash2Icon aria-hidden="true" />
+										{/if}
 									</Button>
 								</div>
 							{/if}
