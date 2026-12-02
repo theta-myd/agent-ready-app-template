@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { MockDesktopLocalClient } from '../src/lib/ipc/mock-store.js';
+
+describe('MockDesktopLocalClient', () => {
+	it('supports First-Time Setup when unseeded and rejects a second setup', async () => {
+		const client = new MockDesktopLocalClient({ seedDefaultUser: false });
+		expect((await client.authStatus()).state).toBe('setup_required');
+
+		const user = await client.setupInitialUser('admin@acme.test', 'Admin User', 'strong-pass-123');
+		expect(user.email).toBe('admin@acme.test');
+		expect((await client.authStatus()).state).toBe('authenticated');
+
+		await expect(
+			client.setupInitialUser('second@acme.test', 'Second', 'strong-pass-456')
+		).rejects.toMatchObject({ code: 'SETUP_ALREADY_COMPLETED' });
+	});
+
+	it('enforces authentication, password change, Todo CRUD, and append-only import', async () => {
+		const client = new MockDesktopLocalClient({ seedDefaultUser: true });
+		await expect(client.listTodos()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+
+		const status = await client.authStatus();
+		expect(status.state).toBe('unauthenticated');
+		if (!status.devHint) {
+			throw new Error('Expected seeded devHint');
+		}
+		expect(status.devHint.email).toBe('demo@example.com');
+
+		await client.login(status.devHint.email, status.devHint.password);
+
+		const created = await client.createTodo('Write unit tests');
+		expect(created.completed).toBe(false);
+
+		const toggled = await client.toggleTodo(created.id, true);
+		expect(toggled.completed).toBe(true);
+
+		const renamed = await client.updateTodoTitle(created.id, 'Ship ADR-0007');
+		expect(renamed.title).toBe('Ship ADR-0007');
+
+		const exported = await client.exportTodosJson();
+		expect(exported.exportedCount).toBe(1);
+		expect(exported.cancelled).toBe(false);
+
+		const imported = await client.importTodosJson();
+		expect(imported.importedCount).toBe(1);
+		expect((await client.listTodos()).length).toBe(2);
+
+		await client.deleteTodo(created.id);
+		expect((await client.listTodos()).length).toBe(1);
+
+		await client.changePassword('demo-local-password', 'new-secure-password');
+		await client.logout();
+
+		await expect(client.login('demo@example.com', 'demo-local-password')).rejects.toMatchObject({
+			code: 'INVALID_CREDENTIALS'
+		});
+		const relogged = await client.login('demo@example.com', 'new-secure-password');
+		expect(relogged.email).toBe('demo@example.com');
+	});
+});
