@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-02
+
+Adds browser-only **Mock Screens** (screen-state fixture previews, `/mock` index, `bun run test:mock` screenshot automation, and production bundle verification) to `apps/desktop-local/` ([#243](https://github.com/theta-mynd/agent-ready-app-template/issues/243), [#244](https://github.com/theta-mynd/agent-ready-app-template/pull/244)), embeds Light/Dark theme-adaptive sample web UI screenshots in `README.md` and `docs/ja/README.md` ([#245](https://github.com/theta-mynd/agent-ready-app-template/issues/245), [#246](https://github.com/theta-mynd/agent-ready-app-template/pull/246)), and upgrades `rusqlite`, `better-auth`, and `@tauri-apps/cli`.
+
+### Added
+
+- **Standalone Local Desktop Mock Screens (`apps/desktop-local/`, `.github/workflows/desktop-local-ci.yml`, [#243](https://github.com/theta-mynd/agent-ready-app-template/issues/243), [#244](https://github.com/theta-mynd/agent-ready-app-template/pull/244)):**
+  - Added browser-only screen-state previews behind `ENABLE_MOCK_SCREENS=true` (compiled into `__MOCK_SCREENS__` in `vite.config.ts`, always `false` in `vite build`, and disabled inside the native Tauri runtime via `!isTauriRuntime()` in `src/lib/ipc/runtime.ts`), mirroring `apps/web`'s manifest and `?state=<id>` workflow without a server.
+  - Added `src/lib/mock.ts` (`mockEnabled`, `mockState`, `mockServedState`, `mockStateUrl`, `mockIndex`), the `/mock` index page (`src/routes/(app)/mock/` with EN/JA Paraglide messages), `data-mock-state` root attribute tracking, and automatic signed-in / `?mockSignedOut=1` session bootstrap in `MockDesktopLocalClient`.
+  - Added `isAppError` (`src/lib/ipc/types.ts`) and `withAuthRedirect` (`src/lib/ipc/load.ts`) so universal `+page.ts` IPC loaders convert `UNAUTHORIZED` errors into `redirect(307, '/login')` while keeping the `__MOCK_SCREENS__` call-site guard intact for production tree-shaking.
+  - Added `bun run test:mock` (`e2e/mock-screens.spec.ts` on `DESKTOP_LOCAL_E2E_MOCK_PORT`, default `4176`) capturing every screen × state at the main window's minimum and default inner sizes, extended `scripts/check-web-bundle.ts` to verify zero mock-screen code reaches production builds, added unit tests (`tests/mock.test.ts`, `tests/load.test.ts`), updated `README.md` / `AGENTS.md` / `.env.example`, and added `bun run test:mock` to `Desktop Local CI`.
+- **Sample Web UI Screenshots in README (`docs/screenshots/`, `README.md`, `docs/ja/README.md`, [#245](https://github.com/theta-mynd/agent-ready-app-template/issues/245), [#246](https://github.com/theta-mynd/agent-ready-app-template/pull/246)):**
+  - Added Light and Dark Retina screenshots of the `apps/web` Overview (`/`) and multi-provider OAuth Login (`/login`) screens using GitHub theme-adaptive `<picture>` tags in both `README.md` and `docs/ja/README.md`, with official documentation links for `shadcn-svelte`, `mode-watcher`, and Paraglide JS.
+
+### Changed
+
+- **Dependency Updates (`apps/desktop-local/`, `apps/desktop/`, `apps/web/`):**
+  - Bumped `rusqlite` from `0.32.1` to `0.43.0` in `apps/desktop-local/src-tauri` ([#239](https://github.com/theta-mynd/agent-ready-app-template/pull/239)).
+  - Bumped `@tauri-apps/cli` from `2.12.6` to `2.13.0` in `apps/desktop` ([#238](https://github.com/theta-mynd/agent-ready-app-template/pull/238)).
+  - Bumped `better-auth` from `1.7.28` to `1.7.29` in `apps/web` ([#240](https://github.com/theta-mynd/agent-ready-app-template/pull/240)).
+
 ## [0.8.0] - 2026-12-02
 
 Introduces the cloud-free **Standalone Local Desktop (`desktop-local`)** architecture — a single native **Tauri v2** binary embedding a **Svelte 5 + SvelteKit 3** static SPA (`@sveltejs/adapter-static`), bundled **SQLite** (`rusqlite`), **Argon2id** local authentication, native file dialog JSON Export/Import, an external REST API CRUD sample (`/pets` via async Rust `reqwest` + local multi-arch Petstore container), editable architecture diagrams, app-scoped AI agent rules, and full `--target=desktop-local` CLI integration across `scaffold`, `init`, Dependabot, and `Desktop Local CI` ([#226](https://github.com/theta-mynd/agent-ready-app-template/issues/226), [#227](https://github.com/theta-mynd/agent-ready-app-template/issues/227), [#228](https://github.com/theta-mynd/agent-ready-app-template/issues/228), [#231](https://github.com/theta-mynd/agent-ready-app-template/issues/231), [#233](https://github.com/theta-mynd/agent-ready-app-template/issues/233), [#234](https://github.com/theta-mynd/agent-ready-app-template/issues/234)).
@@ -296,7 +317,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.0...v0.7.1
