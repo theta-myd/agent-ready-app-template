@@ -1,0 +1,29 @@
+# Local development service for apps/desktop-local.
+#
+# The `/pets` external REST API sample talks to this Swagger Petstore v3 server by default
+# (http://127.0.0.1:18080/api/v3). Nothing else in the app needs Docker.
+#
+# macOS / Linux (Docker Compose), from apps/desktop-local/:
+#   bun run petstore:up      # docker compose up -d petstore
+#   bun run petstore:down    # docker compose down
+#
+# Windows (WSL Containers / `wslc` — standalone `run` until compose support lands):
+#   wslc run -d --rm --name petstore -p 18080:8080 swaggerapi/petstore3:unstable
+#   (On Windows ARM64, build ./docker/petstore first for native arm64 execution.)
+#
+# Host port: DESKTOP_LOCAL_PETSTORE_PORT (default 18080; put it in apps/desktop-local/.env or
+# the shell). When you change it, point the app at the same port with
+# DESKTOP_LOCAL_PETSTORE_API_URL=http://127.0.0.1:<port>/api/v3.
+#
+# Data is kept in memory and starts from the server's seed pets on every container start.
+#
+# Builds a native multi-arch image (`linux/amd64` and `linux/arm64`) from
+# `./docker/petstore/Dockerfile` by copying the pure-Java Petstore WAR/JAR artifacts out of
+# the digest-pinned `swaggerapi/petstore3` image onto a digest-pinned `eclipse-temurin:11-jre`
+# runtime (non-root, loopback-only port binding).
+
+services:
+  petstore:
+    build: ./docker/petstore
+    ports:
+      - "127.0.0.1:${DESKTOP_LOCAL_PETSTORE_PORT:-18080}:8080"

@@ -9,17 +9,19 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 
 use crate::auth::{self, AuthState};
 use crate::dto::{
-    AppInfo, AuthBootstrapState, AuthStatusResponse, DevHint, ExportResult, ImportResult, TodoItem,
-    UserProfile,
+    AppInfo, AuthBootstrapState, AuthStatusResponse, DevHint, ExportResult, ImportResult, PetItem,
+    PetListResponse, PetStatus, TodoItem, UserProfile,
 };
 use crate::error::{AppError, AppResult};
 use crate::json_io;
+use crate::petstore::{self, PetApiClient};
 use crate::repo::{AppStore, NewUser};
 
 /// Shared application services held in Tauri state.
 pub struct AppServices {
     pub store: Arc<dyn AppStore>,
     pub auth: Arc<AuthState>,
+    pub pet_api: Arc<dyn PetApiClient>,
     pub dev_hint: Option<DevHint>,
     pub single_instance_enabled: bool,
 }
@@ -349,6 +351,55 @@ pub async fn import_todos_json(
         imported_count,
         cancelled: false,
     })
+}
+
+/// Lists pets by status from the external REST API (a local Swagger Petstore v3 server by default).
+/// Requires an authenticated local session and executes asynchronously via Rust `reqwest`.
+#[tauri::command]
+pub async fn list_pets(
+    status: PetStatus,
+    services: State<'_, AppServices>,
+) -> AppResult<PetListResponse> {
+    let _user = services.auth.require_user()?;
+    let client = Arc::clone(&services.pet_api);
+    client.list_pets(status).await
+}
+
+/// Creates a pet on the external REST API (`POST /pet`).
+#[tauri::command]
+pub async fn create_pet(
+    name: String,
+    status: PetStatus,
+    services: State<'_, AppServices>,
+) -> AppResult<PetItem> {
+    let _user = services.auth.require_user()?;
+    let clean_name = petstore::validate_pet_name(&name)?;
+    let client = Arc::clone(&services.pet_api);
+    client.create_pet(&clean_name, status).await
+}
+
+/// Updates an existing pet on the external REST API (`PUT /pet`).
+#[tauri::command]
+pub async fn update_pet(
+    id: String,
+    name: String,
+    status: PetStatus,
+    services: State<'_, AppServices>,
+) -> AppResult<PetItem> {
+    let _user = services.auth.require_user()?;
+    let parsed_id = petstore::parse_pet_id(&id)?;
+    let clean_name = petstore::validate_pet_name(&name)?;
+    let client = Arc::clone(&services.pet_api);
+    client.update_pet(parsed_id, &clean_name, status).await
+}
+
+/// Deletes a pet on the external REST API (`DELETE /pet/{petId}`).
+#[tauri::command]
+pub async fn delete_pet(id: String, services: State<'_, AppServices>) -> AppResult<()> {
+    let _user = services.auth.require_user()?;
+    let parsed_id = petstore::parse_pet_id(&id)?;
+    let client = Arc::clone(&services.pet_api);
+    client.delete_pet(parsed_id).await
 }
 
 #[tauri::command]

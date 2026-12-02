@@ -11,6 +11,9 @@ import type {
 	ExportEnvelope,
 	ExportResult,
 	ImportResult,
+	PetItem,
+	PetListResponse,
+	PetStatus,
 	TodoItem
 } from '../src/lib/ipc/types.js';
 import fixtures from './contracts/ipc-fixtures.json';
@@ -20,6 +23,8 @@ const VALID_AUTH_STATES: ReadonlySet<AuthBootstrapState> = new Set([
 	'unauthenticated',
 	'authenticated'
 ]);
+
+const VALID_PET_STATUSES: ReadonlySet<PetStatus> = new Set(['available', 'pending', 'sold']);
 
 const VALID_ERROR_CODES: ReadonlySet<ErrorCode> = new Set([
 	'UNAUTHORIZED',
@@ -31,6 +36,7 @@ const VALID_ERROR_CODES: ReadonlySet<ErrorCode> = new Set([
 	'DATABASE',
 	'INCOMPATIBLE_SCHEMA',
 	'IO',
+	'EXTERNAL_API',
 	'INTERNAL'
 ]);
 
@@ -39,6 +45,13 @@ function assertAuthBootstrapState(value: string): AuthBootstrapState {
 		throw new Error(`Unexpected AuthBootstrapState in fixture: ${value}`);
 	}
 	return value as AuthBootstrapState;
+}
+
+function assertPetStatus(value: string): PetStatus {
+	if (!VALID_PET_STATUSES.has(value as PetStatus)) {
+		throw new Error(`Unexpected PetStatus in fixture: ${value}`);
+	}
+	return value as PetStatus;
 }
 
 function assertErrorCode(value: string): ErrorCode {
@@ -81,6 +94,21 @@ describe('Shared Rust <-> TypeScript IPC contract fixtures', () => {
 			...fixtures.appError,
 			code: assertErrorCode(fixtures.appError.code)
 		} satisfies AppErrorPayload;
+		const extErr = {
+			...fixtures.externalApiError,
+			code: assertErrorCode(fixtures.externalApiError.code)
+		} satisfies AppErrorPayload;
+		const pet = {
+			...fixtures.petItem,
+			status: assertPetStatus(fixtures.petItem.status)
+		} satisfies PetItem;
+		const petList = {
+			...fixtures.petListResponse,
+			items: fixtures.petListResponse.items.map((item) => ({
+				...item,
+				status: assertPetStatus(item.status)
+			}))
+		} satisfies PetListResponse;
 
 		expect(todo.userId).toBeTruthy();
 		expect(exp.exportedCount).toBe(2);
@@ -89,6 +117,10 @@ describe('Shared Rust <-> TypeScript IPC contract fixtures', () => {
 		expect(env.schemaVersion).toBe(1);
 		expect(env.todos).toHaveLength(2);
 		expect(err.code).toBe('INVALID_CREDENTIALS');
+		expect(extErr.code).toBe('EXTERNAL_API');
+		expect(pet.id).toBe('10');
+		expect(petList.items).toHaveLength(1);
+		expect(petList.apiBaseUrl).toBe('http://127.0.0.1:18080/api/v3');
 	});
 
 	it('enforces single IPC boundary via Biome noRestrictedImports', () => {

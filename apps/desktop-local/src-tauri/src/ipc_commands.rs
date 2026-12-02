@@ -18,5 +18,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "delete_todo",
     "export_todos_json",
     "import_todos_json",
+    "list_pets",
+    "create_pet",
+    "update_pet",
+    "delete_pet",
     "get_app_info",
 ];

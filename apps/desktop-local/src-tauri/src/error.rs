@@ -20,6 +20,7 @@ pub enum ErrorCode {
     Database,
     IncompatibleSchema,
     Io,
+    ExternalApi,
     Internal,
 }
 
@@ -71,6 +72,10 @@ impl AppError {
 
     pub fn io(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::Io, message)
+    }
+
+    pub fn external_api(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::ExternalApi, message)
     }
 
     pub fn internal(message: impl Into<String>) -> Self {

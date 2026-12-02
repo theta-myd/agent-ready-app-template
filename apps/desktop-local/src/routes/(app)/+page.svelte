@@ -3,6 +3,7 @@ import CpuIcon from '@lucide/svelte/icons/cpu';
 import DatabaseIcon from '@lucide/svelte/icons/database';
 import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 import ListTodoIcon from '@lucide/svelte/icons/list-todo';
+import PawPrintIcon from '@lucide/svelte/icons/paw-print';
 import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 import { onMount } from 'svelte';
 import { Badge } from '#lib/components/ui/badge/index.js';
@@ -104,6 +105,10 @@ onMount(async () => {
 		<Button href="/todos">
 			<ListTodoIcon class="me-2 size-4" aria-hidden="true" />
 			{m.overview_cta_todos()}
+		</Button>
+		<Button href="/pets" variant="outline">
+			<PawPrintIcon class="me-2 size-4" aria-hidden="true" />
+			{m.overview_cta_pets()}
 		</Button>
 		<Button href="/account" variant="outline">
 			<KeyRoundIcon class="me-2 size-4" aria-hidden="true" />

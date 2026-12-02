@@ -53,8 +53,31 @@
 			{ "title": "Verify local SQLite", "completed": true }
 		]
 	},
+	"petItem": {
+		"id": "10",
+		"name": "Mochi",
+		"status": "available",
+		"categoryName": "Dogs"
+	},
+	"petListResponse": {
+		"items": [
+			{
+				"id": "10",
+				"name": "Mochi",
+				"status": "available",
+				"categoryName": "Dogs"
+			}
+		],
+		"totalReceived": 1,
+		"truncated": false,
+		"apiBaseUrl": "http://127.0.0.1:18080/api/v3"
+	},
 	"appError": {
 		"code": "INVALID_CREDENTIALS",
 		"message": "Invalid email or password."
+	},
+	"externalApiError": {
+		"code": "EXTERNAL_API",
+		"message": "External API request timed out. Check your network connection and try again."
 	}
 }

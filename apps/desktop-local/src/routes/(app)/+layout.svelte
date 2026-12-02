@@ -15,6 +15,7 @@ let { children }: LayoutProps = $props();
 const pageTitles = $derived<Record<string, string>>({
 	'/': m.nav_overview(),
 	'/todos': m.nav_todos(),
+	'/pets': m.nav_pets(),
 	'/account': m.nav_account(),
 	'/licenses': m.nav_licenses()
 });

@@ -17,6 +17,10 @@
 		"allow-delete-todo",
 		"allow-export-todos-json",
 		"allow-import-todos-json",
+		"allow-list-pets",
+		"allow-create-pet",
+		"allow-update-pet",
+		"allow-delete-pet",
 		"allow-get-app-info"
 	]
 }

@@ -21,7 +21,7 @@ x-adr-deciders:
   - "human:theta"
 generated:
   by: "antigravity/gemini-4"
-  at: "2026-12-02T07:53:00+09:00"
+  at: "2026-12-02T11:05:00+09:00"
 stale_after: "2027-06-02T00:00:00Z"
 sources:
   - id: tauri-v2-security
@@ -60,6 +60,10 @@ sources:
     resource: https://github.com/theta-mynd/agent-ready-app-template/issues/226
     title: "Issue #226: docs(adr): author ADR-0007 for standalone local desktop architecture (desktop-local)"
     author: "human:theta"
+  - id: issue-231
+    resource: https://github.com/theta-mynd/agent-ready-app-template/issues/231
+    title: "Issue #231: feat(desktop-local): add external REST API CRUD sample (Swagger Petstore v3 via Rust reqwest)"
+    author: "human:theta"
   - id: okf-spec-v03
     resource: https://github.com/open-knowledge-format/open-knowledge-format
     title: "Open Knowledge Format (OKF) v0.3 Specification"
@@ -71,7 +75,7 @@ sources:
 # ADR-0007: Standalone Local Desktop Architecture (Tauri v2 + SvelteKit Static SPA + Bundled SQLite)
 
 - **Related ADRs:** [ADR-0001: Light (GCP)](./0001-light-architecture.md) | [ADR-0002: Standard (GCP)](./0002-standard-architecture.md) | [ADR-0003: Light (AWS)](./0003-aws-light-architecture.md) | [ADR-0004: Standard (AWS)](./0004-aws-standard-architecture.md) | [ADR-0005: Light (Azure)](./0005-azure-light-architecture.md) | [ADR-0006: Standard (Azure)](./0006-azure-standard-architecture.md)
-- **Implementation Tracking:** [Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226) (ADR) | [Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227) (`apps/desktop-local/` & CI) | [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228) (`scaffold` / `init` & Docs)
+- **Implementation Tracking:** [Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226) (ADR) | [Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227) (`apps/desktop-local/` & CI) | [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228) (`scaffold` / `init` & Docs) | [Issue #231](https://github.com/theta-mynd/agent-ready-app-template/issues/231) (External REST API CRUD Sample)
 
 ---
 
@@ -106,6 +110,7 @@ However, many desktop and enterprise workloads require a **cloud-free, single-bi
 | **Debug vs. Release Auth Bootstrap** | **Conditional compilation (`#[cfg(debug_assertions)]`)** for dev test-user seeding; **Release builds** compile out the seed module completely and show **First-Time Setup** when `users` is empty | Guarantees seed code and credential literals are absent from release binaries (verified in CI) rather than relying on optimizer dead-code elimination. Debug bundles (`tauri build --debug`) are non-distributable. |
 | **Command Threading** | **`async` Tauri commands** for auth (Argon2id) and native file dialogs (`export_todos_json`, `import_todos_json`); `Mutex<Connection>` guards never held across `.await` | Prevents main-thread UI stalls during Argon2id hashing and avoids deadlocks from blocking `tauri-plugin-dialog` calls on the main thread.[^tauri-v2-calling-rust][^tauri-v2-dialog] |
 | **Native File Dialog (Export/Import)** | **`tauri-plugin-dialog`** invoked exclusively inside async Rust commands (`export_todos_json`, `import_todos_json`) with bounded streaming reads (`1 MiB`) | Keeps file I/O, bounded read limits (`File::take`), JSON schema validation, and transactional DB writes inside Rust — **no `tauri-plugin-fs` capability is granted to the WebView**.[^tauri-v2-dialog] |
+| **External REST API Sample (`/pets`)** | **Async Rust `reqwest` (`rustls-tls-native-roots`)** behind a swappable **`PetApiClient`** trait (`src-tauri/src/petstore.rs`), routed through `src/lib/ipc/client.ts` | Gives enterprise derivatives a concrete pattern for calling external or intranet REST APIs (defaulting to a local Swagger Petstore v3 container from `apps/desktop-local/compose.yaml` so the sample contacts no third-party host unless configured to; overridable via `DESKTOP_LOCAL_PETSTORE_API_URL`, for example to the public sandbox, with `https://` / loopback `http://` enforcement in release, no redirects, `10s` timeout, and `1 MiB` response cap) while keeping WebView CSP `connect-src` free of external origins and all automated tests 100% offline.[^issue-231] |
 | **WebView Trust Boundary & Identity** | Bundled-asset-only navigation (`tauri-plugin-opener` for external `http(s)` links, rate-limited), restrictive SPA CSP (verified in built bundles with `mode-watcher`), minimal capabilities, and compile-time + runtime `com.example.*` release bundle-identifier guard | Retains the security discipline of `apps/desktop/` tailored to bundled local assets. Deep Link OAuth bridging and `APP_URL` handling are omitted because no remote OAuth flow exists. |
 | **Licenses & CI** | Rust notices via **`cargo-about`** (`resources/licenses.html`) + build-time frontend npm licenses (`/licenses` page) + dedicated **`.github/workflows/desktop-local-ci.yml`** | Matches the repository's license compliance and automated drift-checking bar across both Rust and JavaScript dependencies. |
 
@@ -209,6 +214,7 @@ All commands are explicitly declared in `build.rs` / `generate_handler!`:
 - **Auth:** `auth_status`, `setup_initial_user` (`async`), `login` (`async`), `change_password` (`async`), `logout`
 - **Todos:** `list_todos`, `create_todo`, `toggle_todo`, `update_todo_title`, `delete_todo`
 - **Native File Dialog:** `export_todos_json` (`async`), `import_todos_json` (`async`)
+- **External REST API Sample:** `list_pets` (`async`), `create_pet` (`async`), `update_pet` (`async`), `delete_pet` (`async`) — authenticated via `AuthState`, routed through `PetApiClient` (`reqwest`), with offline stub/mock coverage[^issue-231]
 - **App Info:** `get_app_info` (version, build mode, active database directory/status — never secrets)
 
 **Threading & locking rules:**
@@ -323,4 +329,5 @@ In accordance with OKF v0.3 governance[^okf-spec-v03] and the repository's exist
 [^rusqlite-crate]: `rusqlite` Crate Documentation (`bundled` SQLite feature)
 [^owasp-password-storage]: OWASP Password Storage Cheat Sheet (Argon2id)
 [^issue-226]: Issue #226: `docs(adr): author ADR-0007 for standalone local desktop architecture (desktop-local)`
+[^issue-231]: Issue #231: `feat(desktop-local): add external REST API CRUD sample (Swagger Petstore v3 via Rust reqwest)`
 [^okf-spec-v03]: Open Knowledge Format (OKF) v0.3 Specification
