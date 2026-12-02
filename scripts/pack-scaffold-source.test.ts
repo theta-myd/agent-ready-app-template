@@ -7,13 +7,16 @@ import {
 	readFileSync,
 	readlinkSync,
 	realpathSync,
-	rmSync
+	rmSync,
+	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
 	type ExcludedGroup,
 	listTreeEntries,
+	packScaffoldSource,
+	parsePackArgs,
 	SCAFFOLD_SOURCE_EXCLUSIONS,
 	selectExcludedEntries
 } from './pack-scaffold-source.ts';
@@ -261,4 +264,68 @@ describe('scripts/pack-scaffold-source slim Release archive', () => {
 			rmSync(destDir, { recursive: true, force: true });
 		}
 	}, 60_000);
+});
+
+describe('scripts/pack-scaffold-source guardrails', () => {
+	it('parses CLI options and rejects missing values or unknown flags', () => {
+		expect(parsePackArgs([])).toEqual({ help: false });
+		expect(parsePackArgs(['--tag=v0.10.0', '--out-dir', 'dist/out'])).toEqual({
+			help: false,
+			tag: 'v0.10.0',
+			outDir: 'dist/out'
+		});
+		expect(parsePackArgs(['--tag', 'v0.10.0-rc.1', '--out-dir=out', '--help'])).toEqual({
+			help: true,
+			tag: 'v0.10.0-rc.1',
+			outDir: 'out'
+		});
+
+		for (const badArgs of [
+			['--tag'],
+			['--tag='],
+			['--tag', '--out-dir=out'],
+			['--out-dir'],
+			['--out-dir='],
+			['--out-dir', '--tag=v0.10.0'],
+			['--unknown']
+		]) {
+			expect(() => parsePackArgs(badArgs), badArgs.join(' ')).toThrow();
+		}
+	});
+
+	it('throws when an exclusion pattern matches no committed file', () => {
+		const entries = [{ mode: '100644', path: 'README.md', size: 10 }];
+		expect(() =>
+			selectExcludedEntries(entries, [{ pattern: 'docs/missing/**/*.svg', reason: 'stale test' }])
+		).toThrow(/matches no committed file/);
+	});
+
+	it('rejects invalid tags, missing tags, and tag/package.json version mismatches', () => {
+		const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'agent-ready-app-pack-guard-')));
+		try {
+			const repo = join(tmp, 'repo');
+			const outDir = join(tmp, 'out');
+			mkdirSync(join(repo, 'docs/architecture'), { recursive: true });
+			writeFileSync(join(repo, 'package.json'), JSON.stringify({ version: '0.10.0' }), 'utf8');
+			writeFileSync(join(repo, 'docs/architecture/sample.svg'), '<svg/>', 'utf8');
+			runOk(['git', 'init'], repo);
+			runOk(['git', 'config', 'user.email', 'test@example.com'], repo);
+			runOk(['git', 'config', 'user.name', 'Test User'], repo);
+			runOk(['git', 'add', '.'], repo);
+			runOk(['git', 'commit', '-m', 'init'], repo);
+			runOk(['git', 'tag', 'v0.9.9'], repo);
+
+			expect(() => packScaffoldSource({ repoRoot: repo, outDir, tag: '0.10.0' })).toThrow(
+				/Invalid --tag/
+			);
+			expect(() => packScaffoldSource({ repoRoot: repo, outDir, tag: 'v9.9.9' })).toThrow(
+				/Tag v9\.9\.9 not found/
+			);
+			expect(() => packScaffoldSource({ repoRoot: repo, outDir, tag: 'v0.9.9' })).toThrow(
+				/does not match package\.json version "0\.10\.0"/
+			);
+		} finally {
+			rmSync(tmp, { recursive: true, force: true });
+		}
+	});
 });

@@ -1766,6 +1766,7 @@ describe('scripts/init --target=desktop-local & cloud target separation', () => 
 			try {
 				expect(existsSync(join(tempRoot, 'apps/desktop-local/package.json'))).toBe(true);
 				expect(existsSync(join(tempRoot, '.github/workflows/desktop-local-ci.yml'))).toBe(true);
+				expect(existsSync(join(tempRoot, '.github/workflows/release-assets.yml'))).toBe(true);
 
 				runInit({
 					target,
@@ -1780,6 +1781,7 @@ describe('scripts/init --target=desktop-local & cloud target separation', () => 
 
 				expect(existsSync(join(tempRoot, 'apps/desktop-local'))).toBe(false);
 				expect(existsSync(join(tempRoot, '.github/workflows/desktop-local-ci.yml'))).toBe(false);
+				expect(existsSync(join(tempRoot, '.github/workflows/release-assets.yml'))).toBe(false);
 				expect(existsSync(join(tempRoot, 'apps/web/package.json'))).toBe(true);
 				expect(existsSync(join(tempRoot, 'apps/desktop/package.json'))).toBe(true);
 				const dependabot = readFileSync(join(tempRoot, '.github/dependabot.yml'), 'utf8');
@@ -1865,7 +1867,8 @@ describe('scripts/init --target=desktop-local & cloud target separation', () => 
 				'.github/workflows/azure-bicep-ci.yml',
 				'.github/workflows/deploy-azure-light.yml',
 				'.github/workflows/deploy-azure-standard.yml',
-				'.github/workflows/scripts-ci.yml'
+				'.github/workflows/scripts-ci.yml',
+				'.github/workflows/release-assets.yml'
 			]) {
 				expect(existsSync(join(tempRoot, removed))).toBe(false);
 			}

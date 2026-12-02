@@ -14,9 +14,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to rebuild and re-upload the assets for (e.g. v0.10.0)"
+        description: "Existing release tag to build and upload the assets for (e.g. v0.10.0)"
         required: true
         type: string
+      overwrite:
+        description: "Replace existing release assets (--clobber); changes checksums for pinned consumers"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -66,13 +71,14 @@ jobs:
       - name: Upload assets to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          OVERWRITE_ASSETS: ${{ github.event_name == 'workflow_dispatch' && inputs.overwrite }}
         run: |
           archive="dist/scaffold-source/agent-ready-app-template-${RELEASE_TAG}-scaffold-source.tar.gz"
           clobber=()
-          # A newly published release has no assets, so that upload must never replace one. Only a
-          # manual re-run (workflow_dispatch) rebuilds the assets of an existing release and
-          # replaces them (`--clobber`); the archive and its .sha256 are always uploaded together.
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+          # Never replace existing assets by default (rebuilding an archive can change its sha256
+          # and break pinned consumers). Only an explicit manual opt-in (`-f overwrite=true`) passes
+          # `--clobber`; the archive and its .sha256 are always uploaded together.
+          if [ "$OVERWRITE_ASSETS" = "true" ]; then
             clobber=(--clobber)
           fi
           gh release upload "$RELEASE_TAG" "$archive" "$archive.sha256" \

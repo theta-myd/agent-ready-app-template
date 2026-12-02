@@ -100,6 +100,13 @@ Options:
 
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
+function requireOptionValue(flag: string, value: string | undefined): string {
+	if (!value || value.startsWith('-')) {
+		throw new Error(`Missing value for ${flag}. Run with --help for usage.`);
+	}
+	return value;
+}
+
 export function parsePackArgs(argv: string[]): ParsedPackArgs {
 	const parsed: ParsedPackArgs = { help: false };
 	for (let i = 0; i < argv.length; i += 1) {
@@ -108,13 +115,13 @@ export function parsePackArgs(argv: string[]): ParsedPackArgs {
 		if (arg === '-h' || arg === '--help') {
 			parsed.help = true;
 		} else if (arg.startsWith('--tag=')) {
-			parsed.tag = arg.slice('--tag='.length);
+			parsed.tag = requireOptionValue('--tag', arg.slice('--tag='.length));
 		} else if (arg === '--tag') {
-			parsed.tag = argv[++i];
+			parsed.tag = requireOptionValue('--tag', argv[++i]);
 		} else if (arg.startsWith('--out-dir=')) {
-			parsed.outDir = arg.slice('--out-dir='.length);
+			parsed.outDir = requireOptionValue('--out-dir', arg.slice('--out-dir='.length));
 		} else if (arg === '--out-dir') {
-			parsed.outDir = argv[++i];
+			parsed.outDir = requireOptionValue('--out-dir', argv[++i]);
 		} else {
 			throw new Error(`Unknown option: ${arg}. Run with --help for usage.`);
 		}
