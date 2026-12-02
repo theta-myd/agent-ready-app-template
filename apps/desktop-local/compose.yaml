@@ -9,6 +9,7 @@
 #
 # Windows (WSL Containers / `wslc` — standalone `run` until compose support lands):
 #   wslc run -d --rm --name petstore -p 18080:8080 swaggerapi/petstore3:unstable
+#   (On Windows ARM64, build ./docker/petstore first for native arm64 execution.)
 #
 # Host port: DESKTOP_LOCAL_PETSTORE_PORT (default 18080; put it in apps/desktop-local/.env or
 # the shell). When you change it, point the app at the same port with
@@ -16,13 +17,13 @@
 #
 # Data is kept in memory and starts from the server's seed pets on every container start.
 #
-# The image is published for linux/amd64 only (tag `unstable`, built 2023-03-30) and is pinned
-# by digest. It is a sample server for development: the port is bound to loopback only, so do
-# not publish it on a network interface.
+# Builds a native multi-arch image (`linux/amd64` and `linux/arm64`) from
+# `./docker/petstore/Dockerfile` by copying the pure-Java Petstore WAR/JAR artifacts out of
+# the digest-pinned `swaggerapi/petstore3` image onto a digest-pinned `eclipse-temurin:11-jre`
+# runtime (non-root, loopback-only port binding).
 
 services:
   petstore:
-    image: swaggerapi/petstore3@sha256:7013040e865d642be5ddafd113116710acdb16addb0c4c59d29f0a6d68d2aa93
-    platform: linux/amd64
+    build: ./docker/petstore
     ports:
       - "127.0.0.1:${DESKTOP_LOCAL_PETSTORE_PORT:-18080}:8080"
