@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
+Introduces the cloud-free **Standalone Local Desktop (`desktop-local`)** architecture — a single native **Tauri v2** binary embedding a **Svelte 5 + SvelteKit 3** static SPA (`@sveltejs/adapter-static`), bundled **SQLite** (`rusqlite`), **Argon2id** local authentication, native file dialog JSON Export/Import, an external REST API CRUD sample (`/pets` via async Rust `reqwest` + local multi-arch Petstore container), editable architecture diagrams, app-scoped AI agent rules, and full `--target=desktop-local` CLI integration across `scaffold`, `init`, Dependabot, and `Desktop Local CI` ([#226](https://github.com/theta-mynd/agent-ready-app-template/issues/226), [#227](https://github.com/theta-mynd/agent-ready-app-template/issues/227), [#228](https://github.com/theta-mynd/agent-ready-app-template/issues/228), [#231](https://github.com/theta-mynd/agent-ready-app-template/issues/231), [#233](https://github.com/theta-mynd/agent-ready-app-template/issues/233), [#234](https://github.com/theta-mynd/agent-ready-app-template/issues/234)).
+
+### Added
+
+- **Standalone Local Desktop Architecture & ADR-0007 (`docs/adr/0007-desktop-local-architecture.md`, `docs/ja/adr/0007-desktop-local-architecture.md`, [#226](https://github.com/theta-mynd/agent-ready-app-template/issues/226), [#229](https://github.com/theta-mynd/agent-ready-app-template/pull/229)):**
+  - Added OKF v0.3 **ADR-0007** (with synchronized Japanese mirror, `index.md`, and `log.md` entries) defining the cloud-free single-binary Tauri v2 + SvelteKit static SPA + bundled SQLite + Argon2id architecture, security trust boundaries, swappable repository traits, and CLI integration rules.
+- **Standalone Local Desktop Application & CI (`apps/desktop-local/`, `.github/workflows/desktop-local-ci.yml`, [#227](https://github.com/theta-mynd/agent-ready-app-template/issues/227), [#230](https://github.com/theta-mynd/agent-ready-app-template/pull/230)):**
+  - Implemented `apps/desktop-local/` as a single native Tauri v2 binary with zero cloud resources, zero sidecars, and zero localhost HTTP ports in release builds: Svelte 5 + SvelteKit 3 (`@sveltejs/adapter-static`, `ssr = false`), `shadcn-svelte` (`sidebar-07` / `login-03`), Paraglide EN/JA i18n, strict CSP-safe `mode-watcher` (`disableHeadScriptInjection` + `static/theme-init.js`), bundled Svelte agent skills (`.agents/skills/` + `.claude/skills/`), and `cargo-about` third-party license notices.
+  - Added Argon2id (`V0x13`, `Params::DEFAULT`, PHC) local authentication with serialized failed-attempt throttling, debug-only dev seeding (`#[cfg(debug_assertions)]`) vs. release First-Time Setup (`check:release-seed` ensures zero seed literals in release builds), and bundled SQLite (`rusqlite`, WAL, `app_local_data_dir()/app.db` isolated from debug `dev/app.db`) behind swappable `UserRepository` / `TodoRepository` traits with set-difference migrations.
+  - Added async `tauri-plugin-dialog` JSON Export/Import (`1 MiB` bounded read, append-only transactional insert, zero WebView `fs:` grants), release bundle ID guard (`identity.rs`), Biome-enforced single IPC boundary (`src/lib/ipc/client.ts`), dev/test `MockDesktopLocalClient`, shared Rust ↔ TypeScript contract fixtures (`tests/contracts/ipc-fixtures.json`), Vitest unit tests, Playwright E2E tests, and `Desktop Local CI`.
+- **External REST API CRUD Sample (`apps/desktop-local/`, [#231](https://github.com/theta-mynd/agent-ready-app-template/issues/231), [#232](https://github.com/theta-mynd/agent-ready-app-template/pull/232)):**
+  - Added a sibling `/pets` CRUD sample routed strictly through async Rust `reqwest` (`rustls-tls-native-roots`) behind a swappable `PetApiClient` trait (`src-tauri/src/petstore.rs`), keeping WebView `connect-src` free of external origins.
+  - Shipped a self-contained multi-arch (`amd64` / `arm64`) local Petstore Docker container (`apps/desktop-local/compose.yaml`, `apps/desktop-local/docker/petstore/Dockerfile` on non-root `eclipse-temurin:11-jre`, `127.0.0.1:18080`, `bun run petstore:up`) as the default target, with opt-in `DESKTOP_LOCAL_PETSTORE_API_URL` override for external HTTPS or intranet APIs.
+- **App-Scoped Agent Rules (`apps/web/`, `apps/desktop-local/`, [#234](https://github.com/theta-mynd/agent-ready-app-template/issues/234), [#235](https://github.com/theta-mynd/agent-ready-app-template/pull/235)):**
+  - Added app-local `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` files inside both `apps/web/` and `apps/desktop-local/` so coding agents working inside either application directory inherit architecture-specific guardrails automatically.
+- **Standalone Local Desktop Architecture Diagram & Docs (`docs/architecture/desktop-local/`, `README.md`, `docs/ja/README.md`, [#233](https://github.com/theta-mynd/agent-ready-app-template/issues/233), [#236](https://github.com/theta-mynd/agent-ready-app-template/pull/236)):**
+  - Added editable `docs/architecture/desktop-local/desktop-local-architecture.drawio` and self-contained `.drawio.svg` diagram covering the WebView SPA, IPC ACL boundary, Rust Core, bundled SQLite, native file dialogs, and Rust `reqwest` external API boundary.
+  - Updated `docs/architecture/README.md`, `docs/architecture/TOOLING.md`, `ADR-0007`, and root `README.md` (with synchronized `docs/ja/` mirrors) to document the standalone local desktop architecture.
+- **CLI `--target=desktop-local` Integration, Dependabot & Lockstep Policy (`scripts/`, `.github/dependabot.yml`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `README.md`, `docs/ja/README.md`, [#228](https://github.com/theta-mynd/agent-ready-app-template/issues/228), [#237](https://github.com/theta-mynd/agent-ready-app-template/pull/237)):**
+  - Extended `scripts/scaffold.ts` (`--target=desktop-local`) to scaffold `apps/desktop-local/` with zero cloud files, link `apps/desktop-local/.claude/skills/*` cleanly (including symlink-less tarball extraction and copy fallback), merge `.github/dependabot.yml` losslessly for bidirectional additive co-existence with cloud targets, derive non-colliding `-local` package/bundle IDs from `--name`, and fail fast when combined with `--cloud`, `--variant`, or `--keep-api`.
+  - Extended `scripts/init.ts` (`--target <cloud|desktop-local>`) to initialize standalone local desktop repositories cleanly while removing `apps/desktop-local/` and `desktop-local-ci.yml` during cloud initialization, using Biome-preserving in-place JSON property renames (`setJsonStringProperties`) so `bun run lint` passes immediately in renamed apps.
+  - Added `bun` `/apps/desktop-local` (with TypeScript `7.0.x` ignore) and `cargo` `/apps/desktop-local/src-tauri` to `.github/dependabot.yml`, expanded `AGENTS.md` §7 lockstep manifest versions to all nine manifests (plus `Desktop Local CI`), and expanded `scripts/scaffold.test.ts` and `scripts/init.test.ts` coverage.
+
+### Changed
+
+- **Gemini Commit Attribution (`GEMINI.md`, [#224](https://github.com/theta-mynd/agent-ready-app-template/issues/224), [#225](https://github.com/theta-mynd/agent-ready-app-template/pull/225)):**
+  - Updated the Gemini `Co-authored-by` trailer format in `GEMINI.md` to `Co-authored-by: Gemini <176961590+gemini-code-assist[bot]@users.noreply.github.com>`.
+
+### Fixed
+
+- **Broken Legacy ADR Log Links (`docs/adr/log.md`, [#236](https://github.com/theta-mynd/agent-ready-app-template/pull/236)):**
+  - Fixed five legacy `../jp/adr/` links in `docs/adr/log.md` to point to `../ja/adr/`.
+
 ## [0.7.2] - 2026-12-01
 
 Documents the shared `draw.io` diagramming toolchain and official GCP, AWS, and Microsoft Azure MCP servers and agent plugins under `docs/architecture/TOOLING.md` (with synchronized Japanese mirror `docs/ja/architecture/TOOLING.md`) so contributors and coding agents can reproduce a consistent architecture design and diagramming setup ([#220](https://github.com/theta-mynd/agent-ready-app-template/issues/220), [#221](https://github.com/theta-mynd/agent-ready-app-template/pull/221)).
@@ -261,7 +296,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.6.2...v0.7.0
