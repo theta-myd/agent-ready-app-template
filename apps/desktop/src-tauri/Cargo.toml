@@ -1,6 +1,6 @@
 [package]
 name = "agent-ready-app-desktop"
-version = "0.9.0"
+version = "0.10.0"
 description = "Tauri v2 desktop wrapper for agent-ready-app"
 authors = ["theta-mynd"]
 edition = "2021"
