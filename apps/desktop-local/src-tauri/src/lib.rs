@@ -7,6 +7,7 @@ pub mod dev_seed;
 pub mod dto;
 pub mod error;
 pub mod identity;
+pub mod ipc_commands;
 pub mod json_io;
 pub mod navigation;
 pub mod repo;
@@ -140,8 +141,11 @@ fn log_refusal(refusal: Option<Refusal>, url: &Url) {
     }
 }
 
+/// Exit code used when the app cannot start (see `report_startup_failure`).
+const STARTUP_FAILURE_EXIT_CODE: i32 = 1;
+
 /// Formats an actionable user-facing startup error message shown in a native error dialog
-/// before exiting cleanly (so GUI launches without a terminal never fail silently).
+/// before exiting (so GUI launches without a terminal never fail silently).
 pub fn format_startup_error_message(app_name: &str, err: &AppError) -> String {
     match err.code {
         ErrorCode::IncompatibleSchema => format!(
@@ -159,13 +163,26 @@ pub fn format_startup_error_message(app_name: &str, err: &AppError) -> String {
     }
 }
 
-fn show_startup_error_dialog(app: &AppHandle, app_name: &str, message: &str) {
+/// Formats a startup failure that has no dedicated `AppError` (menu or window creation).
+fn format_unexpected_startup_error(app_name: &str, err: &dyn std::fmt::Display) -> String {
+    format!("{app_name} failed to start.\n\nDetails: {err}")
+}
+
+/// Reports a startup failure in a native error dialog and exits once the user dismisses it.
+///
+/// `setup` runs on the main thread, and the dialog plugin's blocking API must not be called
+/// there: on Linux the dialog is delivered by the main loop, so waiting for its result hangs
+/// the app with no window. The callback form returns immediately; the caller then returns
+/// `Ok(())` from `setup` (without creating the main window) so the event loop keeps running
+/// until the dialog is dismissed.
+fn report_startup_failure(app: &AppHandle, app_name: &str, message: &str) {
     eprintln!("[desktop-local] {message}");
+    let handle = app.clone();
     app.dialog()
         .message(message)
         .title(format!("{app_name} — Startup Error"))
         .kind(MessageDialogKind::Error)
-        .blocking_show();
+        .show(move |_| handle.exit(STARTUP_FAILURE_EXIT_CODE));
 }
 
 fn focus_main_window(app: &AppHandle) {
@@ -173,6 +190,103 @@ fn focus_main_window(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+/// Opens the database, registers the shared state and creates the main window.
+///
+/// Returns the user-facing message for `report_startup_failure` when startup cannot continue.
+fn initialize_app(
+    app: &mut tauri::App,
+    app_name: &str,
+    single_instance_enabled: bool,
+) -> Result<(), String> {
+    #[cfg(not(debug_assertions))]
+    validate_app_release_identity(app.config())?;
+
+    #[cfg(desktop)]
+    {
+        let menu = build_app_menu(app.handle())
+            .map_err(|err| format_unexpected_startup_error(app_name, &err))?;
+        app.set_menu(menu)
+            .map_err(|err| format_unexpected_startup_error(app_name, &err))?;
+        app.on_menu_event(|app_handle, event| {
+            if event.id() == THIRD_PARTY_LICENSES_MENU_ID {
+                open_third_party_licenses(app_handle);
+            }
+        });
+    }
+
+    let describe = |err: AppError| format_startup_error_message(app_name, &err);
+    let db_path = config::resolve_database_path(app.handle()).map_err(describe)?;
+    let store: Arc<dyn AppStore> = Arc::new(SqliteStore::open_file(&db_path).map_err(describe)?);
+
+    #[cfg(debug_assertions)]
+    let dev_hint = dev_seed::seed_dev_user_if_empty(store.as_ref()).map_err(describe)?;
+    #[cfg(not(debug_assertions))]
+    let dev_hint = None;
+
+    app.manage(AppServices {
+        store,
+        auth: Arc::new(AuthState::default()),
+        dev_hint,
+        single_instance_enabled,
+    });
+
+    // Prepare the dummy hash used for unknown-email logins off the main thread, so the first
+    // such attempt takes the same time as a wrong password.
+    std::thread::spawn(|| {
+        let _ = auth::dummy_password_hash();
+    });
+
+    let dev_url = if tauri::is_dev() {
+        app.config().build.dev_url.as_ref()
+    } else {
+        None
+    };
+    let policy = Arc::new(NavigationPolicy::new(dev_url));
+    let throttle = Arc::new(HandoffThrottle::default());
+
+    let nav_handle = app.handle().clone();
+    let nav_policy = Arc::clone(&policy);
+    let nav_throttle = Arc::clone(&throttle);
+    let popup_handle = app.handle().clone();
+
+    let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title(app_name)
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(900.0, 600.0)
+        .resizable(true)
+        .center()
+        .on_navigation(move |url| {
+            let plan = nav_policy.plan_navigation(&nav_throttle, url, Instant::now());
+            if plan.open_in_os {
+                open_in_os_browser(&nav_handle, url);
+            }
+            log_refusal(plan.refusal, url);
+            plan.load_in_webview
+        })
+        .on_new_window(move |url, _features| {
+            let plan = policy.plan_new_window(&throttle, &url, Instant::now());
+            if plan.open_in_os {
+                open_in_os_browser(&popup_handle, &url);
+            }
+            log_refusal(plan.refusal, &url);
+            if plan.navigate_main_window {
+                if let Some(window) = popup_handle.get_webview_window("main") {
+                    std::thread::spawn(move || {
+                        let _ = window.navigate(url);
+                    });
+                }
+            }
+            new_window_response(&plan)
+        })
+        .build()
+        .map_err(|err| format_unexpected_startup_error(app_name, &err))?;
+
+    let _ = main_window.show();
+    let _ = main_window.set_focus();
+
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -219,107 +333,11 @@ pub fn run() {
                 .unwrap_or("Agent Ready App Local")
                 .to_string();
 
-            #[cfg(not(debug_assertions))]
-            if let Err(message) = validate_app_release_identity(app.config()) {
-                show_startup_error_dialog(app.handle(), &app_name, &message);
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, message).into());
+            if let Err(message) = initialize_app(app, &app_name, single_instance_enabled) {
+                report_startup_failure(app.handle(), &app_name, &message);
             }
-
-            #[cfg(desktop)]
-            {
-                let menu = build_app_menu(app.handle())?;
-                app.set_menu(menu)?;
-                app.on_menu_event(|app_handle, event| {
-                    if event.id() == THIRD_PARTY_LICENSES_MENU_ID {
-                        open_third_party_licenses(app_handle);
-                    }
-                });
-            }
-
-            let db_path = match config::resolve_database_path(app.handle()) {
-                Ok(path) => path,
-                Err(err) => {
-                    let message = format_startup_error_message(&app_name, &err);
-                    show_startup_error_dialog(app.handle(), &app_name, &message);
-                    return Err(err.into());
-                }
-            };
-            let store: Arc<dyn AppStore> = match SqliteStore::open_file(&db_path) {
-                Ok(store) => Arc::new(store),
-                Err(err) => {
-                    let message = format_startup_error_message(&app_name, &err);
-                    show_startup_error_dialog(app.handle(), &app_name, &message);
-                    return Err(err.into());
-                }
-            };
-
-            #[cfg(debug_assertions)]
-            let dev_hint = match dev_seed::seed_dev_user_if_empty(store.as_ref()) {
-                Ok(hint) => hint,
-                Err(err) => {
-                    let message = format_startup_error_message(&app_name, &err);
-                    show_startup_error_dialog(app.handle(), &app_name, &message);
-                    return Err(err.into());
-                }
-            };
-            #[cfg(not(debug_assertions))]
-            let dev_hint = None;
-
-            app.manage(AppServices {
-                store,
-                auth: Arc::new(AuthState::default()),
-                dev_hint,
-                single_instance_enabled,
-            });
-
-            let dev_url = if tauri::is_dev() {
-                app.config().build.dev_url.as_ref()
-            } else {
-                None
-            };
-            let policy = Arc::new(NavigationPolicy::new(dev_url));
-            let throttle = Arc::new(HandoffThrottle::default());
-
-            let nav_handle = app.handle().clone();
-            let nav_policy = Arc::clone(&policy);
-            let nav_throttle = Arc::clone(&throttle);
-            let popup_handle = app.handle().clone();
-
-            let main_window =
-                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                    .title(&app_name)
-                    .inner_size(1280.0, 820.0)
-                    .min_inner_size(900.0, 600.0)
-                    .resizable(true)
-                    .center()
-                    .on_navigation(move |url| {
-                        let plan = nav_policy.plan_navigation(&nav_throttle, url, Instant::now());
-                        if plan.open_in_os {
-                            open_in_os_browser(&nav_handle, url);
-                        }
-                        log_refusal(plan.refusal, url);
-                        plan.load_in_webview
-                    })
-                    .on_new_window(move |url, _features| {
-                        let plan = policy.plan_new_window(&throttle, &url, Instant::now());
-                        if plan.open_in_os {
-                            open_in_os_browser(&popup_handle, &url);
-                        }
-                        log_refusal(plan.refusal, &url);
-                        if plan.navigate_main_window {
-                            if let Some(window) = popup_handle.get_webview_window("main") {
-                                std::thread::spawn(move || {
-                                    let _ = window.navigate(url);
-                                });
-                            }
-                        }
-                        new_window_response(&plan)
-                    })
-                    .build()?;
-
-            let _ = main_window.show();
-            let _ = main_window.set_focus();
-
+            // Always `Ok`: Tauri panics when `setup` fails, and a failed startup must keep the
+            // event loop alive so the error dialog can be shown and dismissed.
             Ok(())
         })
         .run(tauri::generate_context!());
@@ -377,31 +395,126 @@ mod tests {
                 "{} must scope permissions strictly to the main window",
                 path.display()
             );
+            let mut expected_permissions =
+                vec!["core:webview:allow-internal-toggle-devtools".to_string()];
+            expected_permissions.extend(
+                ipc_commands::APP_COMMANDS
+                    .iter()
+                    .map(|command| format!("allow-{}", command.replace('_', "-"))),
+            );
+            expected_permissions.sort();
+            let mut granted_permissions: Vec<String> = perms
+                .iter()
+                .map(|perm| perm.as_str().unwrap_or_default().to_string())
+                .collect();
+            granted_permissions.sort();
             assert_eq!(
-                capability.get("permissions"),
-                Some(&serde_json::json!([
-                    "core:webview:allow-internal-toggle-devtools",
-                    "allow-auth-status",
-                    "allow-setup-initial-user",
-                    "allow-login",
-                    "allow-change-password",
-                    "allow-logout",
-                    "allow-list-todos",
-                    "allow-create-todo",
-                    "allow-toggle-todo",
-                    "allow-update-todo-title",
-                    "allow-delete-todo",
-                    "allow-export-todos-json",
-                    "allow-import-todos-json",
-                    "allow-get-app-info"
-                ])),
-                "{}",
+                granted_permissions,
+                expected_permissions,
+                "{} must grant the devtools toggle plus exactly one allow-<command> permission \
+                 per entry in ipc_commands::APP_COMMANDS (order does not matter)",
                 path.display()
             );
             identifiers.push(capability["identifier"].clone());
         }
 
         assert_eq!(identifiers, vec![serde_json::json!("default")]);
+    }
+
+    /// Command names registered in `generate_handler!`, read from this file's source.
+    fn registered_handler_commands() -> Vec<String> {
+        let source = include_str!("lib.rs");
+        let open = ["generate_handler", "!["].concat();
+        let start = source.find(&open).expect("generate_handler! invocation") + open.len();
+        let end = start
+            + source[start..]
+                .find(']')
+                .expect("end of the generate_handler! list");
+        source[start..end]
+            .lines()
+            .map(|line| line.split("//").next().unwrap_or_default())
+            .flat_map(|line| line.split(','))
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(|entry| {
+                entry
+                    .strip_prefix("commands::")
+                    .unwrap_or_else(|| panic!("unexpected generate_handler! entry: {entry}"))
+                    .to_string()
+            })
+            .collect()
+    }
+
+    /// Command names the frontend passes to `invoke(...)` / `invoke<T>(...)` in the IPC client
+    /// boundary (the only file allowed to call `invoke`).
+    fn frontend_invoked_commands() -> Vec<String> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/ipc/client.ts");
+        let source = std::fs::read_to_string(&path)
+            .unwrap_or_else(|err| panic!("failed to read {}: {err}", path.display()));
+        let mut names = Vec::new();
+        let mut rest = source.as_str();
+        while let Some(pos) = rest.find("invoke") {
+            rest = &rest[pos + "invoke".len()..];
+            // Only call sites: `invoke(` or `invoke<`. The import and prose mention neither.
+            if !rest.starts_with('(') && !rest.starts_with('<') {
+                continue;
+            }
+            let paren = rest.find('(').expect("invoke call must have arguments");
+            let argument = rest[paren + 1..].trim_start();
+            let quote = argument
+                .chars()
+                .next()
+                .filter(|c| matches!(c, '\'' | '"'))
+                .expect("invoke must be called with a string-literal command name");
+            let name = &argument[1..];
+            let len = name.find(quote).expect("unterminated command name");
+            names.push(name[..len].to_string());
+            rest = &name[len..];
+        }
+        names
+    }
+
+    /// Sorted and de-duplicated, so the comparisons below ignore order and repeated calls.
+    fn sorted(mut names: Vec<String>) -> Vec<String> {
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    #[test]
+    fn ipc_command_lists_stay_in_sync() {
+        let declared = sorted(
+            ipc_commands::APP_COMMANDS
+                .iter()
+                .map(|command| command.to_string())
+                .collect(),
+        );
+        assert!(!declared.is_empty());
+        assert_eq!(
+            sorted(registered_handler_commands()),
+            declared,
+            "generate_handler! in lib.rs and ipc_commands::APP_COMMANDS must list the same \
+             commands; a command missing from APP_COMMANDS is rejected by the ACL at runtime"
+        );
+        assert_eq!(
+            sorted(frontend_invoked_commands()),
+            declared,
+            "src/lib/ipc/client.ts must invoke exactly the commands in ipc_commands::APP_COMMANDS"
+        );
+    }
+
+    #[test]
+    fn main_thread_code_never_uses_blocking_dialogs() {
+        // `setup` and the window callbacks in this file run on the main thread, where the
+        // dialog plugin's blocking API hangs the app on Linux. Use the callback forms instead.
+        let source = include_str!("lib.rs");
+        for suffix in ["_show", "_pick_file", "_pick_folder", "_save_file"] {
+            let needle = ["blocking", suffix].concat();
+            assert!(
+                !source.contains(&needle),
+                "lib.rs must not call the dialog plugin's {needle}* API"
+            );
+        }
     }
 
     #[test]
@@ -420,6 +533,10 @@ mod tests {
         );
         assert!(db_msg.contains("local SQLite database"));
         assert!(db_msg.contains("locked or corrupted"));
+
+        let window_msg = format_unexpected_startup_error("My App Local", &"no display");
+        assert!(window_msg.contains("My App Local failed to start"));
+        assert!(window_msg.contains("no display"));
     }
 
     #[test]

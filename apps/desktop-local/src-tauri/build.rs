@@ -4,37 +4,24 @@ use serde_json::Value;
 
 #[path = "src/identity.rs"]
 mod identity;
-
-/// Explicit app command manifest so Tauri v2 scopes every IPC command to windows that grant
-/// the matching `allow-<command>` permission in `capabilities/default.json` (`main` only).
-const APP_COMMANDS: &[&str] = &[
-    "auth_status",
-    "setup_initial_user",
-    "login",
-    "change_password",
-    "logout",
-    "list_todos",
-    "create_todo",
-    "toggle_todo",
-    "update_todo_title",
-    "delete_todo",
-    "export_todos_json",
-    "import_todos_json",
-    "get_app_info",
-];
+#[path = "src/ipc_commands.rs"]
+mod ipc_commands;
 
 fn main() {
     println!("cargo:rerun-if-changed=tauri.conf.json");
     println!("cargo:rerun-if-changed=src/identity.rs");
+    println!("cargo:rerun-if-changed=src/ipc_commands.rs");
     println!("cargo:rerun-if-changed=migrations");
 
     if std::env::var("PROFILE").as_deref() == Ok("release") {
         enforce_release_identity();
     }
 
+    // Explicit app command manifest so Tauri v2 scopes every IPC command to windows that grant
+    // the matching `allow-<command>` permission in `capabilities/default.json` (`main` only).
     tauri_build::try_build(
         tauri_build::Attributes::new()
-            .app_manifest(tauri_build::AppManifest::new().commands(APP_COMMANDS)),
+            .app_manifest(tauri_build::AppManifest::new().commands(ipc_commands::APP_COMMANDS)),
     )
     .expect("failed to run tauri-build");
 }

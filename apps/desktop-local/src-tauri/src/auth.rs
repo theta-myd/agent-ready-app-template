@@ -24,8 +24,9 @@ fn argon2_instance() -> Argon2<'static> {
     Argon2::new(Algorithm::Argon2id, Version::V0x13, Params::DEFAULT)
 }
 
-/// Returns a valid Argon2id PHC dummy hash generated lazily once per process so unknown-email
+/// Returns a valid Argon2id PHC dummy hash generated once per process so unknown-email
 /// login attempts execute the same Argon2id verification work as wrong-password attempts.
+/// Startup prepares it on a background thread; call it only from blocking-safe contexts.
 pub fn dummy_password_hash() -> &'static str {
     DUMMY_PASSWORD_HASH.get_or_init(|| {
         hash_password("dummy-timing-equalization-secret")

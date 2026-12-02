@@ -114,23 +114,22 @@ pub async fn login(
         .await
         .map_err(|err| AppError::internal(format!("User lookup task failed: {err}")))??;
 
-    let (stored_hash, user_found) = match &user_opt {
-        Some(user) => (user.password_hash.clone(), true),
-        None => (auth::dummy_password_hash().to_string(), false),
-    };
-
+    // Unknown emails are verified against a dummy hash so both failure cases do the same work.
+    let stored_hash = user_opt.as_ref().map(|user| user.password_hash.clone());
     let verified = tauri::async_runtime::spawn_blocking(move || {
-        auth::verify_password(&password, &stored_hash)
+        let hash = stored_hash
+            .as_deref()
+            .unwrap_or_else(|| auth::dummy_password_hash());
+        auth::verify_password(&password, hash)
     })
     .await
     .map_err(|err| AppError::internal(format!("Password verification task failed: {err}")))?;
 
-    if !user_found || !verified {
+    let Some(user) = user_opt.filter(|_| verified) else {
         services.auth.record_login_failure(Instant::now())?;
         return Err(AppError::invalid_credentials());
-    }
+    };
 
-    let user = user_opt.expect("user_found guarantees user_opt is Some");
     let profile = UserProfile::from(&user);
     services.auth.set_user(profile.clone())?;
     Ok(profile)
