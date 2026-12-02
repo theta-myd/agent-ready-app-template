@@ -3,7 +3,7 @@
 # ADR-0007: ローカル完結デスクトップ構成アーキテクチャ設計（Tauri v2 + SvelteKit 静的 SPA + 同梱 SQLite）
 
 - **関連 ADR:** [ADR-0001: Light（GCP）](./0001-light-architecture.md) | [ADR-0002: Standard（GCP）](./0002-standard-architecture.md) | [ADR-0003: Light（AWS）](./0003-aws-light-architecture.md) | [ADR-0004: Standard（AWS）](./0004-aws-standard-architecture.md) | [ADR-0005: Light（Azure）](./0005-azure-light-architecture.md) | [ADR-0006: Standard（Azure）](./0006-azure-standard-architecture.md)
-- **実装トラッキング:** [Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226)（ADR） | [Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227)（`apps/desktop-local/` & CI） | [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228)（`scaffold` / `init` & ドキュメント）
+- **実装トラッキング:** [Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226)（ADR） | [Issue #227](https://github.com/theta-mynd/agent-ready-app-template/issues/227)（`apps/desktop-local/` & CI） | [Issue #228](https://github.com/theta-mynd/agent-ready-app-template/issues/228)（`scaffold` / `init` & ドキュメント） | [Issue #231](https://github.com/theta-mynd/agent-ready-app-template/issues/231)（外部 REST API CRUD サンプル）
 
 ---
 
@@ -38,6 +38,7 @@
 | **Debug / Release 認証ブートストラップ** | 開発用テストユーザーのシードは **条件コンパイル（`#[cfg(debug_assertions)]`）** で隔離。**Release ビルド**ではシードコード自体をコンパイルから除外し、`users` が空なら **初回セットアップ画面** を表示 | 最適化によるデッドコード削除に頼らず、リリースバイナリに既定認証情報リテラルが一切含まれないことをビルドレベル（＋CI 検査）で保証する。`tauri build --debug` のバンドルは配布不可とする。 |
 | **コマンドのスレッド実行方針** | 認証（Argon2id）とネイティブファイルダイアログ（`export_todos_json` / `import_todos_json`）は **`async` Tauri コマンド**とし、`Mutex<Connection>` ガードを `.await` 跨ぎで保持しない | Argon2id ハッシュ計算中の UI フリーズや、`tauri-plugin-dialog` ブロッキング API をメインスレッドで呼ぶことによるデッドロックを防止する。 |
 | **ネイティブファイルダイアログ（入出力）** | **`tauri-plugin-dialog`** を非同期 Rust コマンド（`export_todos_json` / `import_todos_json`）内でのみ呼び出し、読み込みストリーム自体を `1 MiB` 上限で制限 | ファイル読み書き・ストリーム読み込み上限（`File::take`）・JSON スキーマ検証・トランザクション保存をすべて Rust 側に閉じ、**WebView には `tauri-plugin-fs` 権限を一切付与しない**。 |
+| **外部 REST API サンプル（`/pets`）** | 差し替え可能な **`PetApiClient`** trait（`src-tauri/src/petstore.rs`）＋ **非同期 Rust `reqwest`（`rustls-tls-native-roots`）** を `src/lib/ipc/client.ts` 経由で呼び出し | 企業向け派生アプリで外部／社内 REST API を呼ぶ際の具体例を提供する（既定は Swagger Petstore v3、`DESKTOP_LOCAL_PETSTORE_API_URL` で上書き可能、リリース時は `https://` またはループバック `http://` のみ許可・リダイレクト禁止・タイムアウト `10s`・応答上限 `1 MiB`）。WebView の CSP `connect-src` へ外部オリジンを一切追加せず、すべての自動テストを完全オフラインで実行する。 |
 | **WebView 信頼境界と ID ガード** | 同梱アセットのみロード（外部 `http(s)` リンクは `tauri-plugin-opener` でレート制限付き OS ブラウザ起動）、厳格な SPA CSP（ビルド済みバンドルで `mode-watcher` 込み検証）、最小限の Capability、リリース時の `com.example.*` バンドル ID 拒否ガード | `apps/desktop/` と同等のセキュリティ規律をローカル完結構成向けに適用。リモート OAuth が存在しないため Deep Link OAuth ブリッジと `APP_URL` 検証は持たない。 |
 | **ライセンス管理 & CI** | Rust クレート分は **`cargo-about`**（`resources/licenses.html`）、フロントエンド npm 分はビルド時生成＋アプリ内 `/licenses` 画面、専用 CI **`.github/workflows/desktop-local-ci.yml`** | 既存の `apps/web`・`apps/desktop` と同じ水準のライセンス表記と差分検知 CI を維持する。 |
 
@@ -141,6 +142,7 @@ CREATE INDEX IF NOT EXISTS idx_todos_user_created ON todos (user_id, created_at 
 - **認証:** `auth_status`, `setup_initial_user`（`async`）, `login`（`async`）, `change_password`（`async`）, `logout`
 - **Todo:** `list_todos`, `create_todo`, `toggle_todo`, `update_todo_title`, `delete_todo`
 - **ネイティブファイルダイアログ:** `export_todos_json`（`async`）, `import_todos_json`（`async`）
+- **外部 REST API サンプル:** `list_pets`（`async`）, `create_pet`（`async`）, `update_pet`（`async`）, `delete_pet`（`async`） — `AuthState` による認証を必須とし、`PetApiClient`（`reqwest`）経由で実行、自動テストはオフラインのスタブ／モックで検証
 - **アプリ情報:** `get_app_info`（バージョン・ビルドモード・DB ディレクトリ状態など。秘密情報は含めない）
 
 **スレッド・ロック方針:**

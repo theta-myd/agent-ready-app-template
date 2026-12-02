@@ -6,6 +6,9 @@ import type {
 	DesktopLocalClient,
 	ExportResult,
 	ImportResult,
+	PetItem,
+	PetListResponse,
+	PetStatus,
 	TodoItem,
 	UserProfile
 } from './types.js';
@@ -17,6 +20,8 @@ interface MockUser extends UserProfile {
 const DEFAULT_MOCK_EMAIL = 'demo@example.com';
 const DEFAULT_MOCK_PASSWORD = 'demo-local-password';
 const DEFAULT_MOCK_NAME = 'Demo User';
+const MOCK_PETSTORE_BASE_URL = 'https://petstore3.swagger.io/api/v3 (mock)';
+const MAX_PET_NAME_LENGTH = 120;
 
 function makeError(code: AppErrorPayload['code'], message: string): AppErrorPayload {
 	return { code, message };
@@ -30,7 +35,13 @@ export class MockDesktopLocalClient implements DesktopLocalClient {
 	private users: MockUser[] = [];
 	private activeUserId: string | null = null;
 	private todos: TodoItem[] = [];
+	private pets: PetItem[] = [
+		{ id: '101', name: 'Mochi', status: 'available', categoryName: 'Dogs' },
+		{ id: '102', name: 'Yuzu', status: 'pending', categoryName: 'Cats' },
+		{ id: '103', name: 'Sora', status: 'sold', categoryName: 'Birds' }
+	];
 	private idCounter = 1;
+	private petIdCounter = 200;
 	private lastExportedJson: Array<{ title: string; completed: boolean }> = [];
 
 	constructor(options: { seedDefaultUser?: boolean } = {}) {
@@ -226,6 +237,65 @@ export class MockDesktopLocalClient implements DesktopLocalClient {
 		}));
 		this.todos = [...created, ...this.todos];
 		return { importedCount: created.length, cancelled: false };
+	}
+
+	async listPets(status: PetStatus): Promise<PetListResponse> {
+		this.requireUser();
+		const matched = this.pets.filter((pet) => pet.status === status).map((pet) => ({ ...pet }));
+		return {
+			items: matched,
+			totalReceived: matched.length,
+			truncated: false,
+			apiBaseUrl: MOCK_PETSTORE_BASE_URL
+		};
+	}
+
+	async createPet(name: string, status: PetStatus): Promise<PetItem> {
+		this.requireUser();
+		const clean = name.trim();
+		if (!clean) throw makeError('VALIDATION', 'Pet name cannot be empty.');
+		if (clean.length > MAX_PET_NAME_LENGTH) {
+			throw makeError('VALIDATION', `Pet name must be at most ${MAX_PET_NAME_LENGTH} characters.`);
+		}
+		const id = String(this.petIdCounter);
+		this.petIdCounter += 1;
+		const created: PetItem = {
+			id,
+			name: clean,
+			status,
+			categoryName: null
+		};
+		this.pets = [created, ...this.pets];
+		return { ...created };
+	}
+
+	async updatePet(id: string, name: string, status: PetStatus): Promise<PetItem> {
+		this.requireUser();
+		const cleanId = id.trim();
+		if (!/^[1-9]\d*$/.test(cleanId)) {
+			throw makeError('VALIDATION', 'Pet ID must be a positive integer.');
+		}
+		const clean = name.trim();
+		if (!clean) throw makeError('VALIDATION', 'Pet name cannot be empty.');
+		if (clean.length > MAX_PET_NAME_LENGTH) {
+			throw makeError('VALIDATION', `Pet name must be at most ${MAX_PET_NAME_LENGTH} characters.`);
+		}
+		const target = this.pets.find((pet) => pet.id === cleanId);
+		if (!target) throw makeError('NOT_FOUND', 'Pet not found on the external API.');
+		target.name = clean;
+		target.status = status;
+		return { ...target };
+	}
+
+	async deletePet(id: string): Promise<void> {
+		this.requireUser();
+		const cleanId = id.trim();
+		if (!/^[1-9]\d*$/.test(cleanId)) {
+			throw makeError('VALIDATION', 'Pet ID must be a positive integer.');
+		}
+		const idx = this.pets.findIndex((pet) => pet.id === cleanId);
+		if (idx === -1) throw makeError('NOT_FOUND', 'Pet not found on the external API.');
+		this.pets.splice(idx, 1);
 	}
 
 	async getAppInfo(): Promise<AppInfo> {

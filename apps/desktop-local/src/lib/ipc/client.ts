@@ -14,6 +14,9 @@ import type {
 	DesktopLocalClient,
 	ExportResult,
 	ImportResult,
+	PetItem,
+	PetListResponse,
+	PetStatus,
 	TodoItem,
 	UserProfile
 } from './types.js';
@@ -37,6 +40,11 @@ const tauriClient: DesktopLocalClient = {
 	deleteTodo: (id) => invoke<void>('delete_todo', { id }),
 	exportTodosJson: () => invoke<ExportResult>('export_todos_json'),
 	importTodosJson: () => invoke<ImportResult>('import_todos_json'),
+	listPets: (status: PetStatus) => invoke<PetListResponse>('list_pets', { status }),
+	createPet: (name: string, status: PetStatus) => invoke<PetItem>('create_pet', { name, status }),
+	updatePet: (id: string, name: string, status: PetStatus) =>
+		invoke<PetItem>('update_pet', { id, name, status }),
+	deletePet: (id: string) => invoke<void>('delete_pet', { id }),
 	getAppInfo: () => invoke<AppInfo>('get_app_info')
 };
 
@@ -73,5 +81,9 @@ export const ipcClient: DesktopLocalClient = {
 	deleteTodo: (id) => resolveClient().deleteTodo(id),
 	exportTodosJson: () => resolveClient().exportTodosJson(),
 	importTodosJson: () => resolveClient().importTodosJson(),
+	listPets: (status) => resolveClient().listPets(status),
+	createPet: (name, status) => resolveClient().createPet(name, status),
+	updatePet: (id, name, status) => resolveClient().updatePet(id, name, status),
+	deletePet: (id) => resolveClient().deletePet(id),
 	getAppInfo: () => resolveClient().getAppInfo()
 };

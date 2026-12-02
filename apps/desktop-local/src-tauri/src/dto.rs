@@ -110,6 +110,51 @@ pub struct ExportEnvelope {
     pub todos: Vec<ExportTodoItem>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PetStatus {
+    Available,
+    Pending,
+    Sold,
+}
+
+impl PetStatus {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::Pending => "pending",
+            Self::Sold => "sold",
+        }
+    }
+
+    pub fn parse_loose(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "available" => Some(Self::Available),
+            "pending" => Some(Self::Pending),
+            "sold" => Some(Self::Sold),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PetItem {
+    pub id: String,
+    pub name: String,
+    pub status: PetStatus,
+    pub category_name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PetListResponse {
+    pub items: Vec<PetItem>,
+    pub total_received: usize,
+    pub truncated: bool,
+    pub api_base_url: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +197,9 @@ mod tests {
         assert_round_trip::<ImportResult>(&root["importResult"], "importResult");
         assert_round_trip::<AppInfo>(&root["appInfo"], "appInfo");
         assert_round_trip::<ExportEnvelope>(&root["exportEnvelope"], "exportEnvelope");
+        assert_round_trip::<PetItem>(&root["petItem"], "petItem");
+        assert_round_trip::<PetListResponse>(&root["petListResponse"], "petListResponse");
         assert_round_trip::<AppError>(&root["appError"], "appError");
+        assert_round_trip::<AppError>(&root["externalApiError"], "externalApiError");
     }
 }

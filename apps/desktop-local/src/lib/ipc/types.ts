@@ -13,6 +13,7 @@ export type ErrorCode =
 	| 'DATABASE'
 	| 'INCOMPATIBLE_SCHEMA'
 	| 'IO'
+	| 'EXTERNAL_API'
 	| 'INTERNAL';
 
 export interface AppErrorPayload {
@@ -78,6 +79,22 @@ export interface ExportEnvelope {
 	todos: ExportTodoItem[];
 }
 
+export type PetStatus = 'available' | 'pending' | 'sold';
+
+export interface PetItem {
+	id: string;
+	name: string;
+	status: PetStatus;
+	categoryName: string | null;
+}
+
+export interface PetListResponse {
+	items: PetItem[];
+	totalReceived: number;
+	truncated: boolean;
+	apiBaseUrl: string;
+}
+
 export interface DesktopLocalClient {
 	authStatus(): Promise<AuthStatusResponse>;
 	setupInitialUser(email: string, displayName: string, password: string): Promise<UserProfile>;
@@ -91,6 +108,10 @@ export interface DesktopLocalClient {
 	deleteTodo(id: string): Promise<void>;
 	exportTodosJson(): Promise<ExportResult>;
 	importTodosJson(): Promise<ImportResult>;
+	listPets(status: PetStatus): Promise<PetListResponse>;
+	createPet(name: string, status: PetStatus): Promise<PetItem>;
+	updatePet(id: string, name: string, status: PetStatus): Promise<PetItem>;
+	deletePet(id: string): Promise<void>;
 	getAppInfo(): Promise<AppInfo>;
 }
 

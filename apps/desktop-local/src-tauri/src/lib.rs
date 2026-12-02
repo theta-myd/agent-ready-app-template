@@ -10,6 +10,7 @@ pub mod identity;
 pub mod ipc_commands;
 pub mod json_io;
 pub mod navigation;
+pub mod petstore;
 pub mod repo;
 
 #[cfg(desktop)]
@@ -228,6 +229,7 @@ fn initialize_app(
     app.manage(AppServices {
         store,
         auth: Arc::new(AuthState::default()),
+        pet_api: petstore::build_default_pet_api_client(),
         dev_hint,
         single_instance_enabled,
     });
@@ -323,6 +325,10 @@ pub fn run() {
             commands::delete_todo,
             commands::export_todos_json,
             commands::import_todos_json,
+            commands::list_pets,
+            commands::create_pet,
+            commands::update_pet,
+            commands::delete_pet,
             commands::get_app_info,
         ])
         .setup(move |app| {
@@ -550,6 +556,11 @@ mod tests {
         let directives: Vec<&str> = csp.split(';').map(str::trim).collect();
         assert!(directives.contains(&"default-src 'self'"), "{csp}");
         assert!(directives.contains(&"script-src 'self'"), "{csp}");
+        assert!(
+            directives
+                .contains(&"connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost"),
+            "connect-src must remain free of external origins: {csp}"
+        );
         assert!(directives.contains(&"object-src 'none'"), "{csp}");
         assert!(directives.contains(&"frame-ancestors 'none'"), "{csp}");
         assert!(!csp.contains("'unsafe-eval'"), "{csp}");

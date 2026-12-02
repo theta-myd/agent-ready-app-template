@@ -57,4 +57,36 @@ describe('MockDesktopLocalClient', () => {
 		const relogged = await client.login('demo@example.com', 'new-secure-password');
 		expect(relogged.email).toBe('demo@example.com');
 	});
+
+	it('enforces auth, validation, and CRUD on the mocked external Petstore API', async () => {
+		const client = new MockDesktopLocalClient({ seedDefaultUser: true });
+		await expect(client.listPets('available')).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+
+		await client.login('demo@example.com', 'demo-local-password');
+
+		const initial = await client.listPets('available');
+		expect(initial.items.length).toBeGreaterThanOrEqual(1);
+		expect(initial.truncated).toBe(false);
+
+		await expect(client.createPet('   ', 'available')).rejects.toMatchObject({
+			code: 'VALIDATION'
+		});
+
+		const created = await client.createPet('Koma', 'available');
+		expect(created.name).toBe('Koma');
+		expect(created.status).toBe('available');
+
+		const updated = await client.updatePet(created.id, 'Koma Renamed', 'pending');
+		expect(updated.name).toBe('Koma Renamed');
+		expect(updated.status).toBe('pending');
+
+		const pendingList = await client.listPets('pending');
+		expect(pendingList.items.some((pet) => pet.id === created.id)).toBe(true);
+
+		await client.deletePet(created.id);
+		await expect(client.deletePet(created.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+		await expect(client.updatePet('not-a-number', 'Bad', 'sold')).rejects.toMatchObject({
+			code: 'VALIDATION'
+		});
+	});
 });

@@ -5,8 +5,15 @@ test.describe('desktop-local mocked IPC smoke tests', () => {
 		page
 	}) => {
 		const consoleErrors: string[] = [];
+		const externalRequests: string[] = [];
 		page.on('console', (msg) => {
 			if (msg.type() === 'error') consoleErrors.push(msg.text());
+		});
+		page.on('request', (req) => {
+			const url = new URL(req.url());
+			if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') {
+				externalRequests.push(req.url());
+			}
 		});
 
 		await page.goto('/');
@@ -32,6 +39,27 @@ test.describe('desktop-local mocked IPC smoke tests', () => {
 
 		await page.getByRole('button', { name: 'Import JSON' }).click();
 		await expect(page.getByText(/Imported 1 task/)).toBeVisible();
+
+		// Navigate to External API (Pets) and perform status filter + CRUD against mocked IPC
+		await page.getByRole('link', { name: 'External API (Pets)' }).click();
+		await expect(page).toHaveURL(/\/pets$/);
+		await expect(page.getByText('Mochi')).toBeVisible();
+
+		await page.getByPlaceholder('Add a pet name…').fill('Hana');
+		await page.getByRole('button', { name: 'Add pet' }).click();
+		await expect(page.getByText('Hana', { exact: true })).toBeVisible();
+
+		await page.getByRole('button', { name: 'Edit Hana' }).click();
+		await page.locator('li form input').fill('Hana Updated');
+		await page.locator('li form select').selectOption('pending');
+		await page.getByRole('button', { name: 'Save' }).click();
+		await expect(page.getByText(/Updated pet "Hana Updated"/)).toBeVisible();
+
+		await page.getByRole('button', { name: 'Pending', exact: true }).click();
+		await expect(page.getByText('Hana Updated', { exact: true })).toBeVisible();
+
+		await page.getByRole('button', { name: 'Delete Hana Updated' }).click();
+		await expect(page.getByText(/Deleted pet "Hana Updated"/)).toBeVisible();
 
 		// Navigate to Account and change password
 		await page.getByRole('link', { name: 'Account' }).click();
@@ -63,6 +91,7 @@ test.describe('desktop-local mocked IPC smoke tests', () => {
 		await expect(page.getByRole('button', { name: 'サインイン' })).toBeVisible();
 
 		expect(consoleErrors).toEqual([]);
+		expect(externalRequests).toEqual([]);
 	});
 
 	test('supports First-Time Setup flow when no users exist', async ({ page }) => {

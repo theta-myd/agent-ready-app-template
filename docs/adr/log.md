@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-02
+* **Update**: Documented the external REST API CRUD sample (`/pets`, Swagger Petstore v3 via async Rust `reqwest` behind the swappable `PetApiClient` trait, keeping WebView `connect-src` free of external origins and all automated tests offline) in [ADR-0007: Standalone Local Desktop Architecture](0007-desktop-local-architecture.md) and its synchronized Japanese mirror ([docs/ja/adr/0007-desktop-local-architecture.md](../ja/adr/0007-desktop-local-architecture.md)) ([Issue #231](https://github.com/theta-mynd/agent-ready-app-template/issues/231)).
 * **Creation**: Authored [ADR-0007: Standalone Local Desktop Architecture (Tauri v2 + SvelteKit Static SPA + Bundled SQLite)](0007-desktop-local-architecture.md) (`draft` / `proposed`) along with its synchronized Japanese mirror ([docs/ja/adr/0007-desktop-local-architecture.md](../ja/adr/0007-desktop-local-architecture.md)), and registered them in [index.md](index.md) ([Issue #226](https://github.com/theta-mynd/agent-ready-app-template/issues/226)).
 
 ## 2026-12-01
