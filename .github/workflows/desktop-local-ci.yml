@@ -64,6 +64,10 @@ jobs:
       - name: Run Headless Playwright Smoke Tests (Mocked IPC)
         run: bun run test:e2e
 
+      # A second dev server with ENABLE_MOCK_SCREENS=true.
+      - name: Run Playwright Mock Screens
+        run: bun run test:mock
+
   rust-and-release-checks:
     name: Tauri Rust Format, Clippy, Tests, Licenses & Release Seed Guard
     runs-on: ubuntu-latest

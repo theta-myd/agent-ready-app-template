@@ -32,6 +32,7 @@ This file defines app-scoped UI/UX, Tauri IPC, Rust backend, security, and verif
   2. `src-tauri/src/ipc_commands.rs` (`APP_COMMANDS`)
   3. `src-tauri/capabilities/default.json` (`allow-<command>` scoped to `windows: ["main"]`)
   4. `src/lib/ipc/client.ts` plus `src/lib/ipc/types.ts`, `src/lib/ipc/mock-store.ts`, `tests/contracts/ipc-fixtures.json`, `tests/ipc-contracts.test.ts`, and `src-tauri/src/dto.rs` round-trip tests
+- **Mock screens stay out of production builds and the native Tauri shell:** `ENABLE_MOCK_SCREENS=true` (fixture states via `?state=`, the `/mock` index, `bun run test:mock`) works only in a plain browser running against the Vite dev server (`mockEnabled()` disables them in the Tauri runtime, and `vite build` compiles `__MOCK_SCREENS__` to `false`). Use fixtures (`src/lib/mock/*.ts`) only through the guarded call in a `+page.ts` load, `(__MOCK_SCREENS__ ? mockState(states, event) : undefined) ?? (await withAuthRedirect(() => loadFromBackend()))`, so the bundler can drop them, and keep `bun run check:web-bundle` passing (see "Mock Screens" in `README.md`).
 
 ---
 
@@ -55,8 +56,9 @@ bun run lint               # Biome lint & format check (use `bun run format` to 
 bun run check              # Paraglide compile + client licenses + svelte-kit sync + svelte-check
 bun run test:unit          # Vitest mock-store & Rust<->TS IPC contract fixture tests
 bun run build:web          # Static SPA build + bundled licenses.txt
-bun run check:web-bundle   # Verify production bundle contains zero mock/dev-seed strings & safe index.html
+bun run check:web-bundle   # Verify production bundle contains zero mock/dev-seed/mock-screen strings & safe index.html
 bun run test:e2e           # Offline Playwright E2E (override DESKTOP_LOCAL_E2E_PORT for parallel checkouts)
+bun run test:mock          # Mock-screen E2E & screenshots (override DESKTOP_LOCAL_E2E_MOCK_PORT for parallel checkouts)
 bun run check:rust         # cargo fmt --check + clippy -D warnings + cargo test --all-targets
 bun run licenses:check     # Verify src-tauri/resources/licenses.html matches Cargo.lock
 bun run check:release-seed # Verify placeholder guard & zero dev_seed literals in release binary

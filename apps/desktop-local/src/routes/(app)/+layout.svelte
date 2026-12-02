@@ -20,7 +20,13 @@ const pageTitles = $derived<Record<string, string>>({
 	'/licenses': m.nav_licenses()
 });
 
-const currentTitle = $derived(pageTitles[page.url.pathname] ?? m.nav_overview());
+// A screen without an entry above (a new screen, the `/mock` index) is titled after its last path segment.
+const currentTitle = $derived.by(() => {
+	const pathname = page.url.pathname;
+	if (pathname in pageTitles) return pageTitles[pathname];
+	const segment = pathname.split('/').filter(Boolean).pop();
+	return segment ? segment.charAt(0).toUpperCase() + segment.slice(1) : m.nav_overview();
+});
 
 $effect(() => {
 	if (authStore.initialized && authStore.state !== 'authenticated') {

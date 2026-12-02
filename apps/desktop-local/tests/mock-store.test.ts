@@ -15,6 +15,25 @@ describe('MockDesktopLocalClient', () => {
 		).rejects.toMatchObject({ code: 'SETUP_ALREADY_COMPLETED' });
 	});
 
+	it('starts signed in as the seeded user only when asked to (mock screens)', async () => {
+		const signedIn = new MockDesktopLocalClient({ signedIn: true });
+		const status = await signedIn.authStatus();
+		expect(status.state).toBe('authenticated');
+		expect(status.user?.email).toBe('demo@example.com');
+		expect(await signedIn.listTodos()).toEqual([]);
+
+		// Signing out works as usual, and the seeded account can sign in again.
+		await signedIn.logout();
+		expect((await signedIn.authStatus()).state).toBe('unauthenticated');
+
+		// Without the seeded user there is nobody to sign in: First-Time Setup still applies.
+		const unseeded = new MockDesktopLocalClient({ seedDefaultUser: false, signedIn: true });
+		expect((await unseeded.authStatus()).state).toBe('setup_required');
+
+		// The default is unchanged: signed out.
+		expect((await new MockDesktopLocalClient().authStatus()).state).toBe('unauthenticated');
+	});
+
 	it('enforces authentication, password change, Todo CRUD, and append-only import', async () => {
 		const client = new MockDesktopLocalClient({ seedDefaultUser: true });
 		await expect(client.listTodos()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });

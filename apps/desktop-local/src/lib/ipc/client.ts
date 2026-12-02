@@ -7,7 +7,9 @@
  * Vitest, and headless Playwright tests can exercise every screen without compiling Rust.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { MOCK_SIGNED_OUT_PARAM } from '../mock.js';
 import { MockDesktopLocalClient } from './mock-store.js';
+import { isTauriRuntime } from './runtime.js';
 import type {
 	AppInfo,
 	AuthStatusResponse,
@@ -20,10 +22,6 @@ import type {
 	TodoItem,
 	UserProfile
 } from './types.js';
-
-function isTauriRuntime(): boolean {
-	return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 const tauriClient: DesktopLocalClient = {
 	authStatus: () => invoke<AuthStatusResponse>('auth_status'),
@@ -56,10 +54,17 @@ function resolveClient(): DesktopLocalClient {
 	}
 	if (import.meta.env.DEV || import.meta.env.MODE === 'test') {
 		if (!activeMockClient) {
-			const startInSetupMode =
-				typeof window !== 'undefined' &&
-				new URLSearchParams(window.location.search).get('mockSetup') === '1';
-			activeMockClient = new MockDesktopLocalClient({ seedDefaultUser: !startInSetupMode });
+			const params =
+				typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : undefined;
+			const startInSetupMode = params?.get('mockSetup') === '1';
+			// Mock screens (see `#lib/mock.ts`): the session lives in memory and every full page load
+			// starts a new one, so start signed in as the seeded user and a screen opens directly by URL.
+			// `?mockSignedOut=1` opens the screens that are shown signed out.
+			const startSignedIn = __MOCK_SCREENS__ && params?.get(MOCK_SIGNED_OUT_PARAM) !== '1';
+			activeMockClient = new MockDesktopLocalClient({
+				seedDefaultUser: !startInSetupMode,
+				signedIn: startSignedIn
+			});
 		}
 		return activeMockClient;
 	}

@@ -115,6 +115,17 @@ export interface DesktopLocalClient {
 	getAppInfo(): Promise<AppInfo>;
 }
 
+export function isAppError(err: unknown, code?: ErrorCode): err is AppErrorPayload {
+	if (!err || typeof err !== 'object' || !('code' in err) || !('message' in err)) {
+		return false;
+	}
+	const payload = err as { code?: unknown; message?: unknown };
+	if (typeof payload.code !== 'string' || typeof payload.message !== 'string') {
+		return false;
+	}
+	return code === undefined || payload.code === code;
+}
+
 export function extractErrorMessage(err: unknown, fallback: string): string {
 	if (err && typeof err === 'object' && 'message' in err) {
 		const msg = (err as { message?: unknown }).message;
