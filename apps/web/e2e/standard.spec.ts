@@ -7,26 +7,15 @@ import { E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './test-account';
 // Matches the fixed test-only second account seeded by playwright.config.ts in Standard mode.
 const E2E_TEST_EMAIL_2 = 'e2e-2@example.com';
 const E2E_TEST_PASSWORD_2 = 'e2e-local-password-5678';
-const SIGN_IN_PATH = '/api/auth/sign-in/email';
 
 /**
- * Signs in via `/login` with retry on Better Auth's default email sign-in rate limit (3 per 10s),
- * since `mock-screens.spec.ts` and `smoke.spec.ts` also sign in against the same server.
+ * Signs in via `/login` and waits for the redirect to `/` (`LoginPage.signInWithEmail` handles
+ * Better Auth's 429 sign-in rate-limit window with its own retry).
  */
-async function signInWithRetry(page: Page, email: string, password: string): Promise<void> {
+async function signIn(page: Page, email: string, password: string): Promise<void> {
 	const loginPage = new LoginPage(page);
-	for (let attempt = 1; ; attempt++) {
-		await loginPage.goto();
-		await page.waitForLoadState('networkidle');
-		const responsePromise = page.waitForResponse((r) => new URL(r.url()).pathname === SIGN_IN_PATH);
-		await loginPage.signInWithEmail(email, password);
-		const response = await responsePromise;
-		if (response.status() !== 429 || attempt === 3) {
-			break;
-		}
-		const retryAfter = Number(response.headers()['x-retry-after']) || 10;
-		await page.waitForTimeout(Math.min(retryAfter + 1, 15) * 1000);
-	}
+	await loginPage.goto();
+	await loginPage.signInWithEmail(email, password);
 	await expect(page).toHaveURL(/\/$/);
 }
 
@@ -74,7 +63,7 @@ test.describe('Standard architecture full-stack E2E (BFF + Rust API + PostgreSQL
 
 		// 1. Sign in as User A, create a todo via BFF -> internal JWT -> Rust API -> PostgreSQL RLS,
 		//    and verify it persists across a full page reload.
-		await signInWithRetry(page, E2E_TEST_EMAIL, E2E_TEST_PASSWORD);
+		await signIn(page, E2E_TEST_EMAIL, E2E_TEST_PASSWORD);
 		await page.goto('/todos');
 		await expect(page.getByText('connect-rpc / postgres-rls')).toBeVisible();
 		await expect(page.getByText('Connect RPC API connection issue')).toBeHidden();
@@ -92,7 +81,7 @@ test.describe('Standard architecture full-stack E2E (BFF + Rust API + PostgreSQL
 		await appShell.signOut('Local E2E User');
 		await expect(page).toHaveURL(/\/login$/);
 
-		await signInWithRetry(page, E2E_TEST_EMAIL_2, E2E_TEST_PASSWORD_2);
+		await signIn(page, E2E_TEST_EMAIL_2, E2E_TEST_PASSWORD_2);
 		await page.goto('/todos');
 		await expect(page.getByText('connect-rpc / postgres-rls')).toBeVisible();
 		await expect(page.getByText('Connect RPC API connection issue')).toBeHidden();
@@ -121,7 +110,7 @@ test.describe('Standard architecture full-stack E2E (BFF + Rust API + PostgreSQL
 		await appShell.signOut('Local E2E User 2');
 		await expect(page).toHaveURL(/\/login$/);
 
-		await signInWithRetry(page, E2E_TEST_EMAIL, E2E_TEST_PASSWORD);
+		await signIn(page, E2E_TEST_EMAIL, E2E_TEST_PASSWORD);
 		await page.goto('/todos');
 		await expect(page.locator('li', { hasText: userATodoTitle })).toBeVisible();
 		await expect(page.locator('li', { hasText: userBTodoTitle })).toHaveCount(0);
