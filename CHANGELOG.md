@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-04
+
+Fixes a nested HTTP 429 sign-in retry loop in the Standard full-stack Playwright E2E suite (`apps/web/e2e/standard.spec.ts`) so full-suite local runs (`STANDARD_E2E_REQUIRED=true bun run test:e2e`) pass deterministically on the first attempt without timing out or relying on CI retries ([#254](https://github.com/theta-mynd/agent-ready-app-template/issues/254), [#255](https://github.com/theta-mynd/agent-ready-app-template/pull/255)).
+
+### Fixed
+
+- **Standard Full-Stack E2E Nested 429 Sign-In Retries (`apps/web/e2e/standard.spec.ts`, [#254](https://github.com/theta-mynd/agent-ready-app-template/issues/254), [#255](https://github.com/theta-mynd/agent-ready-app-template/pull/255)):**
+  - Removed the duplicate outer 429 retry loop and `page.waitForResponse('/api/auth/sign-in/email')` wrapper from `apps/web/e2e/standard.spec.ts` (replacing `signInWithRetry` with a thin `signIn` helper), delegating Better Auth rate-limit retries exclusively to `LoginPage.signInWithEmail` (`apps/web/e2e/pages/login-page.ts`).
+  - Previously, when the initial sign-in response returned HTTP 429, the outer promise resolved with that 429 even after `LoginPage.signInWithEmail`'s inner retry succeeded; the outer loop then navigated back to `/login`, got redirected to `/` for the already-authenticated session, and timed out waiting for the email input.
+
 ## [0.10.0] - 2026-12-02
 
 Publishes a slim, checksummed **scaffold source archive** (`agent-ready-app-template-vX.Y.Z-scaffold-source.tar.gz` + `.sha256`) as GitHub Release assets via a dedicated `Release Assets` workflow so downstream tooling can pin a template version by checksum, vendor it, and scaffold offline without GitHub access ([#249](https://github.com/theta-mynd/agent-ready-app-template/issues/249), [#250](https://github.com/theta-mynd/agent-ready-app-template/pull/250)).
@@ -329,7 +339,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.7.2...v0.8.0
