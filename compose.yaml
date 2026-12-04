@@ -16,9 +16,12 @@
 #     docker compose --profile standard up -d postgres
 #     # Reset PostgreSQL volume (re-runs docker/postgres/initdb.d/*.sql):
 #     docker compose --profile standard down -v
-#   Host ports (override when the defaults are taken, e.g. by another checkout or worktree):
-#     FIRESTORE_EMULATOR_PORT (default 8080), POSTGRES_PORT (default 5432),
-#     COSMOS_EMULATOR_PORT (default 8081), COSMOS_EXPLORER_PORT (default 1234)
+#   Host bind address & ports:
+#     All ports bind to loopback (127.0.0.1) by default. Set COMPOSE_HOST_IP (e.g.
+#     COMPOSE_HOST_IP=0.0.0.0) only when another container or host needs to reach them.
+#     Override host ports when the defaults are taken (e.g. by another checkout or worktree):
+#       FIRESTORE_EMULATOR_PORT (default 8080), POSTGRES_PORT (default 5432),
+#       COSMOS_EMULATOR_PORT (default 8081), COSMOS_EXPLORER_PORT (default 1234)
 #     POSTGRES_PORT=55432 docker compose --profile standard up -d postgres
 #     # Or put the variables in a root `.env` file; Compose reads it automatically.
 #   Compose names the project after this directory, so each checkout gets its own
@@ -26,20 +29,20 @@
 #
 # Windows (WSL Containers / `wslc` — standalone `run` until compose support lands):
 #   GCP Light architecture (Firestore Emulator):
-#     wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080
+#     wslc run -d --rm --name firestore-emulator -p 127.0.0.1:8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080
 #   AWS Light architecture (PostgreSQL 18 as local Aurora DSQL substitute):
-#     wslc run -d --rm --name postgres-dsql -p 5432:5432 \
+#     wslc run -d --rm --name postgres-dsql -p 127.0.0.1:5432:5432 \
 #       -e POSTGRES_DB=postgres \
 #       -e POSTGRES_USER=postgres \
 #       -e POSTGRES_PASSWORD=local-dev-postgres-password \
 #       postgres:18-alpine
 #   Azure Light architecture (Cosmos DB Linux vNext Emulator):
-#     wslc run -d --rm --name cosmos-emulator -p 8081:8081 -p 1234:1234 \
+#     wslc run -d --rm --name cosmos-emulator -p 127.0.0.1:8081:8081 -p 127.0.0.1:1234:1234 \
 #       -e PROTOCOL=http \
 #       -e ENABLE_EXPLORER=true \
 #       mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
 #   Standard architecture (PostgreSQL 18):
-#     wslc run -d --rm --name postgres -p 5432:5432 \
+#     wslc run -d --rm --name postgres -p 127.0.0.1:5432:5432 \
 #       -e POSTGRES_DB=app \
 #       -e POSTGRES_USER=migrator \
 #       -e POSTGRES_PASSWORD=local-dev-migrator-password \
@@ -50,7 +53,7 @@ services:
   firestore-emulator:
     image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
     ports:
-      - "${FIRESTORE_EMULATOR_PORT:-8080}:8080"
+      - "${COMPOSE_HOST_IP:-127.0.0.1}:${FIRESTORE_EMULATOR_PORT:-8080}:8080"
     command:
       - gcloud
       - emulators
@@ -63,7 +66,7 @@ services:
     profiles:
       - aws-light
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${COMPOSE_HOST_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     environment:
       # Local development dummy credentials only — never use in production.
       POSTGRES_DB: postgres
@@ -83,8 +86,8 @@ services:
     profiles:
       - azure-light
     ports:
-      - "${COSMOS_EMULATOR_PORT:-8081}:8081"
-      - "${COSMOS_EXPLORER_PORT:-1234}:1234"
+      - "${COMPOSE_HOST_IP:-127.0.0.1}:${COSMOS_EMULATOR_PORT:-8081}:8081"
+      - "${COMPOSE_HOST_IP:-127.0.0.1}:${COSMOS_EXPLORER_PORT:-1234}:1234"
     environment:
       PROTOCOL: http
       ENABLE_EXPLORER: "true"
@@ -94,7 +97,7 @@ services:
     profiles:
       - standard
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${COMPOSE_HOST_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     environment:
       # Local development dummy credentials only — never use in production.
       POSTGRES_DB: app
