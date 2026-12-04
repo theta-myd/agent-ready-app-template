@@ -511,7 +511,7 @@ export const lightBackend: BackendAdapter = {
 		const detail = err instanceof Error ? err.message : String(err);
 		const firestoreMode = getFirestoreStatus(config).mode;
 		if (firestoreMode === 'emulator') {
-			return \`Could not reach the Firestore Emulator. Start it with "docker compose up -d" (macOS/Linux) or "wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080" (Windows). (\${detail})\`;
+			return \`Could not reach the Firestore Emulator. Start it with "docker compose up -d" (macOS/Linux) or "wslc run -d --rm --name firestore-emulator -p 127.0.0.1:8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080" (Windows). (\${detail})\`;
 		}
 		console.error('[firestore] request failed:', err);
 		return 'Firestore request failed. Please try again later.';
@@ -1189,17 +1189,18 @@ function gcpLightComposeYaml(): string {
 #
 # macOS / Linux (Docker Compose):
 #   docker compose up -d
+#   # Binds to 127.0.0.1 by default (set COMPOSE_HOST_IP to expose on another interface).
 #   # Host port (override when 8080 is taken, e.g. by another checkout or worktree):
 #   FIRESTORE_EMULATOR_PORT=18080 docker compose up -d
 #
 # Windows (WSL Containers / \`wslc\` — standalone \`run\` until compose support lands):
-#   wslc run -d --rm --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080
+#   wslc run -d --rm --name firestore-emulator -p 127.0.0.1:8080:8080 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080
 
 services:
   firestore-emulator:
     image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
     ports:
-      - "\${FIRESTORE_EMULATOR_PORT:-8080}:8080"
+      - "\${COMPOSE_HOST_IP:-127.0.0.1}:\${FIRESTORE_EMULATOR_PORT:-8080}:8080"
     command:
       - gcloud
       - emulators
@@ -1216,11 +1217,12 @@ function awsLightComposeYaml(): string {
 #   docker compose up -d
 #   # Reset PostgreSQL volume:
 #   docker compose down -v
+#   # Binds to 127.0.0.1 by default (set COMPOSE_HOST_IP to expose on another interface).
 #   # Host port (override when 5432 is taken, e.g. by another checkout or worktree):
 #   POSTGRES_PORT=55432 docker compose up -d
 #
 # Windows (WSL Containers / \`wslc\` — standalone \`run\` until compose support lands):
-#   wslc run -d --rm --name postgres-dsql -p 5432:5432 \\
+#   wslc run -d --rm --name postgres-dsql -p 127.0.0.1:5432:5432 \\
 #     -e POSTGRES_DB=postgres \\
 #     -e POSTGRES_USER=postgres \\
 #     -e POSTGRES_PASSWORD=local-dev-postgres-password \\
@@ -1230,7 +1232,7 @@ services:
   postgres:
     image: postgres:18-alpine
     ports:
-      - "\${POSTGRES_PORT:-5432}:5432"
+      - "\${COMPOSE_HOST_IP:-127.0.0.1}:\${POSTGRES_PORT:-5432}:5432"
     environment:
       # Local development dummy credentials only — never use in production.
       POSTGRES_DB: postgres
@@ -1256,12 +1258,13 @@ function azureLightComposeYaml(): string {
 # macOS / Linux (Docker Compose):
 #   docker compose up -d
 #   # Gateway: http://localhost:8081  |  Data Explorer: http://localhost:1234
+#   # Binds to 127.0.0.1 by default (set COMPOSE_HOST_IP to expose on another interface).
 #   # Host ports (override when 8081 / 1234 are taken, e.g. by another checkout or worktree, and point
 #   # AZURE_COSMOS_EMULATOR_ENDPOINT in apps/web/.env at the same Gateway port):
 #   COSMOS_EMULATOR_PORT=18081 COSMOS_EXPLORER_PORT=11234 docker compose up -d
 #
 # Windows (WSL Containers / \`wslc\` — standalone \`run\` until compose support lands):
-#   wslc run -d --rm --name cosmos-emulator -p 8081:8081 -p 1234:1234 \\
+#   wslc run -d --rm --name cosmos-emulator -p 127.0.0.1:8081:8081 -p 127.0.0.1:1234:1234 \\
 #     -e PROTOCOL=http \\
 #     -e ENABLE_EXPLORER=true \\
 #     mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
@@ -1270,8 +1273,8 @@ services:
   cosmos-emulator:
     image: mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
     ports:
-      - "\${COSMOS_EMULATOR_PORT:-8081}:8081"
-      - "\${COSMOS_EXPLORER_PORT:-1234}:1234"
+      - "\${COMPOSE_HOST_IP:-127.0.0.1}:\${COSMOS_EMULATOR_PORT:-8081}:8081"
+      - "\${COMPOSE_HOST_IP:-127.0.0.1}:\${COSMOS_EXPLORER_PORT:-1234}:1234"
     environment:
       PROTOCOL: http
       ENABLE_EXPLORER: "true"
@@ -1285,11 +1288,12 @@ function standardComposeYaml(): string {
 #   docker compose up -d
 #   # Reset PostgreSQL volume (re-runs docker/postgres/initdb.d/*.sql):
 #   docker compose down -v
+#   # Binds to 127.0.0.1 by default (set COMPOSE_HOST_IP to expose on another interface).
 #   # Host port (override when 5432 is taken, e.g. by another checkout or worktree):
 #   POSTGRES_PORT=55432 docker compose up -d
 #
 # Windows (WSL Containers / \`wslc\` — standalone \`run\` until compose support lands):
-#   wslc run -d --rm --name postgres -p 5432:5432 \\
+#   wslc run -d --rm --name postgres -p 127.0.0.1:5432:5432 \\
 #     -e POSTGRES_DB=app \\
 #     -e POSTGRES_USER=migrator \\
 #     -e POSTGRES_PASSWORD=local-dev-migrator-password \\
@@ -1300,7 +1304,7 @@ services:
   postgres:
     image: postgres:18-alpine
     ports:
-      - "\${POSTGRES_PORT:-5432}:5432"
+      - "\${COMPOSE_HOST_IP:-127.0.0.1}:\${POSTGRES_PORT:-5432}:5432"
     environment:
       # Local development dummy credentials only — never use in production.
       POSTGRES_DB: app

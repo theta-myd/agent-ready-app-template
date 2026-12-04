@@ -448,6 +448,7 @@ describe('Azure Cosmos DB Todo CRUD & lightBackend dispatch', () => {
 		});
 		expect(emuErr).toContain('docker compose --profile azure-light up -d');
 		expect(emuErr).toContain('wslc run');
+		expect(emuErr).toContain('-p 127.0.0.1:8081:8081 -p 127.0.0.1:1234:1234');
 		expect(emuErr).toContain('ECONNREFUSED');
 	});
 });

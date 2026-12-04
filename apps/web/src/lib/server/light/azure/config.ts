@@ -159,7 +159,7 @@ export function formatCosmosError(
 	const detail = err instanceof Error ? err.message : String(err);
 	const status = getCosmosStatus(env);
 	if (status.mode === 'emulator') {
-		return `Could not reach the Azure Cosmos DB Emulator. Start it with "docker compose --profile azure-light up -d" (macOS/Linux) or "wslc run -d --rm --name cosmos-emulator -p 8081:8081 -p 1234:1234 -e PROTOCOL=http -e ENABLE_EXPLORER=true mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest" (Windows). (${detail})`;
+		return `Could not reach the Azure Cosmos DB Emulator. Start it with "docker compose --profile azure-light up -d" (macOS/Linux) or "wslc run -d --rm --name cosmos-emulator -p 127.0.0.1:8081:8081 -p 127.0.0.1:1234:1234 -e PROTOCOL=http -e ENABLE_EXPLORER=true mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest" (Windows). (${detail})`;
 	}
 	console.error('[cosmos] request failed:', err);
 	return 'Azure Cosmos DB request failed. Please try again later.';
