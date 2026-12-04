@@ -27,6 +27,10 @@ use agent_ready_app_api::proto::todo::v1::{
 use agent_ready_app_api::{build_router, db, AppState};
 
 const TEST_JWT_SECRET: &str = "integration-test-internal-api-jwt-secret-32-bytes-minimum";
+const MIGRATOR_CONNECT_HINT: &str = concat!(
+    "connect to local PostgreSQL as migrator ",
+    "(start with: docker compose --profile standard up -d --wait postgres)",
+);
 
 /// Host port of the local PostgreSQL container: `POSTGRES_PORT` (the variable `compose.yaml` publishes
 /// the port with), or 5432. Keeps the default URLs below on this checkout's database when another
@@ -161,7 +165,7 @@ async fn postgres_rls_and_connect_rpc_end_to_end() {
         .max_connections(2)
         .connect(&migrator_database_url())
         .await
-        .expect("connect to local PostgreSQL as migrator (start with: docker compose --profile standard up -d --wait postgres)");
+        .expect(MIGRATOR_CONNECT_HINT);
 
     db::run_migrations(&migrator_pool)
         .await

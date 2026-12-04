@@ -5,10 +5,12 @@ import {
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	readlinkSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	writeFileSync
 } from 'node:fs';
@@ -64,6 +66,55 @@ function expectSyncedWebLockfile(destDir: string, label: string): void {
 		);
 	}
 	expect(existsSync(join(webDir, 'node_modules'))).toBe(false);
+}
+
+function collectRustFiles(dir: string): string[] {
+	const files: string[] = [];
+	for (const entry of readdirSync(dir)) {
+		if (entry === 'target' || entry === 'node_modules' || entry === '.git') continue;
+		const fullPath = join(dir, entry);
+		const st = statSync(fullPath);
+		if (st.isDirectory()) {
+			files.push(...collectRustFiles(fullPath));
+		} else if (entry.endsWith('.rs')) {
+			files.push(fullPath);
+		}
+	}
+	return files.sort();
+}
+
+function readCrateEdition(crateDir: string): string {
+	const cargoToml = readFileSync(join(crateDir, 'Cargo.toml'), 'utf8');
+	const match = /^edition\s*=\s*"([^"]+)"/m.exec(cargoToml);
+	if (!match) {
+		throw new Error(`Could not determine Rust edition from ${join(crateDir, 'Cargo.toml')}`);
+	}
+	return match[1];
+}
+
+function expectRustfmtClean(destDir: string, crateRelDirs: string[], label: string): void {
+	const rustfmtBin = Bun.which('rustfmt');
+	if (!rustfmtBin) {
+		if (process.env.CI) {
+			throw new Error('rustfmt must be installed on PATH in CI');
+		}
+		return;
+	}
+
+	for (const crateRelDir of crateRelDirs) {
+		const crateDir = join(destDir, crateRelDir);
+		const rustFiles = collectRustFiles(crateDir);
+		expect(rustFiles.length).toBeGreaterThan(0);
+		const edition = readCrateEdition(crateDir);
+		// Run outside any directory containing rust-toolchain.toml so rustup uses the active
+		// runner toolchain instead of downloading a pinned toolchain during script tests.
+		const res = runCmd([rustfmtBin, '--edition', edition, '--check', ...rustFiles], tmpdir());
+		if (res.exitCode !== 0) {
+			throw new Error(
+				`${label} (${crateRelDir}) failed rustfmt --check:\n${res.stdout}\n${res.stderr}`
+			);
+		}
+	}
 }
 
 describe('scripts/scaffold CLI parsing & validation', () => {
@@ -2140,6 +2191,85 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 		} finally {
 			rmSync(cloudFirstDir, { recursive: true, force: true });
 			rmSync(localFirstDir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it('keeps rewritten Rust sources rustfmt-clean across targets and slug lengths/ordering', () => {
+		const cases: Array<{
+			label: string;
+			name?: string;
+			target: 'both' | 'desktop-local';
+			variant?: 'standard';
+			cloud?: 'gcp';
+			crates: string[];
+		}> = [
+			{
+				label: 'GCP Standard both (default name)',
+				target: 'both',
+				variant: 'standard',
+				cloud: 'gcp',
+				crates: ['apps/api', 'apps/desktop/src-tauri']
+			},
+			{
+				label: 'GCP Standard both (short slug aaa)',
+				name: 'aaa',
+				target: 'both',
+				variant: 'standard',
+				cloud: 'gcp',
+				crates: ['apps/api', 'apps/desktop/src-tauri']
+			},
+			{
+				label: 'GCP Standard both (short late-sorting slug zzz)',
+				name: 'zzz',
+				target: 'both',
+				variant: 'standard',
+				cloud: 'gcp',
+				crates: ['apps/api', 'apps/desktop/src-tauri']
+			},
+			{
+				label: 'GCP Standard both (max-length late-sorting slug)',
+				name: 'zzzzzzzzzzzzzzzzzz',
+				target: 'both',
+				variant: 'standard',
+				cloud: 'gcp',
+				crates: ['apps/api', 'apps/desktop/src-tauri']
+			},
+			{
+				label: 'desktop-local (short slug aaa)',
+				name: 'aaa',
+				target: 'desktop-local',
+				crates: ['apps/desktop-local/src-tauri']
+			},
+			{
+				label: 'desktop-local (max-length slug)',
+				name: 'very-long-app-name',
+				target: 'desktop-local',
+				crates: ['apps/desktop-local/src-tauri']
+			}
+		];
+
+		for (const testCase of cases) {
+			const destDir = createEmptyTargetDir();
+			try {
+				runScaffold({
+					target: testCase.target,
+					...(testCase.target === 'desktop-local'
+						? {}
+						: { variant: testCase.variant, cloud: testCase.cloud, keepApi: false }),
+					name: testCase.name,
+					withCi: false,
+					withDocs: false,
+					force: false,
+					dryRun: false,
+					yes: true,
+					destDir,
+					templateRoot: REPO_ROOT,
+					lockfileRunner: () => ({ exitCode: 0 })
+				});
+				expectRustfmtClean(destDir, testCase.crates, testCase.label);
+			} finally {
+				rmSync(destDir, { recursive: true, force: true });
+			}
 		}
 	}, 60_000);
 });
