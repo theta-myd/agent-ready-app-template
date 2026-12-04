@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-04
+
+Hardens local development Docker Compose services to bind ports to loopback (`127.0.0.1`) by default via `${COMPOSE_HOST_IP:-127.0.0.1}` ([#259](https://github.com/theta-mynd/agent-ready-app-template/issues/259), [#261](https://github.com/theta-mynd/agent-ready-app-template/pull/261)), and ensures freshly scaffolded Rust crates (`apps/api`, `apps/desktop/src-tauri`, `apps/desktop-local/src-tauri`) pass `cargo fmt --check` across all valid app slugs with automated `rustfmt --check` regression coverage ([#258](https://github.com/theta-mynd/agent-ready-app-template/issues/258), [#260](https://github.com/theta-mynd/agent-ready-app-template/pull/260)).
+
+### Changed
+
+- **Loopback Default for Local Compose Service Ports (`compose.yaml`, `scripts/init.ts`, `scripts/init.test.ts`, `apps/web/`, [#259](https://github.com/theta-mynd/agent-ready-app-template/issues/259), [#261](https://github.com/theta-mynd/agent-ready-app-template/pull/261)):**
+  - Bound all four local development Compose services (`firestore-emulator`, `postgres-dsql`, `cosmos-emulator`, `postgres`) in root `compose.yaml` and the four generated `compose.yaml` templates in `scripts/init.ts` to `${COMPOSE_HOST_IP:-127.0.0.1}` by default instead of publishing on all interfaces (`0.0.0.0`), while keeping all existing `*_PORT` overrides unchanged.
+  - Documented `COMPOSE_HOST_IP` in `compose.yaml` header comments and `apps/web/README.md`, aligned Windows `wslc run` examples and runtime emulator hints to `-p 127.0.0.1:...`, and updated `scripts/init.test.ts` and `apps/web/tests/server/light/cosmos.test.ts`.
+
+### Fixed
+
+- **Rustfmt Cleanliness of Rewritten Scaffolded Rust Sources (`apps/api/tests/rls_integration.rs`, `apps/desktop/src-tauri/src/main.rs`, `scripts/scaffold.test.ts`, `.github/workflows/scripts-ci.yml`, [#258](https://github.com/theta-mynd/agent-ready-app-template/issues/258), [#260](https://github.com/theta-mynd/agent-ready-app-template/pull/260)):**
+  - Extracted the migrator PostgreSQL connection hint in `apps/api/tests/rls_integration.rs` into a multi-line `const MIGRATOR_CONNECT_HINT: &str = concat!(...)` so shortening `docker compose --profile standard up -d --wait postgres` to `docker compose up -d --wait` during `init`/`scaffold` no longer breaks `cargo fmt --check`.
+  - Separated third-party (`tauri`, `url`) and local crate imports and flattened `navigation` imports in `apps/desktop/src-tauri/src/main.rs` so short (`aaa`) and late-sorting (`zzz`) app slugs remain `rustfmt`-clean.
+  - Added a `rustfmt --check` regression test across scaffolded Rust crates and slug lengths/ordering in `scripts/scaffold.test.ts`, and added `apps/api/**/*.rs`, `apps/desktop/src-tauri/**/*.rs`, and `apps/desktop-local/src-tauri/**/*.rs` to `.github/workflows/scripts-ci.yml` path filters.
+
 ## [0.10.1] - 2026-12-04
 
 Fixes a nested HTTP 429 sign-in retry loop in the Standard full-stack Playwright E2E suite (`apps/web/e2e/standard.spec.ts`) so full-suite local runs (`STANDARD_E2E_REQUIRED=true bun run test:e2e`) pass deterministically on the first attempt without timing out or relying on CI retries ([#254](https://github.com/theta-mynd/agent-ready-app-template/issues/254), [#255](https://github.com/theta-mynd/agent-ready-app-template/pull/255)).
@@ -339,7 +356,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.2...HEAD
+[0.10.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.8.0...v0.9.0
