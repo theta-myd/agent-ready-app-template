@@ -1638,6 +1638,7 @@ describe('pinned toolchain versions stay aligned', () => {
 		const rustVersion = channel('apps/api/rust-toolchain.toml');
 		expect(rustVersion).toMatch(/^\d+\.\d+\.\d+$/);
 		expect(channel('apps/desktop/src-tauri/rust-toolchain.toml')).toBe(rustVersion);
+		expect(channel('apps/desktop-local/src-tauri/rust-toolchain.toml')).toBe(rustVersion);
 
 		const builder = /^FROM\s+rust:(\S+)/m.exec(read('apps/api/Dockerfile'))?.[1];
 		expect(builder).toBe(`${rustVersion}-bookworm`);
@@ -1650,6 +1651,26 @@ describe('pinned toolchain versions stay aligned', () => {
 		for (const input of toolchainInputs) {
 			expect(input.endsWith(`: ${rustVersion}`)).toBe(true);
 		}
+	});
+
+	it('documents one dated nightly toolchain for opt-in Rust branch coverage across all crates', () => {
+		const readmes = [
+			'apps/api/README.md',
+			'apps/desktop/README.md',
+			'apps/desktop-local/README.md'
+		];
+		const nightlyPattern = /\bnightly-\d{4}-\d{2}-\d{2}\b/g;
+		const dates = new Set<string>();
+		for (const rel of readmes) {
+			const text = read(rel);
+			const matches = text.match(nightlyPattern) ?? [];
+			expect(matches.length).toBeGreaterThan(0);
+			for (const m of matches) dates.add(m);
+			expect(text).toContain('CARGO_LLVM_COV_TARGET_DIR=target/llvm-cov-nightly');
+			expect(text).toContain('target/llvm-cov/branch-summary.json');
+			expect(text).toContain('target/llvm-cov/lcov-branch.info');
+		}
+		expect([...dates]).toHaveLength(1);
 	});
 
 	it('uses one Bicep CLI version in the workflows and in the init fallback', () => {

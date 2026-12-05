@@ -42,9 +42,10 @@ Protobuf definitions live in [`../../proto/`](../../proto/) and are compiled by 
 
 Dependabot monitors [`Dockerfile`](./Dockerfile) under the `docker` ecosystem, but does not update `rust-toolchain.toml` or GitHub Actions `toolchain:` inputs. When upgrading Rust, bump all of the following together and re-verify `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`:
 
-- [`apps/api/rust-toolchain.toml`](./rust-toolchain.toml) and `apps/desktop/src-tauri/rust-toolchain.toml`
+- [`apps/api/rust-toolchain.toml`](./rust-toolchain.toml), `apps/desktop/src-tauri/rust-toolchain.toml`, and `apps/desktop-local/src-tauri/rust-toolchain.toml`
 - `FROM rust:<version>-bookworm` in [`apps/api/Dockerfile`](./Dockerfile)
-- `dtolnay/rust-toolchain` `toolchain:` inputs in `.github/workflows/rust-api-ci.yml`, `.github/workflows/web-app-ci.yml`, and `.github/workflows/desktop-ci.yml`
+- `dtolnay/rust-toolchain` `toolchain:` inputs in `.github/workflows/rust-api-ci.yml`, `.github/workflows/web-app-ci.yml`, `.github/workflows/desktop-ci.yml`, and `.github/workflows/desktop-local-ci.yml`
+- Re-verify (and update together if needed) the opt-in nightly branch-coverage toolchain date (`nightly-2026-12-01`) documented in `apps/api/README.md`, `apps/desktop/README.md`, and `apps/desktop-local/README.md`
 
 ### 1. Start PostgreSQL 18 (Standard profile)
 
@@ -111,7 +112,25 @@ mkdir -p target/llvm-cov
 cargo llvm-cov --all-targets --json --summary-only --output-path target/llvm-cov/coverage-summary.json
 ```
 
-Pass `--lib` instead of `--all-targets` to measure unit tests only without PostgreSQL. For line-level LCOV output next to the summary, follow up with `cargo llvm-cov report --lcov --output-path target/llvm-cov/lcov.info`, which reuses the previous run without rerunning the tests (`--output-path` cannot be passed twice to one command). The pinned stable toolchain ([`rust-toolchain.toml`](./rust-toolchain.toml)) reports line, region, and function coverage; branch coverage (`--branch` / `-Z coverage-options=branch`) still requires a nightly Rust toolchain.
+Pass `--lib` instead of `--all-targets` to measure unit tests only without PostgreSQL. For line-level LCOV output next to the summary, follow up with `cargo llvm-cov report --lcov --output-path target/llvm-cov/lcov.info`, which reuses the previous run without rerunning the tests (`--output-path` cannot be passed twice to one command). The pinned stable toolchain ([`rust-toolchain.toml`](./rust-toolchain.toml)) reports line, region, and function coverage; branch coverage (`--branch` / `-Z coverage-options=branch`) requires a nightly Rust toolchain.
+
+For opt-in **branch coverage** without changing [`rust-toolchain.toml`](./rust-toolchain.toml) or `Cargo.lock`, install the tested dated nightly toolchain once (~650 MB) and run `cargo-llvm-cov` with a separate `CARGO_LLVM_COV_TARGET_DIR` (~700 MB under git-ignored `target/`) so switching between stable and nightly does not rebuild dependencies:
+
+```bash
+# One-time setup
+rustup toolchain install nightly-2026-12-01 --profile minimal --component llvm-tools
+
+# Run branch coverage and write non-clobbering JSON + LCOV next to the stable reports
+mkdir -p target/llvm-cov
+CARGO_LLVM_COV_TARGET_DIR=target/llvm-cov-nightly \
+  cargo +nightly-2026-12-01 llvm-cov --branch --all-targets --json --summary-only \
+    --output-path target/llvm-cov/branch-summary.json
+CARGO_LLVM_COV_TARGET_DIR=target/llvm-cov-nightly \
+  cargo +nightly-2026-12-01 llvm-cov report --lcov \
+    --output-path target/llvm-cov/lcov-branch.info
+```
+
+Pass `--lib` instead of `--all-targets` to measure unit tests only without PostgreSQL (in Windows PowerShell, set `$env:CARGO_LLVM_COV_TARGET_DIR = "target/llvm-cov-nightly"` before running the `cargo` commands). `branch-summary.json` populates `branches` and `lcov-branch.info` adds `BRDA:` records while keeping line, function, and region totals identical to the stable run. `cargo-llvm-cov` prints `warning: --branch option is unstable` on each run, `--mcdc` is not supported on this nightly, and LLVM branch coverage counts `if`/`else`, `let ... else`, `while`, `&&`/`||` operands, and `match` guards (`match` arms and `?` early returns are reported as regions rather than branches).
 
 ## Third-Party Licenses
 
