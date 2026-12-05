@@ -1,6 +1,6 @@
 # Azure Standard Infrastructure (Bicep + AVM)
 
-Production-oriented **Standard** architecture on Microsoft Azure ([ADR-0006](../../../docs/adr/0006-azure-standard-architecture.md)), composed with [Azure Verified Modules (AVM)](https://azure.github.io/Azure-Verified-Modules/):
+Production-oriented **Standard** multi-service architecture on Microsoft Azure, composed with [Azure Verified Modules (AVM)](https://azure.github.io/Azure-Verified-Modules/):
 
 - **VNet (`10.0.0.0/16`) & NSGs:** Delegated `snet-aca` (`/23`, `Microsoft.App/environments`), delegated `snet-pg` (`/27`, `Microsoft.DBforPostgreSQL/flexibleServers`, NSG restricts TCP `5432` strictly to `snet-aca`), Private DNS Zone (`privatelink.postgres.database.azure.com`), and optional `snet-appgw` (`/26`).
 - **VNet-injected Azure Container Apps (Workload Profiles v2, Consumption profile):**
@@ -178,7 +178,7 @@ The workflow [`.github/workflows/deploy-azure-standard.yml`](../../../.github/wo
 
 ## Option B Downstream Hardening (Passwordless Entra Managed Identity DB Auth)
 
-This template ships with **Option A** (`SCRAM-SHA-256` + Key Vault UAMI secret references) so `apps/web` and `apps/api` stay 100% cloud-agnostic across GCP, AWS, and Azure. Because dedicated UAMIs (`id-web`, `id-api`, `id-migrate`) and `activeDirectoryAuth: 'Enabled'` are already provisioned by `main.bicep`, downstream Azure-only projects can upgrade to **Option B** (pure passwordless Entra Managed Identity token auth with `passwordAuth: 'Disabled'`) by following **[ADR-0006 §4.5](../../../docs/adr/0006-azure-standard-architecture.md#45-option-b-downstream-blueprint-pure-passwordless-microsoft-entra-managed-identity-db-auth)**.
+This template ships with **Option A** (`SCRAM-SHA-256` + Key Vault UAMI secret references) so `apps/web` and `apps/api` stay 100% cloud-agnostic across GCP, AWS, and Azure. Because dedicated UAMIs (`id-web`, `id-api`, `id-migrate`) and `activeDirectoryAuth: 'Enabled'` are already provisioned by `main.bicep`, downstream Azure-only projects can upgrade to **Option B** (pure passwordless Entra Managed Identity token auth with `passwordAuth: 'Disabled'`) by following the [upstream template's Azure Standard Option B blueprint](https://github.com/theta-mynd/agent-ready-app-template/blob/main/docs/adr/0006-azure-standard-architecture.md#45-option-b-downstream-blueprint-pure-passwordless-microsoft-entra-managed-identity-db-auth).
 
 ---
 

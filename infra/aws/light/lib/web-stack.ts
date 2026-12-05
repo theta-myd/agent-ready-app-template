@@ -86,7 +86,7 @@ export function isCodeKey(key: string): boolean {
 }
 
 /**
- * Runtime compute, edge distribution, auth client wiring, and DB bootstrap job for AWS Light (ADR-0003).
+ * Runtime compute, edge distribution, auth client wiring, and DB bootstrap job for the AWS Light architecture.
  *
  * Cycle-free Cognito wiring without a custom domain:
  * - `WebRevision` and `WebExecutionRole` reference only deterministic SSM parameter names (`/<prefix>/origin`,

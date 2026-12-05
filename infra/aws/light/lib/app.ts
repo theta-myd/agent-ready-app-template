@@ -17,7 +17,7 @@ import { markStackEnvironment, PasswordLoginGuard } from './password-login-guard
 import { isCodeKey, LightWebStack } from './web-stack.ts';
 
 /**
- * Assembles the standalone AWS Light CDK application (ADR-0003).
+ * Assembles the standalone AWS Light CDK application (scale-to-zero serverless architecture).
  *
  * Stacks:
  * - `<StackPrefix>Data` (`ap-northeast-1`): Aurora DSQL cluster + versioned S3 CodeBucket

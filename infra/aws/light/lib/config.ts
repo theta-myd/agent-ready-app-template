@@ -1,7 +1,7 @@
 import { RemovalPolicy } from 'aws-cdk-lib';
 import { RetentionDays } from 'aws-cdk-lib/aws-logs';
 
-/** CloudFront WAF and pricing plan mode for AWS Light (ADR-0003). */
+/** CloudFront WAF and pricing plan mode for the AWS Light edge tier. */
 export type WafMode = 'none' | 'flat-rate-free' | 'pay-as-you-go';
 
 export const WAF_MODES: readonly WafMode[] = ['none', 'flat-rate-free', 'pay-as-you-go'] as const;

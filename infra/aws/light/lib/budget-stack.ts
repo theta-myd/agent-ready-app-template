@@ -10,7 +10,7 @@ export interface BudgetStackProps extends StackProps {
   readonly config: LightEnvConfig;
 }
 
-/** Alert thresholds (% of monthly USD budget) per ADR-0003. */
+/** Alert thresholds (% of monthly USD budget) for the AWS Light cost guardrail. */
 export const BUDGET_ALERT_THRESHOLDS = [50, 80, 100] as const;
 
 /**

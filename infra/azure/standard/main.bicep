@@ -183,7 +183,7 @@ var normalizedLoginEndpoint = endsWith(defaultLoginEndpoint, '/')
   : defaultLoginEndpoint
 var effectiveMicrosoftAuthority = !empty(auth.microsoftAuthority) ? auth.microsoftAuthority : normalizedLoginEndpoint
 
-// Network address plan (ADR-0006 §2): /16 VNet, /23 ACA, /27 PostgreSQL, optional /26 App Gateway.
+// VNet address plan: /16 VNet, /23 ACA, /27 PostgreSQL, optional /26 App Gateway.
 var vnetAddressPrefix = '10.0.0.0/16'
 var acaSubnetPrefix = '10.0.0.0/23'
 var pgSubnetPrefix = '10.0.2.0/27'

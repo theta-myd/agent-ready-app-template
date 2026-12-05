@@ -15,7 +15,7 @@ import { ServiceStack } from './service-stack.ts';
 export const UNSET_IMAGE_TAG = 'unset';
 
 /**
- * Assemble all AWS Standard architecture stacks (ADR-0004):
+ * Assemble all AWS Standard multi-service architecture stacks:
  *   Network -> Data -> Edge (us-east-1) & Auth -> Service -> Budget (+ conditional GithubOidc)
  */
 export function buildApp(app: App): App {

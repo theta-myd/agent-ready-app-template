@@ -1,7 +1,7 @@
 using './main.bicep'
 
 // Cost-optimized dev profile in japanwest using Burstable Basv2 (`Standard_B2als_v2`)
-// (~$50-$75/month vs ~$165-$200/month in japaneast General Purpose; see ADR-0006 §3).
+// (~$50-$75/month vs ~$165-$200/month in japaneast General Purpose, where Burstable Basv2 SKUs are unavailable).
 
 param appName = 'agentapp'
 param environment = 'dev'

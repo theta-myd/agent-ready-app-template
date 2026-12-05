@@ -103,7 +103,7 @@ interface TaskSpec {
 }
 
 /**
- * Compute & private ingress tier for the AWS Standard architecture (ADR-0004):
+ * Compute & private ingress tier for the AWS Standard multi-service architecture:
  * - CloudFront Distribution + WAFv2 + CloudFront Function (`x-client-ip`, `x-viewer-host`, `x-viewer-proto`)
  *   -> CloudFront VPC Origin -> Internal ALB (`PRIVATE_WITH_EGRESS`, zero Public IP)
  * - ECS Fargate ARM64 Cluster (`ContainerInsights.ENHANCED`, Service Connect `<prefix>.internal`)
