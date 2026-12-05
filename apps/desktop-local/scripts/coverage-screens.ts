@@ -182,7 +182,12 @@ async function main(): Promise<void> {
 	let previousCoverage: CoverageMapData | null = null;
 	if (options.merge) {
 		if (existsSync(existingFinalPath)) {
-			previousCoverage = JSON.parse(readFileSync(existingFinalPath, 'utf8')) as CoverageMapData;
+			const parsed = JSON.parse(readFileSync(existingFinalPath, 'utf8')) as CoverageMapData;
+			// Drop previous `.svelte` entries so repeated `--merge` runs replace screen coverage
+			// with the fresh Playwright run instead of doubling `.svelte` hit counts.
+			previousCoverage = Object.fromEntries(
+				Object.entries(parsed).filter(([file]) => !file.endsWith('.svelte'))
+			);
 		} else {
 			console.warn(
 				`--merge requested, but ${relative(appDir, existingFinalPath)} was not found. ` +
