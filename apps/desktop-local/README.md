@@ -146,3 +146,24 @@ cargo llvm-cov --all-targets --json --summary-only --output-path target/llvm-cov
 ```
 
 For line-level LCOV output next to the summary, follow up with `cargo llvm-cov report --lcov --output-path target/llvm-cov/lcov.info`, which reuses the previous run without rerunning the tests (`--output-path` cannot be passed twice to one command). The pinned stable toolchain (`src-tauri/rust-toolchain.toml`) reports line, region, and function coverage; branch coverage (`--branch` / `-Z coverage-options=branch`) requires a nightly Rust toolchain.
+
+For opt-in **branch coverage** inside `apps/desktop-local/src-tauri/` without changing `src-tauri/rust-toolchain.toml` or `src-tauri/Cargo.lock`, install the tested dated nightly toolchain once (~650 MB) and run `cargo-llvm-cov` with a separate `CARGO_LLVM_COV_TARGET_DIR` (~1.3 GB under git-ignored `target/`) so switching between stable and nightly does not rebuild dependencies:
+
+```bash
+# One-time setup
+rustup toolchain install nightly-2026-12-01 --profile minimal --component llvm-tools
+
+# Run branch coverage and write non-clobbering JSON + LCOV next to the stable reports
+cd apps/desktop-local/src-tauri
+mkdir -p target/llvm-cov
+CARGO_LLVM_COV_TARGET_DIR=target/llvm-cov-nightly \
+  cargo +nightly-2026-12-01 llvm-cov --branch --all-targets --json --summary-only \
+    --output-path target/llvm-cov/branch-summary.json
+CARGO_LLVM_COV_TARGET_DIR=target/llvm-cov-nightly \
+  cargo +nightly-2026-12-01 llvm-cov report --lcov \
+    --output-path target/llvm-cov/lcov-branch.info
+```
+
+In Windows PowerShell, set `$env:CARGO_LLVM_COV_TARGET_DIR = "target/llvm-cov-nightly"` before running the `cargo` commands and clear it afterwards with `Remove-Item Env:CARGO_LLVM_COV_TARGET_DIR`, so later stable runs keep using their own target directory. `branch-summary.json` populates `branches` and `lcov-branch.info` adds `BRDA:` records while keeping line, function, and region totals identical to the stable run. `cargo-llvm-cov` prints `warning: --branch option is unstable` on each run, `--mcdc` is not supported on this nightly, and LLVM branch coverage counts `if`/`else`, `let ... else`, `while`, `&&`/`||` operands, and `match` guards (`match` arms and `?` early returns are reported as regions rather than branches).
+
+> **Toolchain bumps:** When upgrading [`src-tauri/rust-toolchain.toml`](./src-tauri/rust-toolchain.toml), update it together with `apps/api/rust-toolchain.toml`, `apps/desktop/src-tauri/rust-toolchain.toml`, `apps/api/Dockerfile`, and the `dtolnay/rust-toolchain` `toolchain:` inputs in `.github/workflows/{desktop-local-ci,desktop-ci,rust-api-ci,web-app-ci}.yml`, and re-verify (updating together if needed) the tested opt-in nightly branch-coverage date (`nightly-2026-12-01`) across `apps/api/README.md`, `apps/desktop/README.md`, and `apps/desktop-local/README.md`.
