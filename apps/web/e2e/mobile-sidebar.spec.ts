@@ -1,4 +1,4 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page, test } from './fixtures';
 import { signIn } from './mock-screens.shared';
 import { AppShellPage } from './pages/app-shell-page';
 

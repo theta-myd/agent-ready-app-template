@@ -20,6 +20,7 @@
       "devDependencies": {
         "@aws-sdk/client-secrets-manager": "^3.1185.0",
         "@aws-sdk/client-ssm": "^3.1179.0",
+        "@bcoe/v8-coverage": "^1.0.2",
         "@biomejs/biome": "2.6.9",
         "@bufbuild/protoc-gen-es": "^2.17.0",
         "@fontsource-variable/geist": "^5.3.0",
@@ -35,6 +36,10 @@
         "@types/node": "^26.6.11",
         "@types/pg": "^8.23.1",
         "@vitest/coverage-v8": "^5.1.2",
+        "@vitest/istanbul-lib-coverage": "^2.1.1",
+        "@vitest/istanbul-lib-report": "^2.1.1",
+        "acorn": "^8.19.0",
+        "ast-v8-to-istanbul": "^1.0.8",
         "bits-ui": "^2.20.0",
         "cn": "^0.5.0",
         "shadcn-svelte": "^1.8.2",

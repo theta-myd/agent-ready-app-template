@@ -11,7 +11,17 @@ if (adapterName !== 'bun' && adapterName !== 'node') {
 	throw new Error(`Unsupported SVELTEKIT_ADAPTER: "${adapterName}". Expected "bun" or "node".`);
 }
 
-const adapter = adapterName === 'node' ? nodeAdapter() : bunAdapter();
+// Opt-in unminified sourcemap build into `.svelte-kit/coverage-build` for `bun run test:coverage:screens`.
+// Production builds (`bun run build`, `bun run build:lambda`) leave this off and write minified assets without sourcemaps.
+const coverageBuild = process.env.SVELTEKIT_COVERAGE_BUILD === 'true';
+if (coverageBuild && adapterName !== 'bun') {
+	throw new Error('SVELTEKIT_COVERAGE_BUILD=true is only supported with SVELTEKIT_ADAPTER=bun.');
+}
+
+const adapter =
+	adapterName === 'node'
+		? nodeAdapter()
+		: bunAdapter(coverageBuild ? { out: '.svelte-kit/coverage-build' } : undefined);
 
 export default defineConfig({
 	plugins: [
@@ -26,6 +36,14 @@ export default defineConfig({
 			adapter
 		})
 	],
+	...(coverageBuild
+		? {
+				build: {
+					sourcemap: true,
+					minify: false
+				}
+			}
+		: {}),
 	ssr: {
 		external: ['bun:sqlite', '@google-cloud/firestore', 'pg'],
 		...(adapterName === 'node'
@@ -51,7 +69,7 @@ export default defineConfig({
 		coverage: {
 			provider: 'v8',
 			reportsDirectory: 'test-reports/coverage',
-			reporter: ['text', 'json-summary', 'lcov'],
+			reporter: ['text', 'json-summary', 'json', 'lcov'],
 			include: ['src/**/*.{ts,js}', 'lambda/**/*.{ts,js}'],
 			exclude: [
 				'src/lib/paraglide/**',

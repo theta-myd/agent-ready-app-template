@@ -14,6 +14,9 @@ function parsePort(raw: string | undefined, source: string): number | undefined 
 // ENABLE_MOCK_SCREENS=true and runs only e2e/mock-screens.spec.ts. The regular run keeps the flag off,
 // whatever `.env` says.
 const MOCK_SCREENS = process.env.E2E_MOCK_SCREENS === 'true';
+// `bun run test:coverage:screens` sets E2E_COVERAGE=true: it collects Chromium V8 coverage from the
+// Vite dev server and never reuses an existing server.
+const E2E_COVERAGE = process.env.E2E_COVERAGE === 'true';
 
 // Separate ports, so the two runs (and a checkout running next to another one) do not share a server.
 const PORT = MOCK_SCREENS
@@ -51,7 +54,7 @@ export default defineConfig({
 	webServer: {
 		command: 'bun run dev:web -- --bypass-lock',
 		url: BASE_URL,
-		reuseExistingServer: !process.env.CI,
+		reuseExistingServer: !process.env.CI && !E2E_COVERAGE,
 		timeout: 30_000,
 		env: {
 			DESKTOP_LOCAL_DEV_PORT: String(PORT),

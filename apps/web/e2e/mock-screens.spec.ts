@@ -5,7 +5,7 @@
 // - `bun run test:e2e` (flag off, as in production): `/mock` is 404, `?state=` is ignored, and a screen's
 //   `missing` URL (an ID that does not exist) is 404.
 import path from 'node:path';
-import { type BrowserContext, expect, test } from '@playwright/test';
+import { type BrowserContext, expect, test } from './fixtures';
 import {
 	MOCK_SESSION_FILE,
 	MOCK_SHOTS_DIR,

@@ -77,7 +77,7 @@ export default defineConfig(({ command, mode }) => ({
 		coverage: {
 			provider: 'v8',
 			reportsDirectory: 'test-reports/coverage',
-			reporter: ['text', 'json-summary', 'lcov'],
+			reporter: ['text', 'json-summary', 'json', 'lcov'],
 			include: ['src/**/*.{ts,js}'],
 			exclude: [
 				'src/lib/paraglide/**',
