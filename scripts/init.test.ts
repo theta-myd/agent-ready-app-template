@@ -135,12 +135,15 @@ function expectStandardComposeHints(root: string): void {
 	}
 }
 
-/** The rewritten `vite.config.ts` must keep the Paraglide plugin: `src/lib/paraglide/` is gitignored and only the plugin regenerates it for a plain `vite build` / `vite dev`. */
+/** The rewritten `vite.config.ts` must keep the Paraglide plugin and opt-in coverage settings. */
 function expectParaglideVitePlugin(root: string): void {
 	const viteConfig = readFileSync(join(root, 'apps/web/vite.config.ts'), 'utf8');
 	expect(viteConfig).toContain("import { paraglideVitePlugin } from '@inlang/paraglide-js';");
 	expect(viteConfig).toContain("import { paraglideOptions } from './paraglide.config.js';");
 	expect(viteConfig).toContain('paraglideVitePlugin(paraglideOptions)');
+	expect(viteConfig).toContain("provider: 'v8'");
+	expect(viteConfig).toContain("reportsDirectory: 'test-reports/coverage'");
+	expect(viteConfig).toContain("reporter: ['text', 'json-summary', 'lcov']");
 }
 
 /** Delete any previously compiled Paraglide output and verify a clean `bun run build` regenerates it via the Vite plugin. */
@@ -161,6 +164,25 @@ function expectUnitTestReport(appDir: string): void {
 	const report = JSON.parse(readFileSync(reportPath, 'utf8'));
 	expect(report.numTotalTests).toBeGreaterThan(0);
 	expect(report.numFailedTests).toBe(0);
+	// Coverage is opt-in (`bun run test:coverage`); plain `test:unit` must not create coverage output.
+	expect(existsSync(join(appDir, 'test-reports/coverage'))).toBe(false);
+}
+
+function expectCoverageReport(appDir: string): void {
+	const summaryPath = join(appDir, 'test-reports/coverage/coverage-summary.json');
+	const lcovPath = join(appDir, 'test-reports/coverage/lcov.info');
+	expect(existsSync(summaryPath)).toBe(true);
+	expect(existsSync(lcovPath)).toBe(true);
+	const summary = JSON.parse(readFileSync(summaryPath, 'utf8')) as Record<
+		string,
+		{ branches?: { total?: number } }
+	>;
+	expect(summary.total?.branches?.total).toBeGreaterThan(0);
+	const files = Object.keys(summary).filter((key) => key !== 'total');
+	expect(files.length).toBeGreaterThan(0);
+	expect(files.some((file) => file.includes('/src/lib/paraglide/'))).toBe(false);
+	expect(files.some((file) => file.includes('/src/lib/components/ui/'))).toBe(false);
+	expect(readFileSync(lcovPath, 'utf8')).toContain('SF:');
 }
 
 /** The generated Standard `.env.example` must match `apps/api` and local PostgreSQL defaults. */
@@ -611,6 +633,11 @@ describe('scripts/init end-to-end repository transformations', () => {
 				throw new Error(`GCP Light test:unit failed:\n${testRes.stdout}\n${testRes.stderr}`);
 			}
 			expectUnitTestReport(appDir);
+			const covRes = runCmd(['bun', 'run', 'test:coverage'], appDir);
+			if (covRes.exitCode !== 0) {
+				throw new Error(`GCP Light test:coverage failed:\n${covRes.stdout}\n${covRes.stderr}`);
+			}
+			expectCoverageReport(appDir);
 			runCleanWebBuild(appDir, 'GCP Light');
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
@@ -1906,6 +1933,7 @@ describe('scripts/init --target=desktop-local & cloud target separation', () => 
 				'package-ecosystem: "bun"\n    directory: "/apps/desktop-local"'
 			);
 			expect(dependabot).toContain('dependency-name: "typescript"');
+			expect(dependabot).toContain('- "@vitest/*"');
 			expect(dependabot).toContain(
 				'package-ecosystem: "cargo"\n    directory: "/apps/desktop-local/src-tauri"'
 			);

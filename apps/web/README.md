@@ -182,7 +182,7 @@ bun run --bun test:unit
 bun run --bun build
 ```
 
-Test runs also write machine-readable reports under `test-reports/` (git-ignored), so coding agents and CI can read results without parsing console output: `test:unit` writes the Vitest JSON report to `test-reports/unit.json`, `test:e2e` writes the Playwright JSON report to `test-reports/e2e.json`, and `test:mock` writes `test-reports/mock.json` plus the screenshots under `test-reports/mock/`.
+Test runs also write machine-readable reports under `test-reports/` (git-ignored), so coding agents and CI can read results without parsing console output: `test:unit` writes the Vitest JSON report to `test-reports/unit.json`, `test:e2e` writes the Playwright JSON report to `test-reports/e2e.json`, and `test:mock` writes `test-reports/mock.json` plus the screenshots under `test-reports/mock/`. For opt-in coverage (no thresholds; `test:unit` stays without coverage), run `bun run test:coverage` to write `test-reports/coverage/coverage-summary.json` (including per-file line, statement, function, and branch coverage) and `test-reports/coverage/lcov.info` alongside `test-reports/unit.json`; the `lcov` reporter also writes a browsable HTML report to `test-reports/coverage/lcov-report/`.
 
 ### Standard Full-Stack E2E Tests (BFF + Rust API + PostgreSQL)
 

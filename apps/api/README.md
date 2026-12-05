@@ -104,6 +104,15 @@ For a machine-readable JUnit XML report (`target/nextest/ci/junit.xml`, configur
 cargo nextest run --profile ci
 ```
 
+For an opt-in machine-readable coverage summary (`target/llvm-cov/coverage-summary.json`, git-ignored under `target/`), run the suite with optional [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov) (requires the `llvm-tools` rustup component on the pinned toolchain):
+
+```bash
+mkdir -p target/llvm-cov
+cargo llvm-cov --all-targets --json --summary-only --output-path target/llvm-cov/coverage-summary.json
+```
+
+Pass `--lib` instead of `--all-targets` to measure unit tests only without PostgreSQL. For line-level LCOV output next to the summary, follow up with `cargo llvm-cov report --lcov --output-path target/llvm-cov/lcov.info`, which reuses the previous run without rerunning the tests (`--output-path` cannot be passed twice to one command). The pinned stable toolchain ([`rust-toolchain.toml`](./rust-toolchain.toml)) reports line, region, and function coverage; branch coverage (`--branch` / `-Z coverage-options=branch`) still requires a nightly Rust toolchain.
+
 ## Third-Party Licenses
 
 Third-party license notices for the compiled Rust crates are generated with [`cargo-about`](https://embarkstudios.github.io/cargo-about/) using [`about.toml`](./about.toml) and [`about.hbs`](./about.hbs), committed at [`THIRD_PARTY_LICENSES.txt`](./THIRD_PARTY_LICENSES.txt), and copied into the runtime container image at `/licenses/THIRD_PARTY_LICENSES.txt` by [`Dockerfile`](./Dockerfile).

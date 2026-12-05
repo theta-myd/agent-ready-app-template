@@ -811,7 +811,20 @@ export default defineConfig({
 		// Keep the default console reporter and also write a machine-readable report for agents and CI.
 		reporters: [...configDefaults.reporters, 'json'],
 		outputFile: { json: 'test-reports/unit.json' },
-		includeTaskLocation: true
+		includeTaskLocation: true,
+		// Opt-in coverage (\`bun run test:coverage\`); writes machine-readable summaries next to unit.json.
+		coverage: {
+			provider: 'v8',
+			reportsDirectory: 'test-reports/coverage',
+			reporter: ['text', 'json-summary', 'lcov'],
+			include: ['src/**/*.{ts,js}', 'lambda/**/*.{ts,js}'],
+			exclude: [
+				'src/lib/paraglide/**',
+				'src/lib/generated/**',
+				'src/lib/components/ui/**',
+				'**/*.d.ts'
+			]
+		}
 	}
 });
 `;
@@ -823,6 +836,21 @@ export default defineConfig({
 			: cloud === 'azure'
 				? "['bun:sqlite']"
 				: "['bun:sqlite', '@google-cloud/firestore']";
+	const coverageExcludes =
+		variant === 'standard'
+			? `[
+				'src/lib/paraglide/**',
+				'src/lib/generated/**',
+				'src/lib/gen/**',
+				'src/lib/components/ui/**',
+				'**/*.d.ts'
+			]`
+			: `[
+				'src/lib/paraglide/**',
+				'src/lib/generated/**',
+				'src/lib/components/ui/**',
+				'**/*.d.ts'
+			]`;
 
 	return `import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import bunAdapter from '@sveltejs/adapter-bun';
@@ -853,7 +881,15 @@ export default defineConfig({
 		// Keep the default console reporter and also write a machine-readable report for agents and CI.
 		reporters: [...configDefaults.reporters, 'json'],
 		outputFile: { json: 'test-reports/unit.json' },
-		includeTaskLocation: true
+		includeTaskLocation: true,
+		// Opt-in coverage (\`bun run test:coverage\`); writes machine-readable summaries next to unit.json.
+		coverage: {
+			provider: 'v8',
+			reportsDirectory: 'test-reports/coverage',
+			reporter: ['text', 'json-summary', 'lcov'],
+			include: ['src/**/*.{ts,js}'],
+			exclude: ${coverageExcludes}
+		}
 	}
 });
 `;
@@ -1801,7 +1837,12 @@ function formatDependabotEntry(
 	].join('\n');
 }
 
-const SVELTE_TYPESCRIPT_IGNORE_LINES = [
+const SVELTE_DEPENDABOT_EXTRA_LINES = [
+	'    groups:',
+	'      vitest:',
+	'        patterns:',
+	'          - "vitest"',
+	'          - "@vitest/*"',
 	'    ignore:',
 	'      # TypeScript 7.0.x does not yet fully support TypeScript 6.x features required by SvelteKit / svelte-check; wait for 7.1.0 stable.',
 	'      - dependency-name: "typescript"',
@@ -1869,7 +1910,7 @@ function buildDesktopLocalInitPlan(root: string, options: InitOptions): PlannedA
 					entries.push(formatDependabotEntry('bun', '/'));
 				}
 				entries.push(
-					formatDependabotEntry('bun', '/apps/desktop-local', SVELTE_TYPESCRIPT_IGNORE_LINES),
+					formatDependabotEntry('bun', '/apps/desktop-local', SVELTE_DEPENDABOT_EXTRA_LINES),
 					formatDependabotEntry('cargo', '/apps/desktop-local/src-tauri')
 				);
 				writeFileSync(dependabotPath, `version: 2\nupdates:\n${entries.join('\n\n')}\n`, 'utf8');
@@ -2842,7 +2883,7 @@ export function buildInitPlan(rawOptions: InitOptions): PlannedAction[] {
 					entries.push(formatDependabotEntry(infraEcosystem, '/infra'));
 				}
 				entries.push(
-					formatDependabotEntry('bun', '/apps/web', SVELTE_TYPESCRIPT_IGNORE_LINES),
+					formatDependabotEntry('bun', '/apps/web', SVELTE_DEPENDABOT_EXTRA_LINES),
 					formatDependabotEntry('bun', '/apps/desktop')
 				);
 				if (keepApi) {

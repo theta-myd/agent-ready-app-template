@@ -29,6 +29,7 @@
 		"lint": "biome check .",
 		"format": "biome check --write .",
 		"test:unit": "bun scripts/compile-i18n.ts && bun scripts/generate-licenses.ts && vitest run",
+		"test:coverage": "bun scripts/compile-i18n.ts && bun scripts/generate-licenses.ts && vitest run --coverage",
 		"test:e2e": "playwright test",
 		"test:mock": "E2E_MOCK_SCREENS=true playwright test"
 	},
@@ -49,6 +50,7 @@
 		"@tailwindcss/vite": "^4.3.5",
 		"@tauri-apps/cli": "^2.13.0",
 		"@types/node": "^26.6.11",
+		"@vitest/coverage-v8": "^5.1.2",
 		"bits-ui": "^2.20.0",
 		"cn": "^0.5.0",
 		"shadcn-svelte": "^1.8.2",

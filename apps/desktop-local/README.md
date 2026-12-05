@@ -134,3 +134,15 @@ bun run check:rust
 bun run licenses:check
 bun run check:release-seed
 ```
+
+Test runs also write machine-readable reports under `test-reports/` (git-ignored): `test:unit` writes the Vitest JSON report to `test-reports/unit.json`, `test:e2e` writes the Playwright JSON report to `test-reports/e2e.json`, and `test:mock` writes `test-reports/mock.json` plus the screenshots under `test-reports/mock/`. For opt-in frontend coverage (no thresholds; `test:unit` stays without coverage), run `bun run test:coverage` to write `test-reports/coverage/coverage-summary.json` (including per-file line, statement, function, and branch coverage) and `test-reports/coverage/lcov.info` alongside `test-reports/unit.json`; the `lcov` reporter also writes a browsable HTML report to `test-reports/coverage/lcov-report/`.
+
+For opt-in Rust coverage of `src-tauri/` (`src-tauri/target/llvm-cov/coverage-summary.json`, git-ignored under `src-tauri/target/`), install optional [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov) and the `llvm-tools` rustup component for the pinned toolchain, then run it inside `src-tauri/` (rustup selects the pinned toolchain from the current directory, not from `--manifest-path`):
+
+```bash
+cd apps/desktop-local/src-tauri
+mkdir -p target/llvm-cov
+cargo llvm-cov --all-targets --json --summary-only --output-path target/llvm-cov/coverage-summary.json
+```
+
+For line-level LCOV output next to the summary, follow up with `cargo llvm-cov report --lcov --output-path target/llvm-cov/lcov.info`, which reuses the previous run without rerunning the tests (`--output-path` cannot be passed twice to one command). The pinned stable toolchain (`src-tauri/rust-toolchain.toml`) reports line, region, and function coverage; branch coverage (`--branch` / `-Z coverage-options=branch`) requires a nightly Rust toolchain.

@@ -128,6 +128,15 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+For an opt-in machine-readable Rust coverage summary inside `apps/desktop/src-tauri/` (`target/llvm-cov/coverage-summary.json`, git-ignored under `target/`), install optional [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov) and the `llvm-tools` rustup component on the pinned toolchain, then run:
+
+```bash
+mkdir -p target/llvm-cov
+cargo llvm-cov --all-targets --json --summary-only --output-path target/llvm-cov/coverage-summary.json
+```
+
+For line-level LCOV output next to the summary, follow up with `cargo llvm-cov report --lcov --output-path target/llvm-cov/lcov.info`, which reuses the previous run without rerunning the tests (`--output-path` cannot be passed twice to one command). The pinned stable toolchain (`src-tauri/rust-toolchain.toml`) reports line, region, and function coverage; branch coverage (`--branch` / `-Z coverage-options=branch`) requires a nightly Rust toolchain.
+
 The unit tests cover the URL decisions and the configuration files only. After changing the navigation policy, capabilities, or CSP, also check the following by hand in a running window (`bun run dev` unless noted):
 
 1. The app loads, and sign-in still opens the identity provider in the OS browser and returns through the deep link.

@@ -72,6 +72,19 @@ export default defineConfig(({ command, mode }) => ({
 		environment: 'node',
 		reporters: [...configDefaults.reporters, 'json'],
 		outputFile: { json: 'test-reports/unit.json' },
-		includeTaskLocation: true
+		includeTaskLocation: true,
+		// Opt-in coverage (`bun run test:coverage`); writes machine-readable summaries next to unit.json.
+		coverage: {
+			provider: 'v8',
+			reportsDirectory: 'test-reports/coverage',
+			reporter: ['text', 'json-summary', 'lcov'],
+			include: ['src/**/*.{ts,js}'],
+			exclude: [
+				'src/lib/paraglide/**',
+				'src/lib/generated/**',
+				'src/lib/components/ui/**',
+				'**/*.d.ts'
+			]
+		}
 	}
 }));
