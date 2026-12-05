@@ -2338,7 +2338,9 @@ export function buildInitPlan(rawOptions: InitOptions): PlannedAction[] {
 				const src = readFileSync(fullPath, 'utf8');
 				writeFileSync(
 					fullPath,
-					src.replaceAll('docker compose --profile standard up -d postgres', 'docker compose up -d'),
+					src
+						.replaceAll('docker compose --profile standard up -d postgres', 'docker compose up -d')
+						.replaceAll('docker compose --profile standard down', 'docker compose down'),
 					'utf8'
 				);
 			});
@@ -2351,10 +2353,12 @@ export function buildInitPlan(rawOptions: InitOptions): PlannedAction[] {
 				const src = readFileSync(fullPath, 'utf8');
 				writeFileSync(
 					fullPath,
-					src.replaceAll(
-						'docker compose --profile standard up -d --wait postgres',
-						'docker compose up -d --wait'
-					),
+					src
+						.replaceAll(
+							'docker compose --profile standard up -d --wait postgres',
+							'docker compose up -d --wait'
+						)
+						.replaceAll('docker compose --profile standard down', 'docker compose down'),
 					'utf8'
 				);
 			});
@@ -2552,7 +2556,8 @@ export function buildInitPlan(rawOptions: InitOptions): PlannedAction[] {
 							.replaceAll(
 								'docker compose --profile aws-light up -d postgres-dsql',
 								'docker compose up -d'
-							),
+							)
+							.replaceAll('docker compose --profile aws-light down', 'docker compose down'),
 						'utf8'
 					);
 				});
