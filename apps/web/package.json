@@ -60,7 +60,7 @@
 		"vitest": "^5.1.2"
 	},
 	"dependencies": {
-		"@aws-sdk/dsql-signer": "^3.1179.0",
+		"@aws-sdk/dsql-signer": "^3.1183.0",
 		"@azure/cosmos": "^4.10.2",
 		"@azure/identity": "^4.14.1",
 		"@bufbuild/protobuf": "^2.17.0",
