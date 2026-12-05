@@ -2347,10 +2347,21 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 								`${testCase.label}: ${relPath}:${lineNo}: non-URL docs/adr/ reference — ${line.trim()}`
 							);
 						}
-						if (/\bADR-000[1-9]\b/i.test(line)) {
+						if (/\bADR-\d{4}\b/i.test(line)) {
 							violations.push(
 								`${testCase.label}: ${relPath}:${lineNo}: bare template ADR number — ${line.trim()}`
 							);
+						}
+						// Links to the upstream template must keep its `infra/<cloud>/<variant>/` layout
+						// (init path promotion must not rewrite them into dead links).
+						for (const match of line.matchAll(
+							/https:\/\/github\.com\/theta-mynd\/agent-ready-app-template\/(?:tree|blob)\/main\/([^\s)#>\]]+)/g
+						)) {
+							if (!existsSync(join(REPO_ROOT, match[1]))) {
+								violations.push(
+									`${testCase.label}: ${relPath}:${lineNo}: upstream template URL path does not exist — ${match[0]}`
+								);
+							}
 						}
 						if (/\]\(\.\.\/(?:light|standard)\//.test(line)) {
 							violations.push(

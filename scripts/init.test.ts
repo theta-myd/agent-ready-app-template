@@ -16,6 +16,7 @@ import { dirname, join, resolve } from 'node:path';
 import {
 	assertValidInitFlagCombination,
 	parseCliArgs,
+	rewritePromotedReadmePaths,
 	runInit,
 	syncWebLockfile,
 	validateAppName,
@@ -284,6 +285,28 @@ describe('scripts/init CLI parsing & validation', () => {
 		expect(() =>
 			assertValidInitFlagCombination('cloud', { cloud: 'gcp', variant: 'light', keepApi: true })
 		).not.toThrow();
+	});
+});
+
+describe('rewritePromotedReadmePaths', () => {
+	it('flattens template-layout paths but keeps absolute upstream URLs intact', () => {
+		const upstreamLight =
+			'https://github.com/theta-mynd/agent-ready-app-template/tree/main/infra/aws/light';
+		const upstreamAdr =
+			'https://github.com/theta-mynd/agent-ready-app-template/blob/main/docs/adr/0004-aws-standard-architecture.md#2-decisions';
+		const source = [
+			'Run `cd infra/aws/standard && bun run synth` (see `infra/aws/README.md`).',
+			'[workflow](../../../.github/workflows/deploy-aws-standard.yml) / [web](../../../apps/web/README.md)',
+			`See the [AWS Light variant](${upstreamLight}) and the [blueprint](${upstreamAdr}).`
+		].join('\n');
+
+		expect(rewritePromotedReadmePaths(source, 'aws', 'standard')).toBe(
+			[
+				'Run `cd infra && bun run synth` (see `infra/README.md`).',
+				'[workflow](../.github/workflows/deploy-aws-standard.yml) / [web](../apps/web/README.md)',
+				`See the [AWS Light variant](${upstreamLight}) and the [blueprint](${upstreamAdr}).`
+			].join('\n')
+		);
 	});
 });
 
