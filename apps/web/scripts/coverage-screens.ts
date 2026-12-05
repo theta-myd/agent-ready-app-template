@@ -17,6 +17,7 @@ import { type CoverageMapData, createCoverageMap } from '@vitest/istanbul-lib-co
 import { create, createContext, getDefaultWatermarks } from '@vitest/istanbul-lib-report';
 import { parse } from 'acorn';
 import { convert } from 'ast-v8-to-istanbul';
+import { createServer } from 'vite';
 
 type Suite = 'all' | 'e2e' | 'mock';
 
@@ -140,15 +141,30 @@ async function convertChunkToIstanbul(
 	rawMap: RawSourceMap,
 	scriptCov: ScriptCov
 ): Promise<CoverageMapData> {
-	const code = readFileSync(jsPath, 'utf8');
+	return convertCodeToIstanbul(appDir, jsPath, readFileSync(jsPath, 'utf8'), rawMap, scriptCov);
+}
+
+async function convertCodeToIstanbul(
+	appDir: string,
+	modulePath: string,
+	code: string,
+	rawMap: RawSourceMap,
+	scriptCov: ScriptCov
+): Promise<CoverageMapData> {
 	const ast = parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+	// A Vite dev transform of a single `.svelte` file maps back to that file only; pin the source to its
+	// absolute path so the Istanbul key matches the files walked under `src/`.
+	const sourceMap =
+		rawMap.sources.length === 1 && modulePath.endsWith('.svelte')
+			? { ...rawMap, sources: [modulePath] }
+			: rawMap;
 	const converted = await convert({
 		code,
 		ast,
-		sourceMap: rawMap as Parameters<typeof convert>[0]['sourceMap'],
+		sourceMap: sourceMap as Parameters<typeof convert>[0]['sourceMap'],
 		coverage: {
 			...scriptCov,
-			url: pathToFileURL(jsPath).href
+			url: pathToFileURL(modulePath).href
 		}
 	});
 	const filtered: CoverageMapData = {};
@@ -280,7 +296,42 @@ async function main(): Promise<void> {
 			}
 		}
 
-		// 5. Write Istanbul reports to `test-reports/coverage/` in the exact format of `test:coverage`.
+		// 5. Files that no client chunk contains (e.g. components not imported by any route yet) still
+		//    belong in the denominator: compile them through Vite's dev transform and add them at 0%.
+		const unbundled = walkFiles(join(appDir, 'src')).filter(
+			(file) => isIncludedSvelteFile(appDir, file) && !coveredFiles.has(file)
+		);
+		if (unbundled.length > 0) {
+			const server = await createServer({
+				root: appDir,
+				logLevel: 'silent',
+				server: { middlewareMode: true, hmr: false },
+				appType: 'custom'
+			});
+			try {
+				for (const filePath of unbundled) {
+					const relUrl = `/${relative(appDir, filePath).replace(/\\/g, '/')}`;
+					const transformed = await server.transformRequest(relUrl);
+					if (!transformed?.code || !transformed.map) continue;
+					const zeroConverted = await convertCodeToIstanbul(
+						appDir,
+						filePath,
+						transformed.code,
+						transformed.map as RawSourceMap,
+						{ scriptId: '0', url: pathToFileURL(filePath).href, functions: [] }
+					);
+					const data = zeroConverted[filePath];
+					if (data) {
+						coverageMap.merge({ [filePath]: data });
+						coveredFiles.add(filePath);
+					}
+				}
+			} finally {
+				await server.close();
+			}
+		}
+
+		// 6. Write Istanbul reports to `test-reports/coverage/` in the exact format of `test:coverage`.
 		rmSync(reportDir, { recursive: true, force: true });
 		mkdirSync(reportDir, { recursive: true });
 		const context = createContext({
