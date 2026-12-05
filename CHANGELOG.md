@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-05
+
+Adds opt-in `.svelte` screen branch coverage via Playwright V8 (`bun run test:coverage:screens`) in both `apps/web` and `apps/desktop-local` ([#285](https://github.com/theta-mynd/agent-ready-app-template/issues/285), [#290](https://github.com/theta-mynd/agent-ready-app-template/pull/290)), documents live-verified opt-in Rust nightly `--branch` coverage (`nightly-2026-12-01`) across all three Rust crates ([#287](https://github.com/theta-mynd/agent-ready-app-template/issues/287), [#289](https://github.com/theta-mynd/agent-ready-app-template/pull/289)), and removes bare template ADR numbers and broken relative links from scaffolded repositories ([#286](https://github.com/theta-mynd/agent-ready-app-template/issues/286), [#288](https://github.com/theta-mynd/agent-ready-app-template/pull/288)).
+
+### Added
+
+- **Opt-In `.svelte` Screen Branch Coverage (`apps/web/`, `apps/desktop-local/`, `scripts/init.ts`, `scripts/init.test.ts`, [#285](https://github.com/theta-mynd/agent-ready-app-template/issues/285), [#290](https://github.com/theta-mynd/agent-ready-app-template/pull/290)):**
+  - Added `bun run test:coverage:screens` (no thresholds; `test:unit` and `test:coverage` stay unchanged) to collect Chromium V8 coverage during existing Playwright E2E and mock-screen runs via a worker-scoped CDP fixture (`e2e/fixtures.ts`, no-op unless `E2E_COVERAGE=true`) that preserves coverage across full-page navigations and reloads.
+  - Added `scripts/coverage-screens.ts` in both apps using the already-locked `@vitest/coverage-v8` packages (`ast-v8-to-istanbul`, `@vitest/istanbul-lib-coverage`, `@vitest/istanbul-lib-report`, `@bcoe/v8-coverage`, `acorn`; zero new transitive dependencies) to write `coverage-summary.json`, `coverage-final.json`, `lcov.info`, and `lcov-report/` into `test-reports/coverage/` with all unvisited and unbundled `src/**/*.svelte` files (excluding `src/lib/components/ui/**` and generated files) represented in the denominator.
+  - Added an opt-in `SVELTEKIT_COVERAGE_BUILD=true` mode in `apps/web/vite.config.ts` and all six `viteConfigTs` templates in `scripts/init.ts` that builds an isolated unminified sourcemap bundle under git-ignored `.svelte-kit/coverage-build` and deletes it afterward, leaving `./build` and Lambda builds untouched; `apps/desktop-local` collects directly from Vite dev's inline sourcemaps while keeping `vite build` and `bun run check:web-bundle` untouched.
+  - Added `-- --suite=e2e`, `-- --suite=mock`, and idempotent `bun run test:coverage && bun run test:coverage:screens -- --merge` (dropping prior `.svelte` entries before merging) to combine unit (`src/**/*.{ts,js}`) and screen (`src/**/*.svelte`) coverage into one report, plus updated `README.md` (noting client-only Chromium execution in `apps/web`) and `AGENTS.md` in both apps.
+- **Opt-In Rust Nightly Branch Coverage Documentation (`apps/api/README.md`, `apps/desktop/README.md`, `apps/desktop-local/README.md`, `apps/desktop-local/AGENTS.md`, `scripts/init.test.ts`, [#287](https://github.com/theta-mynd/agent-ready-app-template/issues/287), [#289](https://github.com/theta-mynd/agent-ready-app-template/pull/289)):**
+  - Documented live-verified `cargo +nightly-2026-12-01 llvm-cov --branch` commands using an isolated `CARGO_LLVM_COV_TARGET_DIR=target/llvm-cov-nightly` across all three Rust crates (`apps/api`, `apps/desktop/src-tauri`, `apps/desktop-local/src-tauri`), writing non-clobbering `target/llvm-cov/branch-summary.json` and `target/llvm-cov/lcov-branch.info` next to the stable reports without modifying `rust-toolchain.toml` or `Cargo.lock`.
+  - Documented one-time minimal toolchain setup, per-crate disk overhead, Windows PowerShell session cleanup (`Remove-Item Env:CARGO_LLVM_COV_TARGET_DIR`), unstable warnings, unsupported `--mcdc`, and LLVM branch coverage scope, and updated toolchain-bump checklists plus alignment checks in `scripts/init.test.ts`.
+
+### Fixed
+
+- **Template ADR References & Broken Links in Scaffolded Projects (`apps/api/`, `apps/desktop-local/`, `infra/`, `scripts/init.ts`, `scripts/init.test.ts`, `scripts/scaffold.test.ts`, [#286](https://github.com/theta-mynd/agent-ready-app-template/issues/286), [#288](https://github.com/theta-mynd/agent-ready-app-template/pull/288)):**
+  - Replaced bare template ADR numbers (`ADR-0002` through `ADR-0007`), broken relative `docs/adr/` links, and broken sibling-variant links (`../light/`, `infra/aws/light/`) across scaffolded READMEs, AWS CDK / Azure Bicep comments, and `apps/desktop-local` test fixtures with self-contained descriptions and canonical upstream GitHub URLs.
+  - Extracted `rewritePromotedReadmePaths()` in `scripts/init.ts` so `promoteInfraDirectory` skips absolute `https?://` URLs and does not rewrite upstream template links into 404 paths.
+  - Added unit tests in `scripts/init.test.ts` and a 7-variant regression test in `scripts/scaffold.test.ts` verifying that no bare `ADR-\d{4}` references, relative `../docs/` or non-URL `docs/adr/` links, broken `../light/` / `../standard/` links, or non-existent upstream template URLs leak into scaffolded repositories.
+
 ## [0.10.3] - 2026-12-05
 
 Adds opt-in, machine-readable code coverage summaries (including per-file branch coverage) alongside the existing Vitest and Playwright test reports ([#271](https://github.com/theta-mynd/agent-ready-app-template/issues/271), [#272](https://github.com/theta-mynd/agent-ready-app-template/pull/272)), aligns the pinned Rust toolchain to `1.100.1` across all crates and CI workflows ([#280](https://github.com/theta-mynd/agent-ready-app-template/issues/280), [#282](https://github.com/theta-mynd/agent-ready-app-template/pull/282)), and updates web, desktop-local, and GitHub Actions dependencies ([#279](https://github.com/theta-mynd/agent-ready-app-template/issues/279), [#281](https://github.com/theta-mynd/agent-ready-app-template/pull/281), [#275](https://github.com/theta-mynd/agent-ready-app-template/pull/275), [#265](https://github.com/theta-mynd/agent-ready-app-template/pull/265), [#273](https://github.com/theta-mynd/agent-ready-app-template/pull/273), [#274](https://github.com/theta-mynd/agent-ready-app-template/pull/274)).
@@ -378,7 +400,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.3...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.4...HEAD
+[0.10.4]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.0...v0.10.1
