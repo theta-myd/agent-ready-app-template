@@ -6,8 +6,8 @@
 // - `bun run test:e2e` (flag off, as in every build): `/mock` is not found, `?state=` is ignored, and a
 //   screen's `missing` URL (an ID that does not exist) is not found.
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
 import type { MockScreen } from '../src/lib/mock';
+import { expect, type Page, test } from './fixtures';
 import {
 	MOCK_SHOTS_DIR,
 	MOCK_SIGNED_OUT_PARAM,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './fixtures';
 import { AppShellPage } from './pages/app-shell-page';
 import { LoginPage } from './pages/login-page';
 import { E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './test-account';

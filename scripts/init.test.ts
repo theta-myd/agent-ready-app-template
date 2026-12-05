@@ -144,7 +144,12 @@ function expectParaglideVitePlugin(root: string): void {
 	expect(viteConfig).toContain('paraglideVitePlugin(paraglideOptions)');
 	expect(viteConfig).toContain("provider: 'v8'");
 	expect(viteConfig).toContain("reportsDirectory: 'test-reports/coverage'");
-	expect(viteConfig).toContain("reporter: ['text', 'json-summary', 'lcov']");
+	expect(viteConfig).toContain("reporter: ['text', 'json-summary', 'json', 'lcov']");
+	expect(viteConfig).toContain("process.env.SVELTEKIT_COVERAGE_BUILD === 'true'");
+	const appPkg = JSON.parse(readFileSync(join(root, 'apps/web/package.json'), 'utf8')) as {
+		scripts?: Record<string, string>;
+	};
+	expect(appPkg.scripts?.['test:coverage:screens']).toBe('bun scripts/coverage-screens.ts');
 }
 
 /** Delete any previously compiled Paraglide output and verify a clean `bun run build` regenerates it via the Vite plugin. */
@@ -171,8 +176,10 @@ function expectUnitTestReport(appDir: string): void {
 
 function expectCoverageReport(appDir: string): void {
 	const summaryPath = join(appDir, 'test-reports/coverage/coverage-summary.json');
+	const finalPath = join(appDir, 'test-reports/coverage/coverage-final.json');
 	const lcovPath = join(appDir, 'test-reports/coverage/lcov.info');
 	expect(existsSync(summaryPath)).toBe(true);
+	expect(existsSync(finalPath)).toBe(true);
 	expect(existsSync(lcovPath)).toBe(true);
 	const summary = JSON.parse(readFileSync(summaryPath, 'utf8')) as Record<
 		string,

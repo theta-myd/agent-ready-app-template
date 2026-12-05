@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
 import { envFileValue } from './env-file';
+import { expect, test } from './fixtures';
 import { AppShellPage } from './pages/app-shell-page';
 import { LoginPage } from './pages/login-page';
 import { E2E_TEST_EMAIL, E2E_TEST_PASSWORD } from './test-account';

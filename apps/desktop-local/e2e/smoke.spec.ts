@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test.describe('desktop-local mocked IPC smoke tests', () => {
 	test('signs in, manages todos with export/import, toggles theme & language, and views licenses', async ({

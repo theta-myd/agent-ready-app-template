@@ -25,6 +25,9 @@ function parsePort(raw: string | undefined, source: string): number | undefined 
 // `bun run test:mock` sets E2E_MOCK_SCREENS=true: it starts a separate server with ENABLE_MOCK_SCREENS=true
 // and runs only e2e/mock-screens.spec.ts. The regular run keeps the flag off, whatever `.env` says.
 const MOCK_SCREENS = process.env.E2E_MOCK_SCREENS === 'true';
+// `bun run test:coverage:screens` sets E2E_COVERAGE=true: it serves the isolated sourcemap build
+// under `.svelte-kit/coverage-build` (never touches `./build`) and never reuses an existing server.
+const E2E_COVERAGE = process.env.E2E_COVERAGE === 'true';
 // `STANDARD_E2E_REQUIRED=true` (set by CI's standard-e2e job, or by hand) is the only way into the
 // Standard full-stack run: the server then uses the PostgreSQL `auth` schema (`E2E_AUTH_STORE=postgres`),
 // runs Better Auth migrations there, and seeds the fixed E2E accounts. Neither `.env` nor the adapter
@@ -72,9 +75,9 @@ export default defineConfig({
 		}
 	],
 	webServer: {
-		command: 'bun ./build',
+		command: E2E_COVERAGE ? 'bun ./.svelte-kit/coverage-build' : 'bun ./build',
 		url: `${BASE_URL}/api/health`,
-		reuseExistingServer: !process.env.CI,
+		reuseExistingServer: !process.env.CI && !E2E_COVERAGE,
 		timeout: 30_000,
 		env: {
 			NODE_ENV: 'production',
