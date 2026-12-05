@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-05
+
+Adds opt-in, machine-readable code coverage summaries (including per-file branch coverage) alongside the existing Vitest and Playwright test reports ([#271](https://github.com/theta-mynd/agent-ready-app-template/issues/271), [#272](https://github.com/theta-mynd/agent-ready-app-template/pull/272)), aligns the pinned Rust toolchain to `1.100.1` across all crates and CI workflows ([#280](https://github.com/theta-mynd/agent-ready-app-template/issues/280), [#282](https://github.com/theta-mynd/agent-ready-app-template/pull/282)), and updates web, desktop-local, and GitHub Actions dependencies ([#279](https://github.com/theta-mynd/agent-ready-app-template/issues/279), [#281](https://github.com/theta-mynd/agent-ready-app-template/pull/281), [#275](https://github.com/theta-mynd/agent-ready-app-template/pull/275), [#265](https://github.com/theta-mynd/agent-ready-app-template/pull/265), [#273](https://github.com/theta-mynd/agent-ready-app-template/pull/273), [#274](https://github.com/theta-mynd/agent-ready-app-template/pull/274)).
+
+### Added
+
+- **Opt-In Machine-Readable Coverage Reports (`apps/web/`, `apps/desktop-local/`, `scripts/init.ts`, `scripts/init.test.ts`, `.github/dependabot.yml`, [#271](https://github.com/theta-mynd/agent-ready-app-template/issues/271), [#272](https://github.com/theta-mynd/agent-ready-app-template/pull/272)):**
+  - Added `@vitest/coverage-v8` (`^5.1.2`) and an opt-in `bun run test:coverage` script (`vitest run --coverage`, no thresholds; `bun run test:unit` stays coverage-free) to `apps/web` and `apps/desktop-local`.
+  - Configured `test.coverage` in `apps/web/vite.config.ts`, `apps/desktop-local/vite.config.ts`, and `scripts/init.ts` (`viteConfigTs`) to write `test-reports/coverage/coverage-summary.json` (per-file line, statement, function, and branch coverage), `test-reports/coverage/lcov.info`, and browsable HTML under `test-reports/coverage/lcov-report/` (already git-ignored via `test-reports/`), scoped to application sources (`src/**/*.{ts,js}`, plus `lambda/**/*.{ts,js}` on AWS Light) with generated Paraglide, protobuf, license, and shadcn-svelte UI files excluded.
+  - Grouped `vitest` and `@vitest/*` in `.github/dependabot.yml` (and generated configs in `scripts/init.ts`) so `@vitest/coverage-v8` stays aligned with `vitest`.
+  - Documented `bun run test:coverage` across `apps/web` and `apps/desktop-local` README/AGENTS guides and added optional `cargo-llvm-cov` coverage commands (`target/llvm-cov/coverage-summary.json` plus follow-up `cargo llvm-cov report --lcov`) across `apps/api/README.md`, `apps/desktop/README.md`, and `apps/desktop-local/README.md`, noting line/region/function coverage on stable Rust and nightly requirement for branch coverage.
+  - Added regression assertions in `scripts/init.test.ts` verifying generated coverage configuration, opt-in isolation from `test:unit`, and `test:coverage` report outputs.
+
+### Changed
+
+- **Pinned Rust Toolchain Bump (`1.100.0` → `1.100.1`, [#280](https://github.com/theta-mynd/agent-ready-app-template/issues/280), [#282](https://github.com/theta-mynd/agent-ready-app-template/pull/282)):**
+  - Updated all eight aligned Rust toolchain references (`apps/api/Dockerfile`, `apps/api/rust-toolchain.toml`, `apps/desktop/src-tauri/rust-toolchain.toml`, `apps/desktop-local/src-tauri/rust-toolchain.toml`, and `.github/workflows/{rust-api-ci,web-app-ci,desktop-ci,desktop-local-ci}.yml`) to Rust `1.100.1`.
+- **Dependency & GitHub Actions Updates:**
+  - Updated `apps/web` dependencies in a single batch (`svelte-check` `^4.7.9`, `postgres` `^4.2.0`, `@lucide/svelte` `^1.87.0`, `@aws-sdk/dsql-signer` `^3.1185.0`, `@aws-sdk/client-secrets-manager` `^3.1185.0`; [#279](https://github.com/theta-mynd/agent-ready-app-template/issues/279), [#281](https://github.com/theta-mynd/agent-ready-app-template/pull/281)).
+  - Updated `vite` from `^8.3.8` (`8.4.0`) to `^8.4.1` in `apps/desktop-local` ([#275](https://github.com/theta-mynd/agent-ready-app-template/pull/275)).
+  - Updated SHA-pinned GitHub Actions: `aws-actions/configure-aws-credentials` `6.3.1 → 6.3.2` ([#265](https://github.com/theta-mynd/agent-ready-app-template/pull/265)), `actions/setup-node` `7.1.0 → 7.2.0` ([#273](https://github.com/theta-mynd/agent-ready-app-template/pull/273)), and `taiki-e/install-action` `2.90.11 → 2.90.12` ([#274](https://github.com/theta-mynd/agent-ready-app-template/pull/274)).
+
 ## [0.10.2] - 2026-12-04
 
 Hardens local development Docker Compose services to bind ports to loopback (`127.0.0.1`) by default via `${COMPOSE_HOST_IP:-127.0.0.1}` ([#259](https://github.com/theta-mynd/agent-ready-app-template/issues/259), [#261](https://github.com/theta-mynd/agent-ready-app-template/pull/261)), and ensures freshly scaffolded Rust crates (`apps/api`, `apps/desktop/src-tauri`, `apps/desktop-local/src-tauri`) pass `cargo fmt --check` across all valid app slugs with automated `rustfmt --check` regression coverage ([#258](https://github.com/theta-mynd/agent-ready-app-template/issues/258), [#260](https://github.com/theta-mynd/agent-ready-app-template/pull/260)).
@@ -356,7 +378,8 @@ First public release establishing both **Light** (`<$10/month`, scale-to-zero) a
   - GitHub Actions workflows for Web App CI (check, unit tests, build, Playwright E2E, Docker), Rust API CI (fmt, clippy, RLS integration tests against PostgreSQL 18), Terraform Validate matrix, Gitleaks secret scanning, and keyless GCP deploys (`deploy-gcp.yml`, `deploy-gcp-standard.yml`).
   - Architecture diagrams (`docs/architecture/gcp/`), OKF v0.3 ADRs (`ADR-0001`, `ADR-0002`), synchronized Japanese documentation (`docs/jp/`), `.github/release.yml`, and repository release policy (`AGENTS.md §7`).
 
-[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.2...HEAD
+[Unreleased]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.3...HEAD
+[0.10.3]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/theta-mynd/agent-ready-app-template/compare/v0.9.0...v0.10.0
