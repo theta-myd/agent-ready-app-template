@@ -63,3 +63,5 @@ bun run check:rust         # cargo fmt --check + clippy -D warnings + cargo test
 bun run licenses:check     # Verify src-tauri/resources/licenses.html matches Cargo.lock
 bun run check:release-seed # Verify placeholder guard & zero dev_seed literals in release binary
 ```
+
+Optional coverage: `bun run test:coverage` runs the same Vitest suite with `@vitest/coverage-v8` (no thresholds) and writes `test-reports/coverage/coverage-summary.json` (including per-file branch coverage) and `test-reports/coverage/lcov.info` alongside `test-reports/unit.json`. For optional Rust coverage via `cargo-llvm-cov`, see `README.md`.

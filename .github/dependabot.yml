@@ -34,6 +34,11 @@ updates:
     directory: "/apps/web"
     schedule:
       interval: "weekly"
+    groups:
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
     ignore:
       # TypeScript 7.0.x does not yet fully support TypeScript 6.x features required by SvelteKit / svelte-check; wait for 7.1.0 stable.
       - dependency-name: "typescript"
@@ -48,6 +53,11 @@ updates:
     directory: "/apps/desktop-local"
     schedule:
       interval: "weekly"
+    groups:
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
     ignore:
       # TypeScript 7.0.x does not yet fully support TypeScript 6.x features required by SvelteKit / svelte-check; wait for 7.1.0 stable.
       - dependency-name: "typescript"

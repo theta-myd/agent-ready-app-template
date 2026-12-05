@@ -51,3 +51,5 @@ bun run --bun build # Production build; both Playwright runs below serve ./build
 bun run test:e2e    # Playwright E2E (override E2E_PORT if running parallel checkouts)
 bun run test:mock   # Mock-screen E2E (override E2E_MOCK_PORT if running parallel checkouts)
 ```
+
+Optional coverage: `bun run test:coverage` runs the same Vitest suite with `@vitest/coverage-v8` (no thresholds) and writes `test-reports/coverage/coverage-summary.json` (including per-file branch coverage) and `test-reports/coverage/lcov.info` alongside `test-reports/unit.json`.
