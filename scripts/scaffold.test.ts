@@ -15,7 +15,7 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import {
 	assertValidScaffoldFlagCombination,
 	CLAUDE_FEEDBACK_SKILL_PATH,
@@ -2271,5 +2271,110 @@ describe('scripts/scaffold end-to-end placement into existing repositories', () 
 				rmSync(destDir, { recursive: true, force: true });
 			}
 		}
+	}, 60_000);
+
+	it('does not leak template ADR numbers or broken relative docs/variant links into any scaffold variant', () => {
+		const cases: Array<{
+			label: string;
+			target: 'both' | 'desktop-local';
+			cloud?: 'gcp' | 'aws' | 'azure';
+			variant?: 'light' | 'standard';
+		}> = [
+			{ label: 'GCP Light (both)', target: 'both', cloud: 'gcp', variant: 'light' },
+			{ label: 'GCP Standard (both)', target: 'both', cloud: 'gcp', variant: 'standard' },
+			{ label: 'AWS Light (both)', target: 'both', cloud: 'aws', variant: 'light' },
+			{ label: 'AWS Standard (both)', target: 'both', cloud: 'aws', variant: 'standard' },
+			{ label: 'Azure Light (both)', target: 'both', cloud: 'azure', variant: 'light' },
+			{ label: 'Azure Standard (both)', target: 'both', cloud: 'azure', variant: 'standard' },
+			{ label: 'desktop-local', target: 'desktop-local' }
+		];
+
+		function collectTextFiles(dir: string): string[] {
+			const files: string[] = [];
+			for (const entry of readdirSync(dir)) {
+				if (entry === 'node_modules' || entry === 'target' || entry === '.git') continue;
+				const fullPath = join(dir, entry);
+				const st = lstatSync(fullPath);
+				if (st.isSymbolicLink()) continue;
+				if (st.isDirectory()) {
+					files.push(...collectTextFiles(fullPath));
+				} else if (st.isFile()) {
+					files.push(fullPath);
+				}
+			}
+			return files.sort();
+		}
+
+		const violations: string[] = [];
+
+		for (const testCase of cases) {
+			const destDir = createEmptyTargetDir();
+			try {
+				runScaffold({
+					target: testCase.target,
+					...(testCase.target === 'desktop-local'
+						? {}
+						: { variant: testCase.variant, cloud: testCase.cloud, keepApi: false }),
+					name: 'demo-app',
+					withCi: true,
+					withDocs: false,
+					force: false,
+					dryRun: false,
+					yes: true,
+					destDir,
+					templateRoot: REPO_ROOT,
+					lockfileRunner: () => ({ exitCode: 0 })
+				});
+
+				for (const filePath of collectTextFiles(destDir)) {
+					const rawBytes = readFileSync(filePath);
+					if (rawBytes.includes(0)) continue; // skip binary files
+					const content = rawBytes.toString('utf8');
+					const relPath = relative(destDir, filePath).replace(/\\/g, '/');
+					const lines = content.split(/\r?\n/);
+
+					for (let i = 0; i < lines.length; i += 1) {
+						const line = lines[i];
+						const lineNo = i + 1;
+						if (/\.\.\/docs\//.test(line)) {
+							violations.push(
+								`${testCase.label}: ${relPath}:${lineNo}: relative ../docs/ reference — ${line.trim()}`
+							);
+						}
+						const withoutUrls = line.replace(/https?:\/\/\S+/g, '');
+						if (/docs\/adr\//.test(withoutUrls)) {
+							violations.push(
+								`${testCase.label}: ${relPath}:${lineNo}: non-URL docs/adr/ reference — ${line.trim()}`
+							);
+						}
+						if (/\bADR-\d{4}\b/i.test(line)) {
+							violations.push(
+								`${testCase.label}: ${relPath}:${lineNo}: bare template ADR number — ${line.trim()}`
+							);
+						}
+						// Links to the upstream template must keep its `infra/<cloud>/<variant>/` layout
+						// (init path promotion must not rewrite them into dead links).
+						for (const match of line.matchAll(
+							/https:\/\/github\.com\/theta-mynd\/agent-ready-app-template\/(?:tree|blob)\/main\/([^\s)#>\]]+)/g
+						)) {
+							if (!existsSync(join(REPO_ROOT, match[1]))) {
+								violations.push(
+									`${testCase.label}: ${relPath}:${lineNo}: upstream template URL path does not exist — ${match[0]}`
+								);
+							}
+						}
+						if (/\]\(\.\.\/(?:light|standard)\//.test(line)) {
+							violations.push(
+								`${testCase.label}: ${relPath}:${lineNo}: broken sibling variant link — ${line.trim()}`
+							);
+						}
+					}
+				}
+			} finally {
+				rmSync(destDir, { recursive: true, force: true });
+			}
+		}
+
+		expect(violations).toEqual([]);
 	}, 60_000);
 });

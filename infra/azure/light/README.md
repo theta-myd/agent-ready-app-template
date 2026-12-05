@@ -1,6 +1,6 @@
 # infra/azure/light
 
-Azure Bicep + Azure Verified Modules (AVM) Infrastructure as Code for the **Light** architecture on Microsoft Azure (`japaneast`, `<$10/month`, `minReplicas = 0`, scale-to-zero). See [ADR-0005](../../../docs/adr/0005-azure-light-architecture.md) for the architecture rationale and cost breakdown.
+Azure Bicep + Azure Verified Modules (AVM) Infrastructure as Code for the **Light** architecture on Microsoft Azure (`japaneast`, `<$10/month`, `minReplicas = 0`, scale-to-zero: Container Apps Consumption, Cosmos DB for NoSQL Serverless, Key Vault RBAC, and Microsoft Entra ID).
 
 ## Provisioned Resources
 

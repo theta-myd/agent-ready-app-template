@@ -53,8 +53,8 @@ describe('MockDesktopLocalClient', () => {
 		const toggled = await client.toggleTodo(created.id, true);
 		expect(toggled.completed).toBe(true);
 
-		const renamed = await client.updateTodoTitle(created.id, 'Ship ADR-0007');
-		expect(renamed.title).toBe('Ship ADR-0007');
+		const renamed = await client.updateTodoTitle(created.id, 'Ship desktop release');
+		expect(renamed.title).toBe('Ship desktop release');
 
 		const exported = await client.exportTodosJson();
 		expect(exported.exportedCount).toBe(1);

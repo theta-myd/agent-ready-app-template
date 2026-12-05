@@ -1,6 +1,6 @@
 # apps/desktop-local
 
-Cloud-free, single-binary **Tauri v2 + SvelteKit static SPA + bundled SQLite** standalone desktop application (see [ADR-0007](../../docs/adr/0007-desktop-local-architecture.md)).
+Cloud-free, single-binary **Tauri v2 + SvelteKit static SPA + bundled SQLite** standalone desktop application.
 
 ## Overview
 

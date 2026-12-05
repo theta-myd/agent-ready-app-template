@@ -2,7 +2,7 @@
 
 Terraform Infrastructure as Code for the **Standard** multi-service architecture on Google Cloud (`asia-northeast1`): public SvelteKit `app`, internal-only Rust `api`, `migrate` Job, and Private-IP-only Cloud SQL for PostgreSQL connected via **Direct VPC Egress**.
 
-> **Cost note:** Cloud Run services run with `min_instance_count = 0` (scale-to-zero) and Direct VPC Egress adds `$0` connector overhead, while Cloud SQL (`db-f1-micro`, Zonal) does not scale to zero (`~$10–$15+/month` minimum). If you want `<$10/month` scale-to-zero, use [`../light/`](../light/README.md).
+> **Cost note:** Cloud Run services run with `min_instance_count = 0` (scale-to-zero) and Direct VPC Egress adds `$0` connector overhead, while Cloud SQL (`db-f1-micro`, Zonal) does not scale to zero (`~$10–$15+/month` minimum). If you want `<$10/month` scale-to-zero on Google Cloud, see the [GCP Light variant](https://github.com/theta-mynd/agent-ready-app-template/tree/main/infra/gcp/light) in the upstream template (`--cloud=gcp --variant=light`).
 
 ## Provisioned Resources
 

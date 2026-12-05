@@ -1762,6 +1762,31 @@ const PROMOTE_SKIP_ENTRIES = new Set([
 	'cdk.out'
 ]);
 
+/**
+ * Rewrites template-layout paths in a promoted infra README to the flattened `infra/` layout.
+ * Absolute URLs are left untouched so links to the upstream template repository (which keeps
+ * the `infra/<cloud>/<variant>/` layout) are not turned into dead links.
+ */
+export function rewritePromotedReadmePaths(
+	content: string,
+	selectedCloud: CloudProvider,
+	selectedVariant: ArchitectureVariant
+): string {
+	return content
+		.split(/(https?:\/\/[^\s)>\]]+)/)
+		.map((segment, index) =>
+			index % 2 === 1
+				? segment
+				: segment
+						.replaceAll('../../../docs/', '../docs/')
+						.replaceAll('../../../apps/', '../apps/')
+						.replaceAll('../../../.github/', '../.github/')
+						.replaceAll(`infra/${selectedCloud}/${selectedVariant}`, 'infra')
+						.replaceAll(`infra/${selectedCloud}`, 'infra')
+		)
+		.join('');
+}
+
 function promoteInfraDirectory(
 	infraRoot: string,
 	selectedCloud: CloudProvider,
@@ -1791,12 +1816,7 @@ function promoteInfraDirectory(
 		} else {
 			let content = readFileSync(src, 'utf8');
 			if (entry === 'README.md') {
-				content = content
-					.replaceAll('../../../docs/', '../docs/')
-					.replaceAll('../../../apps/', '../apps/')
-					.replaceAll('../../../.github/', '../.github/')
-					.replaceAll(`infra/${selectedCloud}/${selectedVariant}`, 'infra')
-					.replaceAll(`infra/${selectedCloud}`, 'infra');
+				content = rewritePromotedReadmePaths(content, selectedCloud, selectedVariant);
 			}
 			writeFileSync(dest, content, 'utf8');
 		}

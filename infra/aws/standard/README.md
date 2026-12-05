@@ -1,6 +1,6 @@
 # infra/aws/standard
 
-Standalone TypeScript **AWS CDK** project for the **AWS Standard** architecture ([ADR-0004](../../../docs/adr/0004-aws-standard-architecture.md)):
+Standalone TypeScript **AWS CDK** project for the **AWS Standard** multi-service architecture:
 CloudFront + AWS WAF (`us-east-1`) + VPC Origin -> Internal ALB -> ECS Fargate ARM64 (`apps/web` BFF + internal `apps/api` Rust Connect RPC via ECS Service Connect) -> Amazon Aurora PostgreSQL 18 Serverless v2 (`FORCE ROW LEVEL SECURITY`, `sslmode=verify-full`) + Amazon Cognito Managed Login v2 (Essentials, MFA required: TOTP + Passkey).
 
 ---
@@ -32,7 +32,7 @@ In the AWS Standard variant, **AWS Well-Architected network isolation** (Private
 | **Secrets / Logs / ECR** | `~$3–$5/mo` | `~$6–$12/mo` | `~$1–$3/mo` |
 | **Estimated Total** | **`~$85–$95 / mo`** | **`~$300+ / mo`** | **`~$12–$20 / mo`** |
 
-> **Need `<$10/month` scale-to-zero on AWS?** Use the AWS **Light** stack (`infra/aws/light/`, [ADR-0003](../../../docs/adr/0003-aws-light-architecture.md)).
+> **Need `<$10/month` scale-to-zero on AWS?** See the [AWS Light variant](https://github.com/theta-mynd/agent-ready-app-template/tree/main/infra/aws/light) in the upstream template (`--cloud=aws --variant=light`: CloudFront + Lambda Web Functions + Aurora DSQL).
 
 ### Reducing `dev` Costs When Idle
 

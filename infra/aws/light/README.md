@@ -1,6 +1,6 @@
 # AWS Light CDK (`infra/aws/light/`)
 
-Standalone AWS CDK (TypeScript executed with `bun`) implementing the `<$10/month` scale-to-zero **AWS Light** architecture defined in [ADR-0003](../../../docs/adr/0003-aws-light-architecture.md).
+Standalone AWS CDK (TypeScript executed with `bun`) implementing the `<$10/month` scale-to-zero **AWS Light** architecture (CloudFront + OAC, Lambda Web Functions, Amazon Aurora DSQL, and Amazon Cognito Managed Login).
 
 ## Architecture & Stacks
 

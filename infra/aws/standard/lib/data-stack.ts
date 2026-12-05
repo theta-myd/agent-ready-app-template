@@ -19,7 +19,7 @@ export interface DataStackProps extends StackProps {
   readonly vpc: IVpc;
 }
 
-/** PostgreSQL database and least-privilege role names aligned with ADR-0004 and `docker/postgres/initdb.d/01-init.sql`. */
+/** PostgreSQL database and least-privilege role names aligned with the Standard multi-tenant RLS schema and `docker/postgres/initdb.d/01-init.sql`. */
 export const DB = {
   database: 'app',
   masterUsername: 'dbadmin',

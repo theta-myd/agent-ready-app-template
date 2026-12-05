@@ -1,6 +1,6 @@
 # apps/api
 
-Rust backend API service for the **Standard** architecture of `agent-ready-app-template` ([ADR-0002](../../docs/adr/0002-standard-architecture.md)).
+Rust backend API service for the **Standard** multi-service architecture (internal API behind the SvelteKit BFF).
 
 Implements **Connect RPC** (`application/json` and `application/proto`) over **Axum** and **`sqlx`** with **PostgreSQL `FORCE ROW LEVEL SECURITY`**, packaged in a hardened multi-stage **distroless** container image.
 
