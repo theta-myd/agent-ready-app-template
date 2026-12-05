@@ -135,7 +135,7 @@ mkdir -p target/llvm-cov
 cargo llvm-cov --all-targets --json --summary-only --output-path target/llvm-cov/coverage-summary.json
 ```
 
-Pass `--lcov --output-path target/llvm-cov/lcov.info` for line-level LCOV output. The pinned stable toolchain (`src-tauri/rust-toolchain.toml`) reports line, region, and function coverage; branch coverage (`--branch` / `-Z coverage-options=branch`) requires a nightly Rust toolchain.
+For line-level LCOV output next to the summary, follow up with `cargo llvm-cov report --lcov --output-path target/llvm-cov/lcov.info`, which reuses the previous run without rerunning the tests (`--output-path` cannot be passed twice to one command). The pinned stable toolchain (`src-tauri/rust-toolchain.toml`) reports line, region, and function coverage; branch coverage (`--branch` / `-Z coverage-options=branch`) requires a nightly Rust toolchain.
 
 The unit tests cover the URL decisions and the configuration files only. After changing the navigation policy, capabilities, or CSP, also check the following by hand in a running window (`bun run dev` unless noted):
 

@@ -111,7 +111,7 @@ mkdir -p target/llvm-cov
 cargo llvm-cov --all-targets --json --summary-only --output-path target/llvm-cov/coverage-summary.json
 ```
 
-Pass `--lib` instead of `--all-targets` to measure unit tests only without PostgreSQL, or `--lcov --output-path target/llvm-cov/lcov.info` for line-level LCOV output. The pinned stable toolchain ([`rust-toolchain.toml`](./rust-toolchain.toml)) reports line, region, and function coverage; branch coverage (`--branch` / `-Z coverage-options=branch`) still requires a nightly Rust toolchain.
+Pass `--lib` instead of `--all-targets` to measure unit tests only without PostgreSQL. For line-level LCOV output next to the summary, follow up with `cargo llvm-cov report --lcov --output-path target/llvm-cov/lcov.info`, which reuses the previous run without rerunning the tests (`--output-path` cannot be passed twice to one command). The pinned stable toolchain ([`rust-toolchain.toml`](./rust-toolchain.toml)) reports line, region, and function coverage; branch coverage (`--branch` / `-Z coverage-options=branch`) still requires a nightly Rust toolchain.
 
 ## Third-Party Licenses
 
